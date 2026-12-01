@@ -293,6 +293,7 @@ tests/e2e/library-read-failure.spec.ts
 tests/e2e/library-size-limit.spec.ts
 tests/e2e/library-save-state-contrast.spec.ts
 tests/e2e/library-storage-degraded.spec.ts
+tests/e2e/metadata-namespace.spec.ts
 tests/e2e/migration.spec.ts
 tests/e2e/multi-instruments.spec.ts
 tests/e2e/novice-practice.spec.ts
