@@ -154,7 +154,7 @@ export function LibrarySidebar(props: Props) {
                   <Icon name="file" />
                   <span>
                     <strong>{item.title}</strong>
-                    <small>
+                    <small className={item.state === 'unsaved' ? 'library-state-unsaved' : undefined}>
                       {libraryItemStateLabels[item.state]}
                       {item.jobId && scans.scanJobs.some((job) => job.id === item.jobId)
                         ? ` · ${t('Includes archived scan')}`

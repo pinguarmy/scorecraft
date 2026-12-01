@@ -270,7 +270,7 @@ details summary::-webkit-details-marker {
 .unsaved-badge {
   display: inline-block;
   background: #fbf1ef;
-  color: #bd4d35;
+  color: #a8402b;
   border: 1px solid #eecbc4;
   border-radius: 2px;
   padding: 0 4px;
@@ -279,6 +279,11 @@ details summary::-webkit-details-marker {
   font-weight: 500;
   margin-left: 6px;
   vertical-align: middle;
+}
+/* The "Not saved" line of a score that has no library copy yet: informational, so it keeps the quiet
+   sage hue but is dark enough to read on both the paper and the selected/hover row backgrounds. */
+.recent-item small.library-state-unsaved {
+  color: #5c664f;
 }
 .library-save-status {
   margin: -10px 0 18px;
