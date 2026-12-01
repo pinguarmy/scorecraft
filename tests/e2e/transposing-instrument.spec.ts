@@ -10,7 +10,7 @@ import {
 
 const transpose = '<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>';
 const frequency = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-type AudioProbe = Window & {
+type AudioProbe = typeof window & {
   __scorecraftAudio: { events: { type: string; frequency: number }[] };
   __scorecraftAudioRms(): number;
 };
