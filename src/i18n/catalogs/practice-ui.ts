@@ -48,6 +48,8 @@ export const t = createTranslator({
   'Playback controls': '播放控制',
   'Playback and progress': '播放与进度',
   'Playback position': '播放位置',
+  'Measure {current} of {total}': '第 {current} 小节，共 {total} 小节',
+  'End of score': '乐谱结尾',
   'Measure {current} / {total}': '小节 {current} / {total}',
   'No score loaded': '等待载入乐谱',
   'Count-in · Start at measure {measure}': '预备拍 · 第 {measure} 小节开始',

@@ -299,6 +299,7 @@ tests/e2e/novice-practice.spec.ts
 tests/e2e/open-continuity.spec.ts
 tests/e2e/percussion-review.spec.ts
 tests/e2e/playback-keyboard.spec.ts
+tests/e2e/playback-position.spec.ts
 tests/e2e/practice-audio.spec.ts
 tests/e2e/practice-journey.spec.ts
 tests/e2e/practice-loop-seek.spec.ts
