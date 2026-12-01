@@ -38,3 +38,24 @@ test('a held Space toggles playback only once and a new press pauses', async ({ 
   await page.keyboard.press('Space');
   await expect(play).toBeVisible();
 });
+
+test('holding M or L toggles once per press, while holding an arrow still moves through measures', async ({ page }) => {
+  await page.getByRole('main').focus();
+  for (const [key, control] of [
+    ['m', page.getByRole('button', { name: /Metronome/ })],
+    ['l', page.getByRole('button', { name: 'Loop these measures', exact: true })],
+  ] as const) {
+    await page.keyboard.down(key);
+    await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press(key);
+    await expect(control).toHaveAttribute('aria-pressed', 'false');
+  }
+  await page.keyboard.down('ArrowRight');
+  await expect(page.locator('.paper-footer')).toContainText('Measure 2 of 8');
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.up('ArrowRight');
+  await expect(page.locator('.paper-footer')).toContainText('Measure 3 of 8');
+});
