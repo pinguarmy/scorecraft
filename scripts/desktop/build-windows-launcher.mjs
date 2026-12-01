@@ -28,9 +28,9 @@ function toolchain() {
   const cmd = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe');
   // /d disables Command Processor AutoRun. The fixed command refers to the
   // setup file through an environment value, not interpolated shell source.
-  const configured = execFileSync(cmd, ['/d', '/s', '/c', '""%SCORECRAFT_VCVARS%" >nul && set"'], {
+  const configured = execFileSync(cmd, ['/d', '/u', '/s', '/c', '""%SCORECRAFT_VCVARS%" >nul && set"'], {
     env: { ...process.env, SCORECRAFT_VCVARS: vcvars },
-    encoding: 'utf8',
+    encoding: 'utf16le',
     timeout: 60_000,
     windowsHide: true,
     windowsVerbatimArguments: true,

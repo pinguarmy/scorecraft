@@ -21,6 +21,7 @@ desktop/windows-launcher.c
 desktop/windows-launcher.manifest
 docs/ARCHITECTURE.md
 docs/DESKTOP.md
+docs/DESKTOP_LICENSES.md
 docs/JAVA_DISTRIBUTION.md
 docs/NOTATION_SUPPORT.md
 eslint.config.js
@@ -126,6 +127,8 @@ scripts/desktop/electron-builder.config.mjs
 scripts/desktop/jai-omission.mjs
 scripts/desktop/java-distribution-source.mjs
 scripts/desktop/java-distribution.mjs
+scripts/desktop/notices-sources.mjs
+scripts/desktop/notices.mjs
 scripts/desktop/package.mjs
 scripts/desktop/release-checksums.mjs
 scripts/desktop/smoke-checksums.mjs

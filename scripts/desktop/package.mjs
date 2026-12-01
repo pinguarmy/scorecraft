@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import builder from 'electron-builder';
@@ -41,11 +41,12 @@ function runNode(file, args = []) {
   });
 }
 
-async function buildMain(outDir) {
+async function buildMain(outDir, metafilePath) {
   await mkdir(outDir, { recursive: true });
   const outfile = path.join(outDir, 'main.mjs');
-  await build({
+  const { metafile } = await build({
     absWorkingDir: root,
+    metafile: Boolean(metafilePath),
     entryPoints: ['desktop/main.mjs'],
     outfile,
     bundle: true,
@@ -59,6 +60,7 @@ async function buildMain(outDir) {
   });
   // esbuild does not parse the banner together with its output. Check their combined syntax.
   await runNode('--check', [outfile]);
+  if (metafilePath) await writeFile(metafilePath, JSON.stringify(metafile));
   // Server dependencies are bundled by esbuild. Electron-builder needs no production node_modules.
   const metadata = {
     name,
@@ -67,6 +69,7 @@ async function buildMain(outDir) {
     license,
     type: 'module',
     main: 'main.mjs',
+    author: { name: 'ScoreCraft contributors', email: 'pinguarmy@users.noreply.github.com' },
     homepage: 'https://github.com/pinguarmy/scorecraft',
   };
   await writeFile(path.join(outDir, 'package.json'), `${JSON.stringify(metadata, null, 2)}\n`);
@@ -78,21 +81,66 @@ async function sha256(file) {
   return digest.digest('hex');
 }
 
+async function verifyPackagedWindowsJdk(staged, packaged) {
+  for (const relative of await readdir(staged, { recursive: true })) {
+    const source = path.join(staged, relative);
+    const sourceInfo = await lstat(source);
+    if (sourceInfo.isDirectory()) continue;
+    const destination = path.join(packaged, relative);
+    const copied = await lstat(destination);
+    if (
+      !sourceInfo.isFile() ||
+      !copied.isFile() ||
+      sourceInfo.size !== copied.size ||
+      (await sha256(source)) !== (await sha256(destination))
+    ) {
+      throw new Error(`Packaged Microsoft JDK file changed: ${relative}`);
+    }
+  }
+}
+
 async function checkEngine(stage, platform, arch, stageCommand) {
   const omr = path.join(stage, 'omr');
   try {
     const { readBundledEngine } = await import('../../desktop/engine-launch.mjs');
-    const { bin, tessdata } = readBundledEngine(omr, platform);
-    const jvm = { darwin: 'lib/server/libjvm.dylib', win32: 'bin/server/jvm.dll', linux: 'lib/server/libjvm.so' };
-    const jvmPath = path.join(path.dirname(path.dirname(bin)), jvm[platform]);
-    const runtime = await stat(jvmPath);
-    if (!runtime.isFile() || !runtime.size) throw new Error(`Invalid JVM library: ${jvmPath}`);
+    const { javaDistribution, verifyJavaRuntime } = await import('./java-distribution.mjs');
+    const { audiverisOmissions } = await import('./jai-omission.mjs');
+    const { bin, java: javaBinary = bin, classpath, tessdata } = readBundledEngine(omr, platform);
+    const marker = JSON.parse(await readFile(path.join(omr, 'stage.json'), 'utf8'));
+    const target = `${platform}-${arch}`;
+    const statedTarget = platform === 'win32' ? marker.target : `${marker.platform}-${marker.arch}`;
+    if (statedTarget !== target) throw new Error(`Unexpected engine target: ${statedTarget}`);
+    const javaHome = path.join(omr, 'java');
+    const java = javaDistribution(target);
+    if (
+      path.dirname(path.dirname(javaBinary)) !== javaHome ||
+      !Object.entries(java).every(([key, value]) => marker.java?.[key] === value)
+    ) {
+      throw new Error(`Missing or mismatched ${java.vendor} runtime receipt for ${target}`);
+    }
+    await verifyJavaRuntime(target, javaHome);
+    if (platform === 'win32') {
+      const launcher = 'bin/scorecraft-omr.exe';
+      if (
+        bin !== path.join(omr, launcher) ||
+        marker.launcher?.path !== launcher ||
+        (await sha256(bin)) !== marker.launcher.sha256
+      ) {
+        throw new Error('Missing or mismatched native Windows launcher receipt');
+      }
+    }
+    const legacyJai = /^jai[-_](?:core|codec)[-_.].*\.jar$/i;
+    if (
+      !Array.isArray(marker.audiverisOmissions) ||
+      !audiverisOmissions.every((jar) => marker.audiverisOmissions.includes(jar)) ||
+      classpath.some((jar) => legacyJai.test(path.basename(jar))) ||
+      (await readdir(omr, { recursive: true })).some((file) => legacyJai.test(path.basename(file)))
+    ) {
+      throw new Error('The legacy JAI JARs must be absent from the desktop distribution');
+    }
     if ((await sha256(path.join(tessdata, 'eng.traineddata'))) !== ENGLISH_MODEL_SHA256) {
       throw new Error('English OCR data has the wrong checksum');
     }
-    const marker = JSON.parse(await readFile(path.join(omr, 'stage.json'), 'utf8'));
-    const statedTarget = platform === 'win32' ? marker.target : `${marker.platform}-${marker.arch}`;
-    if (statedTarget !== `${platform}-${arch}`) throw new Error(`Unexpected engine target: ${statedTarget}`);
   } catch (error) {
     throw new Error(`Cannot package without a complete engine at ${omr}. Run ${stageCommand}.\n${error.message}`, {
       cause: error,
@@ -110,7 +158,43 @@ async function packageDesktop(target, platform, arch, stage) {
   const scratch = await mkdtemp(path.join(stageRoot, '.package-'));
   try {
     const appDir = path.join(scratch, 'app');
-    await buildMain(appDir);
+    const npmMetafile = path.join(scratch, 'npm-metafile.json');
+    await buildMain(appDir, npmMetafile);
+    const notices = 'scripts/desktop/notices.mjs';
+    await runNode(notices, [
+      '--output',
+      path.join(scratch, 'licenses'),
+      '--omr',
+      path.join(stage, 'omr'),
+      '--platform',
+      platform,
+      '--arch',
+      arch,
+      '--mode',
+      'public',
+      '--npm-metafile',
+      npmMetafile,
+    ]);
+    const afterPack = async ({ appOutDir }) => {
+      const app = platform === 'darwin' ? path.join(appOutDir, 'ScoreCraft.app') : appOutDir;
+      const resources = platform === 'darwin' ? path.join(app, 'Contents', 'Resources') : path.join(app, 'resources');
+      for (const filename of [
+        'source-manifest.json',
+        'notices-manifest.json',
+        'java-inventory.json',
+        'npm-inventory.json',
+        'THIRD_PARTY_NOTICES.md',
+        'score-rendering.txt',
+      ]) {
+        const file = path.join(resources, 'licenses', filename);
+        const info = await lstat(file);
+        if (!info.isFile() || !info.size) throw new Error(`Missing or empty packaged notice: ${file}`);
+      }
+      await runNode(notices, ['--verify-electron', app, '--platform', platform]);
+      if (platform === 'win32') {
+        await verifyPackagedWindowsJdk(path.join(stage, 'omr', 'java'), path.join(resources, 'omr', 'java'));
+      }
+    };
     await runNode('node_modules/typescript/bin/tsc', ['--noEmit']);
     await runNode('node_modules/vite/bin/vite.js', ['build', '--outDir', path.join(scratch, 'dist')]);
     await runNode('scripts/package-source.mjs', [path.join(scratch, 'source.zip')]);
@@ -118,7 +202,7 @@ async function packageDesktop(target, platform, arch, stage) {
       // The bundled app has no runtime npm dependencies. Do not let electron-builder
       // fall back to the repository's development node_modules collector.
       projectDir: appDir,
-      config: desktopConfig({ root, appDir, stage, scratch, electronVersion }),
+      config: desktopConfig({ root, stage, scratch, electronVersion, afterPack }),
       targets: target.platform.createTarget(target.formats, Arch[arch]),
       publish: 'never',
     });

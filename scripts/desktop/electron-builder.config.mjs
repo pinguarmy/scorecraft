@@ -1,17 +1,18 @@
 import path from 'node:path';
 
-export function desktopConfig({ root, appDir, stage, scratch, electronVersion }) {
+export function desktopConfig({ root, stage, scratch, electronVersion, afterPack }) {
   const nativeWindows = process.platform === 'win32';
   const macIdentity = process.env.CSC_NAME || (process.env.CSC_LINK ? undefined : '-');
   return {
     appId: 'com.pinguarmy.scorecraft',
     productName: 'ScoreCraft',
     electronVersion,
-    directories: { app: appDir, output: path.join(root, 'desktop-release') },
+    directories: { output: path.join(root, 'desktop-release') },
     files: ['main.mjs', 'package.json'],
     asar: true,
     // The app source already includes every runtime dependency; don't collect npm modules.
     beforeBuild: () => false,
+    afterPack,
     artifactName: 'ScoreCraft-${version}-${os}-${arch}.${ext}',
     extraResources: [
       { from: path.join(scratch, 'dist'), to: 'scorecraft/dist' },
@@ -19,6 +20,7 @@ export function desktopConfig({ root, appDir, stage, scratch, electronVersion })
       { from: path.join(root, 'THIRD_PARTY_NOTICES.md'), to: 'scorecraft/THIRD_PARTY_NOTICES.md' },
       { from: path.join(scratch, 'source.zip'), to: 'scorecraft/.data/source.zip' },
       { from: path.join(stage, 'omr'), to: 'omr' },
+      { from: path.join(scratch, 'licenses'), to: 'licenses' },
     ],
     icon: path.join(root, 'desktop', 'assets', 'icon.png'),
     mac: {
@@ -31,6 +33,9 @@ export function desktopConfig({ root, appDir, stage, scratch, electronVersion })
     win: {
       // electron-builder edits the PE icon and metadata on every host. Only sign on Windows.
       signExecutable: nativeWindows,
+      // Do not re-sign vendor JDK tools. ScoreCraft.exe and the installer
+      // have separate explicit signing paths in electron-builder.
+      signExts: ['!.exe', '!.EXE'],
     },
     nsis: {
       artifactName: 'ScoreCraft-${version}-${os}-${arch}-setup.${ext}',
@@ -41,7 +46,6 @@ export function desktopConfig({ root, appDir, stage, scratch, electronVersion })
     linux: {
       category: 'AudioVideo',
       executableName: 'scorecraft',
-      maintainer: 'ScoreCraft contributors <pinguarmy@users.noreply.github.com>',
     },
     deb: {
       packageCategory: 'sound',
