@@ -1,7 +1,7 @@
 import { t } from '../i18n/catalogs/music';
 import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element, type Node } from '@xmldom/xmldom';
 import { unzipSync } from 'fflate';
-import type { Score, ScoreNote, ScoreMeasure } from './types';
+import type { Score, ScoreNote, ScoreMeasure, ScoreMeter } from './types';
 import { buildRepeatPlayback } from './repeats';
 import { displayPartName } from './part-labels';
 import { scoreDetailWarningKeys } from './capabilities';
@@ -55,6 +55,30 @@ function quarterBeatsPerMeasure(attributes: XmlElement): number | undefined {
   }
   return Number.isFinite(total) ? total : undefined;
 }
+
+/** Keep the written pair separate from the quarter-beat length used for playback. */
+function readMidiMeter(times: XmlElement[]): ScoreMeter | null {
+  if (times.length !== 1 || times[0].hasAttribute('number') || first(times[0], 'senza-misura')) return null;
+  const numerators = children(times[0], 'beats');
+  const denominators = children(times[0], 'beat-type');
+  if (numerators.length !== 1 || denominators.length !== 1) return null;
+  const n = text(numerators[0]);
+  const d = text(denominators[0]);
+  if (!/^\+?\d+$/.test(n) || !/^\+?\d+$/.test(d)) return null;
+  const numerator = Number(n);
+  const denominator = Number(d);
+  const exponent = Math.log2(denominator);
+  if (
+    numerator < 1 ||
+    numerator > 255 ||
+    !Number.isSafeInteger(denominator) ||
+    !Number.isInteger(exponent) ||
+    2 ** exponent !== denominator
+  )
+    return null;
+  return { numerator, denominator };
+}
+
 function parseXml(xml: string): XmlDocument {
   if (!xml.trim() || xml.length > MAX_XML) throw new Error(t('The score is empty or exceeds the 20 MB limit.'));
   // MusicXML's ordinary public DOCTYPE is safe; external entity declarations are not.
@@ -141,17 +165,24 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
   const partList = first(root, 'part-list');
   const definitions = partList ? children(partList, 'score-part') : [];
   const measures: ScoreMeasure[] = [];
-  const durations = children(root, 'part').map((part) => {
+  const partMeasures = children(root, 'part').map((part) => {
     let divisions = 1;
     let meter = 4;
+    let writtenMeter: ScoreMeasure['meter'];
     return children(part, 'measure').map((measure) => {
       let cursor = 0;
       let extent = 0;
       let previous = 0;
+      let sawTime = false;
       for (const element of children(measure)) {
         if (element.tagName === 'attributes') {
           divisions = Math.max(1, value(element, 'divisions', divisions));
           meter = quarterBeatsPerMeasure(element) ?? meter;
+          const times = children(element, 'time');
+          if (times.length) {
+            writtenMeter = sawTime || Math.abs(cursor) > 1e-7 ? null : readMidiMeter(times);
+            sawTime = true;
+          }
         } else if (element.tagName === 'backup') cursor = Math.max(0, cursor - value(element, 'duration') / divisions);
         else if (element.tagName === 'forward') {
           cursor += value(element, 'duration') / divisions;
@@ -171,22 +202,37 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
         warn(
           'Some measures exceed the time signature. All notes are kept and aligned to the longest part. Check the rhythm against the original.',
         );
-      return measure.getAttribute('implicit') === 'yes' && extent > 0 ? extent : Math.max(meter, extent);
+      const duration = measure.getAttribute('implicit') === 'yes' && extent > 0 ? extent : Math.max(meter, extent);
+      return { duration, meter: writtenMeter };
     });
   });
-  const measureCount = durations.reduce((count, part) => Math.max(count, part.length), 0);
+  const measureCount = partMeasures.reduce((count, part) => Math.max(count, part.length), 0);
   let canonicalStart = 0;
   let measureLengthsDiffer = false;
   for (let index = 0; index < measureCount; index++) {
-    const lengths = durations.map((part) => part[index]).filter((length): length is number => length !== undefined);
+    const entries = partMeasures.map((part) => part[index]);
+    const lengths = entries.flatMap((entry) => (entry ? [entry.duration] : []));
     const duration = lengths.reduce((longest, length) => Math.max(longest, length), 0);
-    if (lengths.length !== durations.length || lengths.some((length) => Math.abs(length - duration) > 0.001)) {
+    if (lengths.length !== partMeasures.length || lengths.some((length) => Math.abs(length - duration) > 0.001)) {
       measureLengthsDiffer = true;
       warn(
         'Measure lengths differ between parts. Aligning to the longest part may lengthen a measure. Check against the original.',
       );
     }
-    measures.push({ number: index + 1, startBeat: canonicalStart, duration });
+    // One conductor track can describe only a meter shared by all parts. Equal lengths do not imply equal meters.
+    const writtenMeter = entries[0]?.meter;
+    const meter = entries.every(
+      (entry) =>
+        entry &&
+        (entry.meter === writtenMeter ||
+          (entry.meter &&
+            writtenMeter &&
+            entry.meter.numerator === writtenMeter.numerator &&
+            entry.meter.denominator === writtenMeter.denominator)),
+    )
+      ? writtenMeter
+      : null;
+    measures.push({ number: index + 1, startBeat: canonicalStart, duration, ...(meter !== undefined && { meter }) });
     canonicalStart += duration;
   }
   let tempo = 100;

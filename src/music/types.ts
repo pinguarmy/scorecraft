@@ -12,7 +12,14 @@ export type ScoreNote = {
   legato?: boolean;
 };
 export type ScorePart = { id: string; name: string; instrument: number; notes: ScoreNote[]; sourcePartId?: string };
-export type ScoreMeasure = { number: number; startBeat: number; duration: number };
+export type ScoreMeter = { numerator: number; denominator: number };
+export type ScoreMeasure = {
+  number: number;
+  startBeat: number;
+  duration: number;
+  /** Active written meter. Absent if unspecified; null if it cannot be represented as one MIDI signature. */
+  meter?: ScoreMeter | null;
+};
 export type PlaybackSegment = { sourceStart: number; sourceEnd: number; playStart: number };
 export type ScorePlayback = { segments: PlaybackSegment[]; totalBeats: number; expanded: boolean };
 export type Score = {

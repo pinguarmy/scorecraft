@@ -41,6 +41,7 @@ export function getPlaybackScore(score: Score): Score {
       const end = Math.min(segment.sourceEnd, measure.startBeat + measure.duration);
       if (end > start)
         measures.push({
+          ...measure,
           number: measures.length + 1,
           startBeat: segment.playStart + start - segment.sourceStart,
           duration: end - start,
