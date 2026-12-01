@@ -163,6 +163,20 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
   page,
 }) => {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
+  await page.addInitScript(() => {
+    const allocate = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      AudioContext.prototype.createOscillator = allocate;
+      // Let the audio clock advance during the first click's node allocation.
+      // Later clicks are still queued ahead on the original count-in grid.
+      const until = this.currentTime + 0.04;
+      const deadline = performance.now() + 200;
+      while (this.currentTime < until && performance.now() < deadline) {
+        // The audio clock runs independently of this browser task.
+      }
+      return allocate.call(this);
+    };
+  });
   await openDemo(page);
   await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('240');
   const toggle = page.getByRole('button', { name: '播放前预备一小节', exact: true });
@@ -186,9 +200,17 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
   const clicks = all.filter((event) => event.type === 'square');
   const firstMusic = all.find((event) => event.type === 'sample')!;
   expect(clicks).toHaveLength(4);
-  expect(firstMusic.scheduledAt - start).toBeGreaterThanOrEqual(0.98);
+  // The first click can start late. A later click queued in advance tells us
+  // where the original audio-clock grid was, rather than when JS caught up.
+  const quarterSeconds = 60 / 240;
+  const queuedIndex = clicks.findIndex((click, index) => index > 0 && click.scheduledAt > click.observedAt);
+  expect(queuedIndex, 'at least one later click was queued in advance').toBeGreaterThan(0);
+  const gridStart = clicks[queuedIndex].scheduledAt - queuedIndex * quarterSeconds;
+  expect(start - gridStart, 'first click started late after the injected delay').toBeGreaterThan(0.02);
+  const firstMusicDelay = firstMusic.scheduledAt - gridStart;
+  expect(firstMusicDelay).toBeGreaterThanOrEqual(1 - 1e-7);
   // The handoff runs on a browser timer; allow for a delayed main-thread tick.
-  expect(firstMusic.scheduledAt - start).toBeLessThan(1.25);
+  expect(firstMusicDelay).toBeLessThan(1.25);
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
   await page.getByRole('button', { name: '暂停', exact: true }).click();
   await page.reload();
@@ -211,7 +233,8 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
         testedAt: new Date().toISOString(),
         expectedCountSeconds: 1,
         clickCountIncludingTwoLoopWraps: clicks.length,
-        firstMusicDelay: firstMusic.scheduledAt - start,
+        firstClickDelay: start - gridStart,
+        firstMusicDelay,
         onlyClicksDuringInitialCount: true,
         cursorHeldAtZero: true,
         restoredTogglePaused: true,

@@ -174,12 +174,24 @@ test('count-in remains clicks only, followed by sample sources and correct notat
       page.evaluate(() => (window as any).__scorecraftAudio.events.filter((e: any) => e.type === 'sample').length),
     )
     .toBeGreaterThan(0);
-  const events = await page.evaluate(() => (window as any).__scorecraftAudio.events);
-  const clicks = events.filter((e: any) => e.type === 'square');
-  const firstSample = events.find((e: any) => e.type === 'sample');
+  const events = await page.evaluate(
+    () =>
+      (
+        window as Window & {
+          __scorecraftAudio?: { events: { type: string; scheduledAt: number; observedAt: number }[] };
+        }
+      ).__scorecraftAudio!.events,
+  );
+  const clicks = events.filter((event) => event.type === 'square');
+  const firstSample = events.find((event) => event.type === 'sample')!;
   expect(clicks).toHaveLength(4);
-  expect(firstSample.scheduledAt - clicks[0].scheduledAt).toBeGreaterThanOrEqual(0.98);
-  expect(events.some((e: any) => e.type === 'triangle')).toBeFalsy();
+  // Use a click queued in advance: the first oscillator can start late.
+  const queuedIndex = clicks.findIndex((click, index) => index > 0 && click.scheduledAt > click.observedAt);
+  expect(queuedIndex, 'at least one later click was queued in advance').toBeGreaterThan(0);
+  const gridStart = clicks[queuedIndex].scheduledAt - (queuedIndex * 60) / 240;
+  const sampleDelay = firstSample.scheduledAt - gridStart;
+  expect(sampleDelay).toBeGreaterThanOrEqual(1 - 1e-7);
+  expect(events.some((event) => event.type === 'triangle')).toBeFalsy();
   await page.getByRole('button', { name: '暂停', exact: true }).click();
   await writeFile(
     `${out}/sample-count-in-summary.json`,
@@ -187,7 +199,7 @@ test('count-in remains clicks only, followed by sample sources and correct notat
       {
         testedAt: new Date().toISOString(),
         countClicks: clicks.length,
-        sampleDelay: firstSample.scheduledAt - clicks[0].scheduledAt,
+        sampleDelay,
         noTriangle: true,
       },
       null,
