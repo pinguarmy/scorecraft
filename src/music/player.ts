@@ -413,8 +413,10 @@ export class ScorePlayer {
     };
   }
   pause(): void {
+    this.pauseAt(Math.min(this.limit(), Math.max(0, this.currentBeat())));
+  }
+  private pauseAt(beat: number): void {
     ++this.generation;
-    const beat = this.currentBeat();
     const wasCounting = !!this.counting;
     const wasLoading = this.loading;
     this.playing = false;
@@ -423,7 +425,7 @@ export class ScorePlayer {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     this.silence();
-    this.position = Math.min(this.limit(), Math.max(0, beat));
+    this.position = beat;
     this.callbacks.onPosition?.(this.sourceBeat(this.position));
     this.callbacks.onState?.(false);
     if (wasCounting) this.callbacks.onCountIn?.(null);
@@ -438,6 +440,11 @@ export class ScorePlayer {
   seek(beat: number): void {
     if (this.counting || this.loading) this.pause();
     const safe = Math.min(this.score?.totalBeats || 0, Math.max(0, Number.isFinite(beat) ? beat : 0));
+    // An explicit jump outside an armed loop is navigation, not a natural wrap.
+    if (this.playing && this.loop.enabled && (safe < this.loop.start || safe >= this.loop.end)) {
+      this.pauseAt(safe);
+      return;
+    }
     this.resetSchedule(this.playBeat(safe));
     this.callbacks.onPosition?.(safe);
     if (this.playing) this.tick();

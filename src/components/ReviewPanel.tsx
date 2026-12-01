@@ -24,7 +24,7 @@ type Props = {
   scanJobId?: string;
 };
 
-const MAX_LISTED_CHANGES = 20;
+const CHANGES_PER_PAGE = 20;
 
 export function ReviewPanel({
   reviewRef,
@@ -71,7 +71,12 @@ export function ReviewPanel({
           </ul>
         </section>
       )}
-      <ScanChanges score={score} comparison={comparison} corrections={corrections} />
+      <ScanChanges
+        key={scanJobId ?? original?.jobId ?? ''}
+        score={score}
+        comparison={comparison}
+        corrections={corrections}
+      />
       <section className="inspector-section">
         <OctaveShiftCheck score={score} octaves={corrections.octaves} />
         <MeterCorrectionForm score={score} meter={corrections.meter} />
@@ -371,6 +376,7 @@ type ScanChangesProps = { score: Score | null; comparison: ScanComparisonState; 
 
 /** Say what differs from the recognition result, and let the user put a pitch back. */
 function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
+  const [page, setPage] = useState(0);
   if (comparison.status === 'none' || !score) return null;
   const copy = scanT(
     'Compare the current pitches with the retained scan result. Check the original page to decide which note is correct.',
@@ -390,6 +396,12 @@ function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
     );
   }
   const { changes, scanPitch, unmatched } = comparison;
+  // Restoring the last difference on a page, or an undo, can leave the stored page out of range.
+  const lastPage = Math.max(0, Math.ceil(changes.length / CHANGES_PER_PAGE) - 1);
+  const current = Math.min(page, lastPage);
+  if (page !== current) setPage(current);
+  const first = current * CHANGES_PER_PAGE;
+  const shown = changes.slice(first, first + CHANGES_PER_PAGE);
   return (
     <section className="scan-changes" aria-label={scanT('Changes from the scan result')}>
       <h3>{scanT('Changes from the scan result')}</h3>
@@ -401,7 +413,7 @@ function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
       </p>
       {changes.length > 0 && (
         <ul className="scan-changes-list">
-          {changes.slice(0, MAX_LISTED_CHANGES).map(({ note, scanMidi }) => {
+          {shown.map(({ note, scanMidi }) => {
             const part = score.parts.find((item) => item.id === note.partId);
             const beat = Number((note.beat - (score.measures[note.measure - 1]?.startBeat || 0) + 1).toFixed(2));
             return (
@@ -435,10 +447,32 @@ function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
           })}
         </ul>
       )}
-      {changes.length > MAX_LISTED_CHANGES && (
-        <p className="micro-copy">
-          {scanT('{count} more differences are not listed here.', { count: changes.length - MAX_LISTED_CHANGES })}
-        </p>
+      {changes.length > CHANGES_PER_PAGE && (
+        <div className="scan-changes-pager" role="group" aria-label={scanT('Pages of differences')}>
+          <button
+            type="button"
+            className="text-button"
+            aria-disabled={current === 0}
+            onClick={() => current > 0 && setPage(current - 1)}
+          >
+            {scanT('Previous differences')}
+          </button>
+          <span className="micro-copy" role="status">
+            {scanT('Showing differences {from}–{to} of {total}', {
+              from: first + 1,
+              to: first + shown.length,
+              total: changes.length,
+            })}
+          </span>
+          <button
+            type="button"
+            className="text-button"
+            aria-disabled={current === lastPage}
+            onClick={() => current < lastPage && setPage(current + 1)}
+          >
+            {scanT('Next differences')}
+          </button>
+        </div>
       )}
       {unmatched > 0 && (
         <p className="micro-copy">

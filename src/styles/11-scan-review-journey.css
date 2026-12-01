@@ -35,6 +35,22 @@
 .scan-changes-where {
   color: var(--muted);
 }
+.scan-changes-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+.scan-changes-pager .micro-copy {
+  margin: 0;
+}
+.scan-changes-pager [aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+  text-decoration: none;
+}
 .scan-changes-list .text-button,
 .scan-restore {
   justify-self: start;

@@ -193,22 +193,15 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
 
   /**
    * Look for unsaved changes in this tab's failed or conflicting snapshots, then in
-   * the outbox from a previous session. Restore the snapshot and known server version together.
+   * the outbox from a previous session. The winning open applies the known server version.
    */
-  async function findPendingSnapshot(id: string): Promise<RecentDocument | undefined> {
+  async function findPendingSnapshot(
+    id: string,
+  ): Promise<{ document: RecentDocument; knownUpdatedAt?: number } | undefined> {
     const state = libraryStates.current.get(id)?.status;
-    let pending = state === 'error' || state === 'conflict' ? librarySnapshots.current.get(id) : undefined;
-    if (!pending) {
-      const outboxEntry = await getOutboxEntry(id);
-      if (outboxEntry) {
-        pending = outboxEntry.document;
-        librarySnapshots.current.set(id, outboxEntry.document);
-        if (outboxEntry.knownUpdatedAt !== undefined) {
-          librarySaver.current?.setKnownVersion(id, outboxEntry.knownUpdatedAt);
-        }
-      }
-    }
-    return pending;
+    const pending = state === 'error' || state === 'conflict' ? librarySnapshots.current.get(id) : undefined;
+    if (pending) return { document: pending };
+    return (await getOutboxEntry(id)) ?? undefined;
   }
 
   return {

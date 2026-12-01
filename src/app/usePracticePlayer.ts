@@ -128,7 +128,6 @@ export function usePracticePlayer({
 
   const seek = useCallback((beat: number) => {
     player.current?.seek(beat);
-    setPosition(beat);
   }, []);
 
   const togglePlay = useCallback(async () => {

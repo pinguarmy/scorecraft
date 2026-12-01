@@ -284,9 +284,11 @@ tests/e2e/library-read-failure.spec.ts
 tests/e2e/migration.spec.ts
 tests/e2e/multi-instruments.spec.ts
 tests/e2e/novice-practice.spec.ts
+tests/e2e/open-continuity.spec.ts
 tests/e2e/playback-keyboard.spec.ts
 tests/e2e/practice-audio.spec.ts
 tests/e2e/practice-journey.spec.ts
+tests/e2e/practice-loop-seek.spec.ts
 tests/e2e/practice-polish.spec.ts
 tests/e2e/print-score.spec.ts
 tests/e2e/responsive-access.spec.ts
@@ -295,6 +297,7 @@ tests/e2e/saved-library-recovery.spec.ts
 tests/e2e/saved-library-retry.spec.ts
 tests/e2e/saved-library.spec.ts
 tests/e2e/scan-review-journey.spec.ts
+tests/e2e/scan-review-paging.spec.ts
 tests/e2e/update.spec.ts
 tests/e2e/workspace-flow.spec.ts
 tests/e2e/workspace.spec.ts
@@ -304,6 +307,7 @@ tests/music/count-in.test.ts
 tests/music/detail.test.ts
 tests/music/excerpt.test.ts
 tests/music/export.test.ts
+tests/music/harmony-transpose.test.ts
 tests/music/helpers/offline-pcm.ts
 tests/music/instruments.test.ts
 tests/music/notation.test.ts

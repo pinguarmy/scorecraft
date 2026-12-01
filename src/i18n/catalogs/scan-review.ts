@@ -17,7 +17,10 @@ export const t = createTranslator({
   'Scan {scan} → current {current}': '识别 {scan} → 当前 {current}',
   'Restore {pitch}': '恢复为 {pitch}',
   'Restore {pitch} in measure {measure}, beat {beat}': '把第 {measure} 小节第 {beat} 拍恢复为 {pitch}',
-  '{count} more differences are not listed here.': '另有 {count} 处差异未在此列出。',
+  'Pages of differences': '差异分页',
+  'Previous differences': '上一组差异',
+  'Next differences': '下一组差异',
+  'Showing differences {from}–{to} of {total}': '显示第 {from}–{to} 处差异，共 {total} 处',
   'Current pitch': '当前音高',
   'Scan result pitch': '识别结果音高',
   'Restored the scan pitch {newPitch} (was {oldPitch}) in measure {measure}. You can undo this.':
