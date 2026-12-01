@@ -1,7 +1,10 @@
 import { t } from '../i18n/catalogs/library-ui';
+import { t as discovery } from '../i18n/catalogs/library-discovery';
+import { useLibraryDiscovery } from '../app/useLibraryDiscovery';
+import '../styles/library-discovery.css';
 import type { KeyboardEvent, RefObject } from 'react';
 import type { Health, ScanJob } from '../api/scorecraft';
-import { libraryItemStateLabels } from '../app/library-items';
+import { displaySource, libraryItemStateLabels } from '../app/library-items';
 import type { LibraryItem } from '../app/library-items';
 import type { ScanJobsState } from '../app/useScanJobs';
 import { enginePanelCopy, isDesktopApp } from '../app/engine-guidance';
@@ -38,6 +41,7 @@ type Props = {
 export function LibrarySidebar(props: Props) {
   const { hasScore, expanded, documents, activeDocumentId, scans } = props;
   const desktop = isDesktopApp();
+  const found = useLibraryDiscovery(documents);
   const openOnKey = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -94,12 +98,48 @@ export function LibrarySidebar(props: Props) {
               {props.libraryError}
             </p>
           )}
+          {found.searchable && (
+            <div className="library-search">
+              <label htmlFor="library-search-input">{discovery('Find a score')}</label>
+              <input
+                id="library-search-input"
+                type="search"
+                value={found.query}
+                placeholder={discovery('Search by title, composer or file name')}
+                autoComplete="off"
+                onChange={(e) => found.setQuery(e.target.value)}
+              />
+              {found.filtering && (
+                <p className="library-search-status" role="status">
+                  {found.visible.length
+                    ? discovery('Showing {shown} of {total} scores', {
+                        shown: found.visible.length,
+                        total: documents.length,
+                      })
+                    : discovery('No score matches “{query}”.', { query: found.query.trim() })}
+                </p>
+              )}
+              {found.filtering && (
+                <button
+                  className="text-button library-search-clear"
+                  onClick={() => {
+                    found.setQuery('');
+                    document.getElementById('library-search-input')?.focus();
+                  }}
+                >
+                  {discovery('Clear search')}
+                </button>
+              )}
+            </div>
+          )}
           <ul className="saved-document-list">
-            {documents.map((item) => (
+            {found.visible.map((item) => (
               <li key={item.id} data-document-id={item.id}>
                 <button
                   className={activeDocumentId === item.id ? 'recent-item active' : 'recent-item'}
                   aria-label={t('Open score: {title}', { title: item.title })}
+                  aria-describedby={detail(item) ? `score-detail-${item.id}` : undefined}
+                  aria-current={activeDocumentId === item.id ? 'true' : undefined}
                   onClick={() => props.onOpenDocument(item)}
                 >
                   <Icon name="file" />
@@ -111,6 +151,11 @@ export function LibrarySidebar(props: Props) {
                         ? ` · ${t('Includes archived scan')}`
                         : ''}
                     </small>
+                    {detail(item) && (
+                      <small id={`score-detail-${item.id}`} className="library-detail">
+                        {detail(item)}
+                      </small>
+                    )}
                   </span>
                   {item.state === 'unsaved' && <span className="unsaved-badge">{t('Unsaved')}</span>}
                 </button>
@@ -196,6 +241,12 @@ export function LibrarySidebar(props: Props) {
       </div>
     </aside>
   );
+}
+
+/** Composer and source name tell same-title scores apart without noisy timestamps. */
+function detail(item: LibraryItem) {
+  const source = item.source ? displaySource(item.source, item.jobId) : '';
+  return [item.composer?.trim(), source !== item.title ? source : ''].filter(Boolean).join(' · ');
 }
 
 type EnginePanelProps = { health: Health | null; healthError: boolean; desktop: boolean; onRefresh: () => void };

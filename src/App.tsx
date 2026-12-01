@@ -116,11 +116,7 @@ export default function App() {
       if (original?.url.startsWith('blob:')) URL.revokeObjectURL(original.url);
     };
   }, [original]);
-  const shortcuts = useShortcutsDialog({
-    sheetOpen,
-    setMobileToolsOpen,
-    practiceTriggerRef: tools.practiceTriggerRef,
-  });
+  const shortcuts = useShortcutsDialog();
   const practice = usePracticeSettings({ score, player: playback.player, sessionRef, saveRef });
   const { tempo, transpose, loop, loopStart, loopEnd, muted, solo } = practice;
   useEffect(() => {
@@ -498,6 +494,7 @@ export default function App() {
               reviewRef={reviewRef}
               score={score}
               original={original}
+              scanJobId={activeRef.current?.jobId}
               onShowOriginal={showOriginal}
               reviewWarnings={reviewWarnings}
               currentMeasureIndex={currentMeasureIndex}
@@ -517,7 +514,7 @@ export default function App() {
           <p>MusicXML / MXL / PDF / PNG / JPEG</p>
         </div>
       )}
-      {shortcuts.showKeys && <ShortcutsDialog dialogRef={shortcuts.dialogRef} onClose={shortcuts.closeKeys} />}
+      {shortcuts.showKeys && <ShortcutsDialog onClose={shortcuts.closeKeys} />}
     </div>
   );
 }

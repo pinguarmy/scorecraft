@@ -1,9 +1,13 @@
 import { t } from '../i18n/catalogs/practice-ui';
+import { t as scanT } from '../i18n/catalogs/scan-review';
+import { useState } from 'react';
 import type { RefObject } from 'react';
 import type { Score } from '../music';
 import { noteLabel, pitchName } from '../app/score-helpers';
 import type { Original } from '../app/types';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
+import { useScanComparison } from '../app/useScanComparison';
+import type { ScanComparisonState } from '../app/useScanComparison';
 import { Icon } from './Icon';
 
 const beatTypes = [1, 2, 4, 8, 16, 32, 64];
@@ -16,7 +20,11 @@ type Props = {
   reviewWarnings: string[];
   currentMeasureIndex: number;
   corrections: ScoreCorrections;
+  /** The scan whose result the score came from, when the original image is not available. */
+  scanJobId?: string;
 };
+
+const MAX_LISTED_CHANGES = 20;
 
 export function ReviewPanel({
   reviewRef,
@@ -26,9 +34,17 @@ export function ReviewPanel({
   reviewWarnings,
   currentMeasureIndex,
   corrections,
+  scanJobId,
 }: Props) {
+  const [reviewing, setReviewing] = useState(false);
+  const comparison = useScanComparison(scanJobId ?? original?.jobId, reviewing, score);
   return (
-    <details ref={reviewRef} id="review-settings" className="practice-disclosure review-settings">
+    <details
+      ref={reviewRef}
+      id="review-settings"
+      className="practice-disclosure review-settings"
+      onToggle={(e) => setReviewing(e.currentTarget.open)}
+    >
       <summary>
         {t('Review score')}
         <small>{original ? t('Original · Notes · Meter') : t('Notes · Meter · Names')}</small>
@@ -55,6 +71,7 @@ export function ReviewPanel({
           </ul>
         </section>
       )}
+      <ScanChanges score={score} comparison={comparison} corrections={corrections} />
       <section className="inspector-section">
         <OctaveShiftCheck score={score} octaves={corrections.octaves} />
         <MeterCorrectionForm score={score} meter={corrections.meter} />
@@ -65,6 +82,7 @@ export function ReviewPanel({
         currentMeasureIndex={currentMeasureIndex}
         notes={corrections.notes}
         history={corrections.history}
+        comparison={comparison}
       />
       <details className="practice-disclosure capability-settings">
         <summary>{t('What playback supports')}</summary>
@@ -251,10 +269,13 @@ type NoteCorrectionProps = {
   currentMeasureIndex: number;
   notes: ScoreCorrections['notes'];
   history: ScoreCorrections['history'];
+  comparison: ScanComparisonState;
 };
 
-function NoteCorrection({ score, currentMeasureIndex, notes, history }: NoteCorrectionProps) {
+function NoteCorrection({ score, currentMeasureIndex, notes, history, comparison }: NoteCorrectionProps) {
   const { selectedNote, visibleNotes, editPitch } = notes;
+  const scanMidi =
+    selectedNote && comparison.status === 'ready' ? comparison.scanPitch.get(selectedNote.id) : undefined;
   return (
     <section className="review-note-section">
       <h3>{t('Note correction')}</h3>
@@ -283,8 +304,13 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history }: NoteCorr
         {selectedNote ? (
           <div className="note-editor">
             <div className="note-original">
-              <span>{t('Original pitch')}</span>
+              <span>{scanT('Current pitch')}</span>
               <strong>{pitchName(selectedNote.midi)}</strong>
+              {scanMidi !== undefined && scanMidi !== selectedNote.midi && (
+                <small className="scan-diff-note">
+                  {scanT('Scan result pitch')}: {pitchName(scanMidi)}
+                </small>
+              )}
               <small>
                 {t(
                   selectedNote.duration === 1
@@ -337,6 +363,90 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history }: NoteCorr
           )}
         </p>
       </section>
+    </section>
+  );
+}
+
+type ScanChangesProps = { score: Score | null; comparison: ScanComparisonState; corrections: ScoreCorrections };
+
+/** Say what differs from the recognition result, and let the user put a pitch back. */
+function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
+  if (comparison.status === 'none' || !score) return null;
+  const copy = scanT(
+    'Compare the current pitches with the retained scan result. Check the original page to decide which note is correct.',
+  );
+  if (comparison.status === 'loading' || comparison.status === 'unavailable') {
+    return (
+      <section className="scan-changes" aria-label={scanT('Changes from the scan result')}>
+        <h3>{scanT('Changes from the scan result')}</h3>
+        <p className="micro-copy" role="status">
+          {comparison.status === 'loading'
+            ? scanT('Comparing with the scan result…')
+            : scanT(
+                'The scan result is no longer available, so changes cannot be compared. You can still practice and export the saved score.',
+              )}
+        </p>
+      </section>
+    );
+  }
+  const { changes, scanPitch, unmatched } = comparison;
+  return (
+    <section className="scan-changes" aria-label={scanT('Changes from the scan result')}>
+      <h3>{scanT('Changes from the scan result')}</h3>
+      <p className="micro-copy">{copy}</p>
+      <p className="micro-copy" role="status">
+        {changes.length
+          ? scanT('Pitch differences from the scan result: {count}', { count: changes.length })
+          : scanT('No pitch differences from the scan result ({count} notes compared).', { count: scanPitch.size })}
+      </p>
+      {changes.length > 0 && (
+        <ul className="scan-changes-list">
+          {changes.slice(0, MAX_LISTED_CHANGES).map(({ note, scanMidi }) => {
+            const part = score.parts.find((item) => item.id === note.partId);
+            const beat = Number((note.beat - (score.measures[note.measure - 1]?.startBeat || 0) + 1).toFixed(2));
+            return (
+              <li key={note.id} data-note-id={note.id}>
+                <span className="scan-changes-where">
+                  {scanT('Measure {measure} · beat {beat} · {part}', {
+                    measure: note.measure,
+                    beat,
+                    part: part?.name || note.partId,
+                  })}
+                </span>
+                <span>
+                  {scanT('Scan {scan} → current {current}', {
+                    scan: pitchName(scanMidi),
+                    current: pitchName(note.midi),
+                  })}
+                </span>
+                <button
+                  className="text-button scan-restore"
+                  aria-label={scanT('Restore {pitch} in measure {measure}, beat {beat}', {
+                    pitch: pitchName(scanMidi),
+                    measure: note.measure,
+                    beat,
+                  })}
+                  onClick={() => void corrections.notes.restoreScanPitch(note.id, scanMidi)}
+                >
+                  {scanT('Restore {pitch}', { pitch: pitchName(scanMidi) })}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {changes.length > MAX_LISTED_CHANGES && (
+        <p className="micro-copy">
+          {scanT('{count} more differences are not listed here.', { count: changes.length - MAX_LISTED_CHANGES })}
+        </p>
+      )}
+      {unmatched > 0 && (
+        <p className="micro-copy">
+          {scanT('{count} notes were not compared because their position or length differs from the scan result.', {
+            count: unmatched,
+          })}
+        </p>
+      )}
     </section>
   );
 }

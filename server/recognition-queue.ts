@@ -5,7 +5,7 @@ import path from 'node:path';
 import { inspectRecognitionArchive, type RecognitionEngine } from './engine.js';
 import { safeMessage } from './http-errors.js';
 import { assertPlainPath, originalFile } from './job-files.js';
-import { MAX_RESULT_BYTES, RESULT_EXTENSION, skipsCover, type JobStore } from './job-store.js';
+import { MAX_RESULT_BYTES, RESULT_EXTENSION, skipsCover, type Job, type JobStore } from './job-store.js';
 
 /**
  * Serialises work per key: `reserve(key)` waits for the previous holder of the same key to release, then
@@ -114,6 +114,7 @@ export class RecognitionQueue {
     const { canonicalRoot, data } = store;
     const job = store.jobs.get(id)!;
     const directory = path.join(data, id);
+    let finished: Job;
     try {
       job.status = 'running';
       job.message = message('running');
@@ -142,26 +143,30 @@ export class RecognitionQueue {
         info.size === 0
       )
         throw new Error(message('invalidOutput'));
-      job.status = 'done';
-      job.message = message('done');
-      job.result = path.relative(base, actual);
-      job.resultUrl = `/api/jobs/${id}/score`;
-      job.warnings = result.warnings;
+      finished = {
+        ...job,
+        status: 'done',
+        message: message('done'),
+        result: path.relative(base, actual),
+        resultUrl: `/api/jobs/${id}/score`,
+        warnings: result.warnings,
+      };
       if (result.autoSkippedCover && result.skippedPages?.length === 1 && result.skippedPages[0] === 1) {
-        job.skippedPages = [1];
-        job.pageCount = result.pageCount;
-        job.autoSkippedCover = true;
-        job.message = message('doneSkip');
+        finished.skippedPages = [1];
+        finished.pageCount = result.pageCount;
+        finished.autoSkippedCover = true;
+        finished.message = message('doneSkip');
       }
-      if (selection?.skipFirstPage && !job.warnings.some(isEngineSkipWarning)) {
-        job.warnings.unshift(message('skipped', 'en', job.pageCount));
+      if (selection?.skipFirstPage && !result.warnings.some(isEngineSkipWarning)) {
+        finished.warnings = [message('skipped', 'en', finished.pageCount), ...result.warnings];
       }
     } catch (error) {
-      job.status = 'error';
-      job.message = safeMessage(error);
+      finished = { ...job, status: 'error', message: safeMessage(error) };
     }
     try {
-      await store.persist(job);
+      // Pollers and deletion must see the job as active until job.json records the outcome.
+      await store.persist(finished);
+      Object.assign(job, finished);
     } catch {
       job.status = 'error';
       job.message = message('persistFailed');

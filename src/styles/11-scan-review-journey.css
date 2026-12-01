@@ -1,0 +1,52 @@
+/* 11 new: scan result comparison in the review panel */
+.scan-changes {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: #f8f6ee;
+  border: 1px solid #e2ded2;
+  border-radius: 3px;
+}
+.scan-changes h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.scan-changes .micro-copy {
+  margin: 4px 0;
+}
+.scan-changes-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.scan-changes-list li {
+  display: grid;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid #e2ded2;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.scan-changes-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.scan-changes-where {
+  color: var(--muted);
+}
+.scan-changes-list .text-button,
+.scan-restore {
+  justify-self: start;
+  min-height: 28px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note-original .scan-diff-note {
+  font-size: 11px;
+  color: #8c3b28;
+}
+.note-original small {
+  font-size: 11px;
+}

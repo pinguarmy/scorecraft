@@ -1,9 +1,11 @@
 import { t } from '../i18n/catalogs/library-ui';
+import { t as desktopText } from '../i18n/catalogs/desktop-downloads';
 import { lazy, Suspense } from 'react';
 import type { RefObject } from 'react';
 import type { Score } from '../music';
 import type { LibrarySaveState } from '../practice/library';
 import type { Notice, Original } from '../app/types';
+import { isDesktopApp } from '../app/engine-guidance';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { Icon } from './Icon';
 
@@ -289,6 +291,7 @@ type OriginalPreviewProps = { original: Original; originalRef: RefObject<HTMLDet
 
 /** Collapsible preview of the original PDF or image. */
 function OriginalPreview({ original, originalRef }: OriginalPreviewProps) {
+  const desktop = isDesktopApp();
   return (
     <details ref={originalRef} className="original-preview">
       <summary>
@@ -304,9 +307,15 @@ function OriginalPreview({ original, originalRef }: OriginalPreviewProps) {
                 'This preview is only available on this page. Once recognition finishes, you can reopen the original from the scan archive.',
               )}
         </span>
-        <a href={original.url} target="_blank" rel="noreferrer">
-          {t('Open original in a new tab ↗')}
-        </a>
+        {desktop ? (
+          <a href={original.url} download={original.name.replace(/[\\/:*?"<>|]/g, '_')}>
+            {desktopText('Save a copy of the original')}
+          </a>
+        ) : (
+          <a href={original.url} target="_blank" rel="noreferrer">
+            {t('Open original in a new tab ↗')}
+          </a>
+        )}
       </div>
       {original.pdf ? (
         <object
@@ -314,7 +323,11 @@ function OriginalPreview({ original, originalRef }: OriginalPreviewProps) {
           type="application/pdf"
           aria-label={t('Original PDF: {name}', { name: original.name })}
         >
-          <p>{t('This browser cannot display the PDF here. Use the link above to open the original.')}</p>
+          <p>
+            {desktop
+              ? desktopText('If the PDF preview is unavailable, save a copy and open it in your PDF viewer.')
+              : t('This browser cannot display the PDF here. Use the link above to open the original.')}
+          </p>
         </object>
       ) : (
         <img src={original.url} alt={t('Original score image: {name}', { name: original.name })} />

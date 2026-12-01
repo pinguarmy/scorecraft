@@ -35,11 +35,15 @@ To scan PDFs or photos in the source version, install Audiveris first. On an App
 2. Choose the first and last measures of a passage. Slow it down, turn on looping or add a count-in. ScoreCraft saves the passage, tempo and playback position in your library.
 3. Export the full score as MusicXML to edit it elsewhere. To share what you practiced, export the whole piece or just the passage as MIDI or WAV. MIDI uses the receiving player's sounds; WAV keeps the sounds you chose in ScoreCraft.
 
+In the current source version, **Review score** can show which pitches differ from the retained scan result, even after reopening. Restore a note if you want the recognizer's pitch back; use the original page to decide what is musically correct. With eight or more scores, **My scores** lets you search by title, composer or source filename.
+
 Recognition is for printed staff notation, not handwriting, numbered notation, tablature images or audio. Some markings display without affecting playback; see [notation and playback support](docs/NOTATION_SUPPORT.md).
 
 ## Your files
 
 Scores, scans and playback stay on your computer. You don't need an account or an API key. The desktop library lives in your user account's application data, separate from the app. In a source checkout, back up `.data/library` for saved scores and practice settings. Scan originals and recognition results live in `.data/jobs`; startup clears jobs older than seven days without deleting saved corrections. Export important scores as MusicXML. Browser history is not a backup.
+
+Opening and saving have different size limits: the app accepts a MusicXML or MXL file up to 20 MiB, but the local library stores at most 8 MiB of uncompressed XML per score. If a large score opens but cannot be saved, export the edited MusicXML before closing it.
 
 Local files are not encrypted. Keep the data directory private and the server on `127.0.0.1`; it has no user authentication or account isolation.
 

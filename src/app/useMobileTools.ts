@@ -62,6 +62,8 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
       });
     const frame = requestAnimationFrame(() => (focusable()[0] ?? panel)?.focus());
     const handleKey = (event: KeyboardEvent) => {
+      // The shortcuts dialog can open over this sheet; only the top modal handles keys.
+      if (event.target instanceof Element && event.target.closest('dialog:modal')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();

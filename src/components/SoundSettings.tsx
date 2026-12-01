@@ -1,4 +1,6 @@
 import { t } from '../i18n/catalogs/practice-ui';
+import { t as desktopText } from '../i18n/catalogs/desktop-downloads';
+import { isDesktopApp } from '../app/engine-guidance';
 import type { Score } from '../music';
 import { DEFAULT_INSTRUMENT, INSTRUMENTS } from '../music/instruments';
 import type { InstrumentId } from '../music/instruments';
@@ -123,9 +125,15 @@ export function SoundSettings({ score, partInstruments, instruments, audioReady,
         </p>
         <div className="transport-note">
           <span className={`status-dot ${audioReady ? 'ready' : ''}`} />
-          <a href="/audio/piano/README.md" target="_blank" rel="noreferrer">
-            {t('Piano samples: Salamander / Yamaha C5')}
-          </a>
+          {isDesktopApp() ? (
+            <a href="/audio/piano/README.md" download="piano-recording-credits.md">
+              {desktopText('Download piano recording credits')}
+            </a>
+          ) : (
+            <a href="/audio/piano/README.md" target="_blank" rel="noreferrer">
+              {t('Piano samples: Salamander / Yamaha C5')}
+            </a>
+          )}
           <span className="keyboard-link">
             <button className="text-button" onClick={onToggleShortcuts}>
               {t('Keyboard shortcuts ↗')}
