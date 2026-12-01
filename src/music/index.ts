@@ -261,9 +261,9 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
         else if (el.tagName === 'forward') {
           cursor += value(el, 'duration') / divisions;
           extent = Math.max(extent, cursor);
-        } else if (el.tagName === 'direction') {
-          const sound = all(el, 'sound')[0];
-          const bpmText = sound?.getAttribute('tempo');
+        } else if (el.tagName === 'direction' || el.tagName === 'sound') {
+          const sounds = el.tagName === 'sound' ? [el] : all(el, 'sound');
+          const bpmText = sounds.find((element) => element.hasAttribute('tempo'))?.getAttribute('tempo');
           const metro = all(el, 'metronome')[0];
           let bpm = bpmText ? Number(bpmText) : metro ? value(metro, 'per-minute', 0) : 0;
           if (!bpmText && metro) {
@@ -278,7 +278,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             } else if (Math.abs(bpm - tempo) > 0.01)
               warn('Tempo changes are not played. The first tempo marking applies throughout.');
           }
-          const dynamicSound = all(el, 'sound').find(
+          const dynamicSound = sounds.find(
             (element) =>
               element.hasAttribute('dynamics') &&
               element.getAttribute('dynamics')!.trim() !== '' &&

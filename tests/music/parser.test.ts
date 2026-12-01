@@ -36,6 +36,18 @@ test('original CC0 piano fixture has 8 measures, stable IDs and independent hand
   );
 });
 
+test('a measure-level sound sets the initial tempo and dynamics without a printed direction', async () => {
+  const score = await readScore(
+    wrap(
+      `<measure number="1">${attributes}<sound tempo="72" dynamics="40"/>${note()}</measure><measure number="2"><direction><sound tempo="96"/></direction>${note()}</measure>`,
+    ),
+  );
+  assert.equal(score.tempo, 72);
+  assert.equal(score.parts[0].notes[0].velocity, 36);
+  assert.ok(!score.warnings.some((warning) => warning.includes('No tempo marking')));
+  assert.ok(score.warnings.some((warning) => warning.includes('Tempo changes are not played')));
+});
+
 test('backup, forward, chord, rest and tied continuation preserve quarter beats', async () => {
   const xml = wrap(
     `<measure number="1">${attributes}${note('C', 8, '<tie type="start"/>')}${note('E', 8, '<chord/>')}<forward><duration>4</duration></forward><note><rest/><duration>4</duration></note><backup><duration>16</duration></backup><note><pitch><step>G</step><octave>3</octave></pitch><duration>16</duration><voice>2</voice></note></measure><measure number="2">${note('C', 8, '<tie type="stop"/>')}${note('D', 8)}</measure>`,
