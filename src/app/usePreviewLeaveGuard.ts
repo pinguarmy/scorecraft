@@ -22,12 +22,19 @@ export function usePreviewLeaveGuard({ activeRef, scoreRef, libraryStates, previ
   const [asking, setAsking] = useState(false);
   const answer = useRef<((leave: boolean) => void) | null>(null);
   const backedUpXml = useRef<string | null>(null);
+  /** The XML the user agreed to discard. Any further edit changes the XML and asks again. */
+  const discardedXml = useRef<string | null>(null);
 
   function atRisk() {
     const id = activeRef.current?.id;
     const xml = scoreRef.current?.xml;
     if (!id || xml === undefined || libraryStates.current.get(id)?.status !== 'preview') return false;
     return xml !== previewBases.current.get(id) && xml !== backedUpXml.current;
+  }
+
+  /** Whether an open that finishes now may replace the score: nothing unbacked, or the user already agreed. */
+  function canReplace() {
+    return !atRisk() || scoreRef.current?.xml === discardedXml.current;
   }
 
   /** Resolves true to go on, false to stay on the current score. */
@@ -41,6 +48,7 @@ export function usePreviewLeaveGuard({ activeRef, scoreRef, libraryStates, previ
   }
 
   function settle(leave: boolean) {
+    if (leave) discardedXml.current = scoreRef.current?.xml ?? null;
     const resolve = answer.current;
     answer.current = null;
     setAsking(false);
@@ -50,6 +58,7 @@ export function usePreviewLeaveGuard({ activeRef, scoreRef, libraryStates, previ
   return {
     asking,
     atRisk,
+    canReplace,
     confirmLeave,
     /** Remember the XML of the downloaded backup. Editing again makes the preview at risk again. */
     noteBackup: (xml: string) => {

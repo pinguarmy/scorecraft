@@ -256,6 +256,12 @@ export default function App() {
     },
     setNotice,
   );
+  const leaveGuard = usePreviewLeaveGuard({
+    activeRef,
+    scoreRef,
+    libraryStates: library.libraryStates,
+    previewBases: library.previewBases,
+  });
   const opening = useScoreOpening({
     request,
     generation,
@@ -265,6 +271,7 @@ export default function App() {
     scans,
     health,
     saveCurrent,
+    canReplaceActive: leaveGuard.canReplace,
     activate,
     openTools,
     setBusy: (message) => storeBusy(() => message),
@@ -273,12 +280,6 @@ export default function App() {
     setRecognitionWarnings,
   });
 
-  const leaveGuard = usePreviewLeaveGuard({
-    activeRef,
-    scoreRef,
-    libraryStates: library.libraryStates,
-    previewBases: library.previewBases,
-  });
   /** Run an action that replaces the open score, after the user agrees to drop unsaved preview edits. */
   function guarded<Args extends unknown[]>(action: (...args: Args) => unknown) {
     return (...args: Args) => {
