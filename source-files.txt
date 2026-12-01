@@ -248,6 +248,7 @@ src/music/excerpt.ts
 src/music/export.ts
 src/music/index.ts
 src/music/instruments.ts
+src/music/key-signature.ts
 src/music/part-labels.ts
 src/music/piano-wav.ts
 src/music/piano.ts

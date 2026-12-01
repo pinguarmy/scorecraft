@@ -1,9 +1,10 @@
 import { t } from '../i18n/catalogs/music';
-import type { Score, ScoreMeter } from './types';
+import type { Score, ScoreMeasure } from './types';
 import { getPlaybackScore } from './playback';
 import { excerptScore } from './excerpt';
 import { renderPianoWav } from './piano-wav';
 import { playbackMidi } from './sounding-pitch';
+import { transposeFifths } from './key-signature';
 import { INSTRUMENTS, DEFAULT_INSTRUMENT, SUPPORTED_DRUM_NOTES, type InstrumentId } from './instruments';
 
 export type ExportOptions = {
@@ -44,18 +45,23 @@ type MidiEvent = {
   data: number[];
 };
 
-function midiMeterEvents(score: Score, totalTicks: number) {
-  const events: { tick: number; numerator: number; exponent: number }[] = [];
-  let prior: ScoreMeter | undefined;
+function midiSignatureEvents(
+  score: Score,
+  totalTicks: number,
+  type: number,
+  payload: (measure: ScoreMeasure) => number[] | null | undefined,
+): MidiEvent[] {
+  const events: MidiEvent[] = [];
+  let prior: number[] | undefined;
   for (const measure of score.measures) {
-    const meter = measure.meter;
+    const data = payload(measure);
     // MIDI has no event that clears a signature, so do not carry a known signature into an unknown interval.
-    if (meter === null || (!meter && prior)) return [];
-    if (!meter || (meter.numerator === prior?.numerator && meter.denominator === prior.denominator)) continue;
+    if (data === null || (!data && prior)) return [];
+    if (!data || data.every((byte, index) => byte === prior?.[index])) continue;
     const tick = Math.round(measure.startBeat * TICKS_PER_BEAT);
     if (!Number.isSafeInteger(tick) || tick <= (events.at(-1)?.tick ?? -1) || tick >= totalTicks) return [];
-    events.push({ tick, numerator: meter.numerator, exponent: Math.log2(meter.denominator) });
-    prior = meter;
+    events.push({ tick, order: type, data: [0xff, type, data.length, ...data] });
+    prior = data;
   }
   return events;
 }
@@ -78,7 +84,7 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
     Math.round((Number.isFinite(score.totalBeats) ? score.totalBeats : 0) * TICKS_PER_BEAT),
   );
 
-  // Track 0: Conductor Track (Track Name, Tempo, Time Signature, End of Track)
+  // Track 0: Conductor Track (Track Name, Tempo, Signatures, End of Track)
   const track0Bytes: number[] = [];
   const titleBytes = new TextEncoder().encode(score.title || 'ScoreCraft');
   track0Bytes.push(0x00, 0xff, 0x03, ...writeVarLen(titleBytes.length), ...titleBytes);
@@ -86,13 +92,21 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
   const usPerBeat = Math.max(1, Math.min(16777215, Math.round(60_000_000 / tempo)));
   track0Bytes.push(0x00, 0xff, 0x51, 0x03, (usPerBeat >>> 16) & 0xff, (usPerBeat >>> 8) & 0xff, usPerBeat & 0xff);
 
-  let lastMeterTick = 0;
-  for (const { tick, numerator, exponent } of midiMeterEvents(score, totalScoreTicks)) {
+  const meters = midiSignatureEvents(score, totalScoreTicks, 0x58, ({ meter }) => {
     // 24 MIDI clocks per quarter-note click; 8 notated 32nds per quarter note.
-    track0Bytes.push(...writeVarLen(tick - lastMeterTick), 0xff, 0x58, 0x04, numerator, exponent, 24, 8);
-    lastMeterTick = tick;
+    return meter ? [meter.numerator, Math.log2(meter.denominator), 24, 8] : meter;
+  });
+  const keys = midiSignatureEvents(score, totalScoreTicks, 0x59, ({ key }) => {
+    if (!key) return key;
+    if (!Number.isSafeInteger(transpose)) return null;
+    return [transposeFifths(key.fifths, transpose) & 0xff, key.mode === 'minor' ? 1 : 0];
+  });
+  let lastConductorTick = 0;
+  for (const { tick, data } of [...meters, ...keys].sort((a, b) => a.tick - b.tick || a.order - b.order)) {
+    track0Bytes.push(...writeVarLen(tick - lastConductorTick), ...data);
+    lastConductorTick = tick;
   }
-  track0Bytes.push(...writeVarLen(totalScoreTicks - lastMeterTick), 0xff, 0x2f, 0x00);
+  track0Bytes.push(...writeVarLen(totalScoreTicks - lastConductorTick), 0xff, 0x2f, 0x00);
 
   // Track 1..N: One track per part
   const partTracks: number[][] = [];
