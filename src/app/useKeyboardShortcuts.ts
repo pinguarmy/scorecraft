@@ -66,6 +66,8 @@ export function useKeyboardShortcuts({
         e.preventDefault();
         seek(0);
       }
+      // Navigation may repeat; switches should change only once per key press.
+      if (e.repeat) return;
       if (e.key.toLowerCase() === 'm') setMetronome((v) => !v);
       if (e.key.toLowerCase() === 'l') setLoop((v) => !v);
       if (e.key === '?') openShortcuts();
