@@ -120,8 +120,9 @@ test('score helpers derive labels, measure position and practice summary', async
 
 test('tempo presets and export filenames', () => {
   assert.deepEqual(tempoPresets(null), { baseTempo: 100, slowTempo: 75, fullTempo: 100 });
-  const score = { tempo: 300 } as Parameters<typeof tempoPresets>[0];
-  assert.deepEqual(tempoPresets(score), { baseTempo: 300, slowTempo: 225, fullTempo: 240 });
+  const score = { tempo: 300 } as NonNullable<Parameters<typeof tempoPresets>[0]>;
+  assert.deepEqual(tempoPresets(score), { baseTempo: 300, slowTempo: 225, fullTempo: 300 });
+  assert.deepEqual(tempoPresets({ ...score, tempo: 24 }), { baseTempo: 24, slowTempo: 20, fullTempo: 24 });
   assert.equal(exportFileBase('a/b:c*?"<>|d'), 'a_b_c______d');
   assert.equal(exportFileBase(''), 'score');
 });

@@ -15,7 +15,7 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   const paperMeta = page.locator('.paper-meta');
   await expect(tempo).toHaveValue('88');
 
-  // Clearing the field and typing 1, 2, 0 must not snap to 30 on the way to 120.
+  // Clearing the field and typing 1, 2, 0 must not snap to 20 on the way to 120.
   await tempo.click();
   await tempo.press('ControlOrMeta+a');
   await tempo.press('Backspace');
@@ -32,20 +32,20 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   await expect(page.locator('#tempo-error')).toHaveCount(0);
 
   // Out of range: kept while typing, clamped with a hint on Enter.
-  await tempo.fill('300');
-  await expect(tempo).toHaveValue('300');
+  await tempo.fill('450');
+  await expect(tempo).toHaveValue('450');
   await expect(paperMeta).toContainText('120 BPM');
   await tempo.press('Enter');
-  await expect(tempo).toHaveValue('240');
-  await expect(paperMeta).toContainText('240 BPM');
-  await expect(page.getByRole('alert').filter({ hasText: 'Changed to 240.' })).toBeVisible();
+  await expect(tempo).toHaveValue('400');
+  await expect(paperMeta).toContainText('400 BPM');
+  await expect(page.getByRole('alert').filter({ hasText: 'Changed to 400.' })).toBeVisible();
   await expect(tempo).toHaveAttribute('aria-invalid', 'true');
 
   // Cleared and left: the current value comes back.
   await tempo.fill('');
   await tempo.blur();
-  await expect(tempo).toHaveValue('240');
-  await expect(page.getByRole('alert').filter({ hasText: 'Restored to 240.' })).toBeVisible();
+  await expect(tempo).toHaveValue('400');
+  await expect(page.getByRole('alert').filter({ hasText: 'Restored to 400.' })).toBeVisible();
 
   // Loop end below the start stays as typed until settled; it is not rewritten mid-typing.
   const start = page.getByRole('spinbutton', { name: 'Loop start measure' });
