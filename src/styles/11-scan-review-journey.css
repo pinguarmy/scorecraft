@@ -51,13 +51,22 @@
   cursor: default;
   text-decoration: none;
 }
-.scan-changes-list .text-button,
-.scan-restore {
-  justify-self: start;
+.scan-change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.scan-change-actions .text-button {
   min-height: 28px;
   font-size: 12px;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+@media (pointer: coarse) {
+  .scan-change-actions .text-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 .note-original .scan-diff-note {
   font-size: 11px;

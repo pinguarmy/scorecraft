@@ -2,7 +2,7 @@ import { t } from '../i18n/catalogs/practice-ui';
 import { t as scanT } from '../i18n/catalogs/scan-review';
 import { useState } from 'react';
 import type { RefObject } from 'react';
-import type { Score } from '../music';
+import type { Score, ScoreNote } from '../music';
 import { isPercussionNote, noteLabel, percussionName, pitchName } from '../app/score-helpers';
 import type { Original } from '../app/types';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
@@ -17,6 +17,7 @@ type Props = {
   score: Score | null;
   original: Original | null;
   onShowOriginal: () => void;
+  onLocateNote: (note: ScoreNote) => void;
   reviewWarnings: string[];
   currentMeasureIndex: number;
   corrections: ScoreCorrections;
@@ -31,6 +32,7 @@ export function ReviewPanel({
   score,
   original,
   onShowOriginal,
+  onLocateNote,
   reviewWarnings,
   currentMeasureIndex,
   corrections,
@@ -76,6 +78,7 @@ export function ReviewPanel({
         score={score}
         comparison={comparison}
         corrections={corrections}
+        onLocateNote={onLocateNote}
       />
       <section className="inspector-section">
         <OctaveShiftCheck score={score} octaves={corrections.octaves} />
@@ -392,10 +395,10 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history, comparison
   );
 }
 
-type ScanChangesProps = { score: Score | null; comparison: ScanComparisonState; corrections: ScoreCorrections };
+type ScanChangesProps = Pick<Props, 'score' | 'corrections' | 'onLocateNote'> & { comparison: ScanComparisonState };
 
-/** Say what differs from the recognition result, and let the user put a pitch back. */
-function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
+/** Say what differs from the recognition result, with separate actions to inspect or restore. */
+function ScanChanges({ score, comparison, corrections, onLocateNote }: ScanChangesProps) {
   const [page, setPage] = useState(0);
   if (comparison.status === 'none' || !score) return null;
   const copy = scanT(
@@ -458,17 +461,31 @@ function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
                     current: pitchName(note.midi),
                   })}
                 </span>
-                <button
-                  className="text-button scan-restore"
-                  aria-label={scanT('Restore {pitch} in measure {measure}, beat {beat}', {
-                    pitch: pitchName(scanMidi),
-                    measure: note.measure,
-                    beat,
-                  })}
-                  onClick={() => void corrections.notes.restoreScanPitch(note.id, scanMidi)}
-                >
-                  {scanT('Restore {pitch}', { pitch: pitchName(scanMidi) })}
-                </button>
+                <div className="scan-change-actions">
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={scanT('Locate in measure {measure}: {note}', {
+                      measure: note.measure,
+                      note: noteLabel(score, note),
+                    })}
+                    onClick={() => onLocateNote(note)}
+                  >
+                    {scanT('Locate')}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={scanT('Restore {pitch} in measure {measure}, beat {beat}', {
+                      pitch: pitchName(scanMidi),
+                      measure: note.measure,
+                      beat,
+                    })}
+                    onClick={() => void corrections.notes.restoreScanPitch(note.id, scanMidi)}
+                  >
+                    {scanT('Restore {pitch}', { pitch: pitchName(scanMidi) })}
+                  </button>
+                </div>
               </li>
             );
           })}

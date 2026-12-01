@@ -6,7 +6,7 @@ import type { ScanJob } from './api/scorecraft';
 import { t } from './i18n/catalogs/shell';
 import { useLocale } from './i18n/react';
 import { transposeXml } from './music';
-import type { Score } from './music';
+import type { Score, ScoreNote } from './music';
 import { sanitizeSession } from './practice/session';
 import type { PracticeSession, RecentDocument } from './practice/session';
 import { buildLibraryItems, displaySource } from './app/library-items';
@@ -52,6 +52,7 @@ export default function App() {
   const [renderXml, setRenderXml] = useState('');
   const [original, setOriginal] = useState<Original | null>(null);
   const [recognitionWarnings, setRecognitionWarnings] = useState<string[]>([]);
+  const [noteLocation, setNoteLocation] = useState<{ focusScore: boolean } | null>(null);
   const reviewRef = useRef<HTMLDetailsElement>(null);
   const originalRef = useRef<HTMLDetailsElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -218,6 +219,7 @@ export default function App() {
     }
     saveCurrent();
     if (!preserve) {
+      setNoteLocation(null);
       setLibraryExpanded(false);
       setMobileToolsOpen(false);
       setRecognitionWarnings([]);
@@ -305,6 +307,12 @@ export default function App() {
       originalRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
       originalRef.current?.querySelector('summary')?.focus({ preventScroll: true });
     });
+  }
+  function locateNote(note: ScoreNote) {
+    corrections.notes.selectNote(note.id);
+    playback.seekForInspection(note.beat);
+    setNoteLocation({ focusScore: sheetOpen });
+    setMobileToolsOpen(false);
   }
   function showLibrary() {
     setMobileToolsOpen(false);
@@ -465,8 +473,7 @@ export default function App() {
           onShowOriginal={showOriginal}
           onOpenReview={() => openTools('review')}
           reviewWarningCount={reviewWarnings.length}
-          selectedNoteId={corrections.notes.selectedNoteId}
-          onSelectNote={corrections.notes.selectNote}
+          noteLocation={noteLocation}
           onSeek={playback.seek}
           onChooseFile={chooseFile}
           onLoadDemo={() => loadDemoSafely()}
@@ -531,6 +538,7 @@ export default function App() {
               original={original}
               scanJobId={activeRef.current?.jobId}
               onShowOriginal={showOriginal}
+              onLocateNote={locateNote}
               reviewWarnings={reviewWarnings}
               currentMeasureIndex={currentMeasureIndex}
               corrections={corrections}

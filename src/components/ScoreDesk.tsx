@@ -49,8 +49,7 @@ type Props = {
   onShowOriginal: () => void;
   onOpenReview: () => void;
   reviewWarningCount: number;
-  selectedNoteId: string | null;
-  onSelectNote: (id: string) => void;
+  noteLocation: { focusScore: boolean } | null;
   onSeek: (beat: number) => void;
   onChooseFile: () => void;
   onLoadDemo: () => void;
@@ -187,8 +186,7 @@ export function ScoreDesk(props: Props) {
               playing={props.playing}
               followMode={props.followMode}
               followEnabled={props.followEnabled}
-              selectedNoteId={props.selectedNoteId}
-              onSelectNote={props.onSelectNote}
+              noteLocation={props.noteLocation}
               onSeek={props.onSeek}
             />
           </Suspense>

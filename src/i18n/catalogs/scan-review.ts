@@ -17,6 +17,8 @@ export const t = createTranslator({
   'Pitch differences from the scan result: {count}': '音高与识别结果不同：{count} 处',
   'Measure {measure} · beat {beat} · {part}': '第 {measure} 小节 · 第 {beat} 拍 · {part}',
   'Scan {scan} → current {current}': '识别 {scan} → 当前 {current}',
+  Locate: '定位',
+  'Locate in measure {measure}: {note}': '定位到第 {measure} 小节：{note}',
   'Restore {pitch}': '恢复为 {pitch}',
   'Restore {pitch} in measure {measure}, beat {beat}': '把第 {measure} 小节第 {beat} 拍恢复为 {pitch}',
   'Pages of differences': '差异分页',

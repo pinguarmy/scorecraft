@@ -311,6 +311,7 @@ tests/e2e/saved-library-retry.spec.ts
 tests/e2e/saved-library.spec.ts
 tests/e2e/scan-archive-refresh.spec.ts
 tests/e2e/scan-review-journey.spec.ts
+tests/e2e/scan-review-locate.spec.ts
 tests/e2e/scan-review-paging.spec.ts
 tests/e2e/tempo-presets.spec.ts
 tests/e2e/transposing-instrument.spec.ts
