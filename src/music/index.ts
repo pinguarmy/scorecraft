@@ -6,6 +6,7 @@ import { buildRepeatPlayback } from './repeats';
 import { displayPartName } from './part-labels';
 import { scoreDetailWarningKeys } from './capabilities';
 import { clampTempo, TEMPO_MIN, TEMPO_MAX } from './tempo';
+import { transposeFifths } from './key-signature';
 export { displayPartName, translatePartName, updatePartNameXml } from './part-labels';
 export { PLAYBACK_CAPABILITY_SUMMARY } from './capabilities';
 export {
@@ -78,6 +79,26 @@ function readMidiMeter(times: XmlElement[]): ScoreMeter | null {
   )
     return null;
   return { numerator, denominator };
+}
+
+function readWrittenKey(keys: XmlElement[]): ScoreMeasure['key'] {
+  const key = keys[0];
+  if (keys.length !== 1 || key.hasAttribute('number')) return null;
+  const fields = children(key);
+  if (fields.some((field) => !['fifths', 'mode', 'cancel'].includes(field.tagName))) return null;
+  const fifthsFields = children(key, 'fifths');
+  const modes = children(key, 'mode');
+  const signedFifths = text(fifthsFields[0]);
+  const mode = text(modes[0]);
+  if (
+    fifthsFields.length !== 1 ||
+    modes.length !== 1 ||
+    !/^[+-]?\d+$/.test(signedFifths) ||
+    (mode !== 'major' && mode !== 'minor')
+  )
+    return null;
+  const fifths = Number(signedFifths);
+  return Math.abs(fifths) <= 7 ? { fifths, mode } : null;
 }
 
 function parseXml(xml: string): XmlDocument {
@@ -164,8 +185,8 @@ function pitchMidi(pitch: XmlElement): number {
 
 /** Part-wide intervals at measure boundaries only. Numbered staves and mid-measure changes
  * require applying attributes in musical order across voices, not XML document order. */
-function instrumentIntervals(part: XmlElement): Map<XmlElement, number> | undefined {
-  const changes = new Map<XmlElement, number>();
+function instrumentIntervals(part: XmlElement) {
+  const changes = new Map<XmlElement, { semitones: number; keyFifths: number | null }>();
   for (const measure of children(part, 'measure')) {
     let atMeasureStart = true;
     for (const el of children(measure)) {
@@ -179,7 +200,18 @@ function instrumentIntervals(part: XmlElement): Map<XmlElement, number> | undefi
         const octaveChange = octave ? Number(text(octave, 'NaN')) : 0;
         const interval = chromatic + 12 * octaveChange;
         if (![chromatic, octaveChange, interval].every(Number.isSafeInteger)) return;
-        changes.set(measure, interval);
+        const diatonic = children(transpose, 'diatonic');
+        const steps = text(diatonic[0]);
+        const diatonicSteps =
+          !diatonic.length && chromatic === 0
+            ? 0
+            : diatonic.length === 1 && /^[+-]?\d+$/.test(steps)
+              ? Number(steps)
+              : NaN;
+        // E.g. a major second is two semitones and one letter step, or two fifths.
+        // Octave changes do not affect the spelling of the key.
+        const keyFifths = 7 * chromatic - 12 * diatonicSteps;
+        changes.set(measure, { semitones: interval, keyFifths: Number.isSafeInteger(keyFifths) ? keyFifths : null });
       }
     }
   }
@@ -196,16 +228,27 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
   const partList = first(root, 'part-list');
   const definitions = partList ? children(partList, 'score-part') : [];
   const measures: ScoreMeasure[] = [];
-  const partMeasures = children(root, 'part').map((part) => {
+  const sourceParts = children(root, 'part');
+  const partIntervals = sourceParts.map(instrumentIntervals);
+  const partMeasures = sourceParts.map((part, partIndex) => {
     let divisions = 1;
     let meter = 4;
     let writtenMeter: ScoreMeasure['meter'];
+    let writtenKey: ScoreMeasure['key'];
+    const intervals = partIntervals[partIndex];
+    let keyFifths = intervals ? 0 : null;
     return children(part, 'measure').map((measure) => {
       let cursor = 0;
       let extent = 0;
       let previous = 0;
       let sawTime = false;
+      let sawKey = false;
+      let atMeasureStart = true;
+      const interval = intervals?.get(measure);
+      if (interval) keyFifths = interval.keyFifths;
       for (const element of children(measure)) {
+        if (element.tagName === 'note' || element.tagName === 'backup' || element.tagName === 'forward')
+          atMeasureStart = false;
         if (element.tagName === 'attributes') {
           divisions = Math.max(1, value(element, 'divisions', divisions));
           meter = quarterBeatsPerMeasure(element) ?? meter;
@@ -213,6 +256,11 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
           if (times.length) {
             writtenMeter = sawTime || Math.abs(cursor) > 1e-7 ? null : readMidiMeter(times);
             sawTime = true;
+          }
+          const keys = children(element, 'key');
+          if (keys.length) {
+            writtenKey = sawKey || !atMeasureStart ? null : readWrittenKey(keys);
+            sawKey = true;
           }
         } else if (element.tagName === 'backup') cursor = Math.max(0, cursor - value(element, 'duration') / divisions);
         else if (element.tagName === 'forward') {
@@ -234,7 +282,14 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
           'Some measures exceed the time signature. All notes are kept and aligned to the longest part. Check the rhythm against the original.',
         );
       const duration = measure.getAttribute('implicit') === 'yes' && extent > 0 ? extent : Math.max(meter, extent);
-      return { duration, meter: writtenMeter };
+      const fifths = writtenKey && keyFifths !== null ? writtenKey.fifths + keyFifths : undefined;
+      const key =
+        writtenKey === undefined
+          ? undefined
+          : writtenKey && fifths !== undefined && Math.abs(fifths) <= 7
+            ? { fifths, mode: writtenKey.mode }
+            : null;
+      return { duration, meter: writtenMeter, key };
     });
   });
   const measureCount = partMeasures.reduce((count, part) => Math.max(count, part.length), 0);
@@ -263,14 +318,29 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     )
       ? writtenMeter
       : null;
-    measures.push({ number: index + 1, startBeat: canonicalStart, duration, ...(meter !== undefined && { meter }) });
+    const concertKey = entries[0]?.key;
+    const key = entries.every(
+      (entry) =>
+        entry &&
+        (entry.key === concertKey ||
+          (entry.key && concertKey && entry.key.fifths === concertKey.fifths && entry.key.mode === concertKey.mode)),
+    )
+      ? concertKey
+      : null;
+    measures.push({
+      number: index + 1,
+      startBeat: canonicalStart,
+      duration,
+      ...(meter !== undefined && { meter }),
+      ...(key !== undefined && { key }),
+    });
     canonicalStart += duration;
   }
   let tempo = 100;
   let firstTempo: number | undefined;
   let initialBeats = 4;
   let initialTimeSeen = false;
-  const parts = children(root, 'part').flatMap((partEl, partIndex) => {
+  const parts = sourceParts.flatMap((partEl, partIndex) => {
     const id = partEl.getAttribute('id') || `P${partIndex + 1}`;
     const def = definitions.find((el) => el.getAttribute('id') === id);
     const instrumentEl = def && all(def, 'midi-program')[0];
@@ -295,11 +365,11 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     let divisions = 1;
     let velocity = 84;
     let instrumentInterval = 0;
-    const intervalsByMeasure = instrumentIntervals(partEl);
+    const intervalsByMeasure = partIntervals[partIndex];
     if (!intervalsByMeasure)
       warn('Some parts use unsupported instrument transposition. Those parts play and export at written pitch.');
     children(partEl, 'measure').forEach((measureEl, measureIndex) => {
-      instrumentInterval = intervalsByMeasure?.get(measureEl) ?? instrumentInterval;
+      instrumentInterval = intervalsByMeasure?.get(measureEl)?.semitones ?? instrumentInterval;
       const measureStart = measures[measureIndex].startBeat;
       let cursor = 0;
       let extent = 0;
@@ -614,12 +684,7 @@ export function transposeXml(xml: string, semitones: number): string {
   if (semitones === 0) return serialize(doc);
   const root = doc.documentElement!;
   // Shift signatures first, then spell each pitch against its active target key.
-  const shiftedFifths = (source: number) => {
-    let next = source + semitones * 7;
-    while (next > 6) next -= 12;
-    while (next < -5) next += 12;
-    return next;
-  };
+  const shiftedFifths = (source: number) => transposeFifths(source, semitones);
   const transposeChordPitch = (container: XmlElement, name: 'root' | 'bass', fifths: number) => {
     const step = first(container, `${name}-step`);
     const alter = first(container, `${name}-alter`);

@@ -348,6 +348,141 @@ test('unsupported meter inside an export omits the map, but does not affect a se
   assert.deepEqual(metersIn(midMeasure), []);
 });
 
+const key = (fifths: number | string, mode = 'major') => `<key><fifths>${fifths}</fifths><mode>${mode}</mode></key>`;
+const keySignature = (tick: number, fifths: number, minor = false) => ({
+  tick,
+  type: 0x59,
+  data: [fifths & 255, +minor],
+});
+const keysIn = (score: Score, options?: ExportOptions) =>
+  readConductor(exportMidi(score, options)).events.filter((event) => event.type === 0x59);
+
+for (const [name, marking, expected] of [
+  ['E-flat major', key(-3), keySignature(0, -3)],
+  ['A minor', key(0, 'minor'), keySignature(0, 0, true)],
+] as const) {
+  test(`explicit ${name} writes a conductor key signature`, async () => {
+    const score = await readScore(scoreXml(measure(1, attributes(marking))));
+    assert.deepEqual(keysIn(score), [expected]);
+  });
+}
+
+test('key changes share the meter timeline without changing any part track', async () => {
+  const measures =
+    measure(1, attributes(key(-3) + time(3, 4)), '', true) +
+    measure(2) +
+    measure(3, attributes(key(0, 'minor') + time(6, 8))) +
+    measure(4, attributes(key(0, 'minor')));
+  const score = await readScore(scoreXml(measures, measures));
+  const unmarked = measures.replaceAll(/<key>.*?<\/key>/g, '');
+  const baseline = await readScore(scoreXml(unmarked, unmarked));
+  const options = { transpose: 1, mutedParts: ['P1'] };
+  const { events, partTracks } = readConductor(exportMidi(score, options));
+  const withoutKey = readConductor(exportMidi(baseline, options));
+  assert.deepEqual(
+    events.filter((event) => event.type === 0x58 || event.type === 0x59),
+    [
+      timeSignature(0, 3, 2),
+      keySignature(0, 4), // E major
+      timeSignature(1920, 6, 3),
+      keySignature(1920, -5, true), // B-flat minor
+    ],
+  );
+  assert.deepEqual(
+    events.filter((event) => event.type !== 0x59),
+    withoutKey.events,
+  );
+  assert.deepEqual(partTracks, withoutKey.partTracks);
+  assert.deepEqual(keysIn(score, { measureRange: { start: 2, end: 4 }, transpose: -1 }), [
+    keySignature(0, 2), // D major
+    keySignature(1440, 5, true), // G-sharp minor
+  ]);
+  assert.deepEqual(keysIn(score, { transpose: Number.MAX_VALUE }), []);
+});
+
+test('expanded repeats restore the key at a return while excerpts use written order', async () => {
+  const left = '<barline location="left"><repeat direction="forward"/></barline>';
+  const right = '<barline location="right"><repeat direction="backward"/></barline>';
+  const score = await readScore(
+    scoreXml(measure(1, attributes(key(-3))) + measure(2, left) + measure(3, attributes(key(0, 'minor')), right)),
+  );
+  assert.equal(score.playback?.expanded, true);
+  assert.deepEqual(keysIn(score), [
+    keySignature(0, -3),
+    keySignature(3840, 0, true),
+    keySignature(5760, -3),
+    keySignature(7680, 0, true),
+  ]);
+  assert.deepEqual(keysIn(score, { followRepeats: false }), [keySignature(0, -3), keySignature(3840, 0, true)]);
+  assert.deepEqual(keysIn(score, { measureRange: { start: 2, end: 3 } }), [
+    keySignature(0, -3),
+    keySignature(1920, 0, true),
+  ]);
+});
+
+test('MIDI leaves unknown or conflicting keys unmarked', async () => {
+  const initial = measure(1, attributes(key(-3)));
+  for (const other of [measure(1), measure(1, attributes(key(-3, 'minor'))), measure(1, attributes(key(0)))]) {
+    const score = await readScore(scoreXml(initial, other));
+    assert.deepEqual(keysIn(score, { mutedParts: ['P1'] }), []);
+  }
+  const unmarkedStart = await readScore(scoreXml(measure(1) + measure(2, attributes(key('+7')))));
+  assert.deepEqual(keysIn(unmarkedStart), [keySignature(1920, 7)]);
+
+  for (const unsupported of [
+    '<key><fifths>0</fifths></key>',
+    '<key><key-step>D</key-step><key-alter>-0.5</key-alter></key>',
+    '<key number="1"><fifths>0</fifths><mode>major</mode></key>',
+    key(0, 'dorian'),
+    key(8),
+    key(-8),
+    key('1.5'),
+    key('0x0'),
+    key(0) + key(0),
+  ]) {
+    const score = await readScore(
+      scoreXml(initial + measure(2, attributes(unsupported)) + measure(3) + measure(4, attributes(key(0)))),
+    );
+    assert.deepEqual(keysIn(score), [], unsupported);
+    assert.deepEqual(keysIn(score, { measureRange: { start: 3, end: 3 } }), [], unsupported);
+    assert.deepEqual(keysIn(score, { measureRange: { start: 4, end: 4 } }), [keySignature(0, 0)]);
+  }
+  const midMeasure = await readScore(scoreXml(initial + measure(2, '', attributes(key(0))) + measure(3)));
+  assert.deepEqual(keysIn(midMeasure), []);
+});
+
+test('transposing parts must agree on an exactly spelled concert key', async () => {
+  const concert = measure(1, attributes(key(-3)));
+  const clarinetInterval = '<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>';
+  const clarinet = measure(1, attributes(key(-1) + clarinetInterval)); // Written F major, sounding E-flat major
+  const score = await readScore(scoreXml(concert, clarinet));
+  assert.deepEqual(keysIn(score), [keySignature(0, -3)]);
+  assert.deepEqual(keysIn(score, { transpose: 1 }), [keySignature(0, 4)]);
+  assert.equal(score.parts[1].notes[0].soundingMidi, 58);
+
+  const changes = await readScore(
+    scoreXml(clarinet + measure(2, attributes('<transpose><chromatic>0</chromatic></transpose>'))),
+  );
+  assert.deepEqual(keysIn(changes), [keySignature(0, -3), keySignature(1920, -1)]);
+  const octave = await readScore(
+    scoreXml(
+      measure(
+        1,
+        attributes(key(-7) + '<transpose><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>'),
+      ),
+    ),
+  );
+  assert.deepEqual(keysIn(octave), [keySignature(0, -7)]);
+  for (const ambiguous of [
+    scoreXml(concert, measure(1, attributes(key(-3) + clarinetInterval))),
+    scoreXml(measure(1, attributes(key(-7) + clarinetInterval))), // A transposed spelling beyond seven flats
+    scoreXml(measure(1, attributes(key(-1) + '<transpose><chromatic>-2</chromatic></transpose>'))),
+    scoreXml(measure(1, attributes(key(-1) + '<transpose number="1"><chromatic>-2</chromatic></transpose>'))),
+  ]) {
+    assert.deepEqual(keysIn(await readScore(ambiguous)), []);
+  }
+});
+
 test('large MIDI tracks avoid function argument limits and retain exact note timing', () => {
   const score = createMockScore({
     totalBeats: 20000,
