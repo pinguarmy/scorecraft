@@ -158,6 +158,18 @@ test.describe('scan review journey', () => {
     await expect(page.getByRole('button', { name: /Play/ }).first()).toBeEnabled();
   });
 
+  test('a temporary service error lets the musician retry comparison without reopening the score', async ({ page }) => {
+    const { id } = await mockScan(page, `Retry comparison ${randomUUID()}`);
+    await importScan(page, png);
+    await correctFirstNote(page);
+    await page.route(`**/api/jobs/${id}/score`, (route) => route.fulfill({ status: 503 }), { times: 1 });
+    await reopen(page, id);
+    const changes = page.getByRole('region', { name: 'Changes from the scan result' });
+    await changes.getByRole('button', { name: 'Retry comparison' }).click({ timeout: 3000 });
+    await expect(changes).toContainText('Pitch differences from the scan result: 1');
+    await expect(changes).toContainText('Scan C4 → current D4');
+  });
+
   test('the comparison is available in Chinese', async ({ page }) => {
     await mockScan(page, `Scan Chinese ${randomUUID()}`);
     await importScan(page, png);

@@ -381,17 +381,24 @@ function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
   const copy = scanT(
     'Compare the current pitches with the retained scan result. Check the original page to decide which note is correct.',
   );
-  if (comparison.status === 'loading' || comparison.status === 'unavailable') {
+  if (comparison.status === 'loading' || comparison.status === 'unavailable' || comparison.status === 'failed') {
     return (
       <section className="scan-changes" aria-label={scanT('Changes from the scan result')}>
         <h3>{scanT('Changes from the scan result')}</h3>
         <p className="micro-copy" role="status">
           {comparison.status === 'loading'
             ? scanT('Comparing with the scan result…')
-            : scanT(
-                'The scan result is no longer available, so changes cannot be compared. You can still practice and export the saved score.',
-              )}
+            : comparison.status === 'failed'
+              ? scanT('Could not read the scan result. Your edits are unchanged.')
+              : scanT(
+                  'The scan result is no longer available, so changes cannot be compared. You can still practice and export the saved score.',
+                )}
         </p>
+        {comparison.status === 'failed' && (
+          <button className="text-button" onClick={comparison.retry}>
+            {scanT('Retry comparison')}
+          </button>
+        )}
       </section>
     );
   }
