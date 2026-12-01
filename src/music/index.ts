@@ -1,4 +1,4 @@
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element, type Node } from '@xmldom/xmldom';
 import { unzipSync } from 'fflate';
 import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { buildRepeatPlayback } from './repeats';
@@ -59,13 +59,13 @@ function parseXml(xml: string): XmlDocument {
   // MusicXML's ordinary public DOCTYPE is safe; external entity declarations are not.
   if (/<!ENTITY\s/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml)) throw new Error('不支持带自定义实体的 XML。');
   const clean = xml.replace(/<!DOCTYPE[^>]*>/gi, '');
-  let problem = '';
-  const doc = new DOMParser({
-    errorHandler: (_level, message) => {
-      problem = String(message);
-    },
-  }).parseFromString(clean, 'application/xml');
-  if (problem || !doc.documentElement || doc.documentElement.tagName === 'parsererror')
+  let doc: XmlDocument;
+  try {
+    doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(clean, 'application/xml');
+  } catch {
+    throw new Error('MusicXML 格式无效，请检查文件是否完整。');
+  }
+  if (!doc.documentElement || doc.documentElement.tagName === 'parsererror')
     throw new Error('MusicXML 格式无效，请检查文件是否完整。');
   return doc;
 }

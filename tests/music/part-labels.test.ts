@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer, type Node } from '@xmldom/xmldom';
 import { displayPartName, translatePartName, updatePartNameXml } from '../../src/music/part-labels';
 
 const source = `<?xml version="1.0" encoding="UTF-8"?>

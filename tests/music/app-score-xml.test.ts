@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import {
+  DOMParser,
+  XMLSerializer,
+  type Document as XmldomDocument,
+  type Element as XmldomElement,
+} from '@xmldom/xmldom';
 import { readScore } from '../../src/music/index';
 import { editScoreMetadata, readInitialMeter, sourcePartName } from '../../src/app/score-xml';
 import type { XmlDom } from '../../src/app/score-xml';
@@ -16,7 +21,7 @@ import {
 
 const dom: XmlDom = {
   parse: (xml) => new DOMParser().parseFromString(xml, 'application/xml') as unknown as Document,
-  serialize: (doc) => new XMLSerializer().serializeToString(doc as unknown as Node),
+  serialize: (doc) => new XMLSerializer().serializeToString(doc as unknown as XmldomDocument),
 };
 const parse = (xml: string) => new DOMParser().parseFromString(xml, 'application/xml');
 const text = (xml: string, tag: string) => parse(xml).getElementsByTagName(tag)[0]?.textContent;
@@ -31,7 +36,8 @@ const withMetadata = `<?xml version="1.0" encoding="UTF-8"?><score-partwise vers
 test('editScoreMetadata adds work and identification in MusicXML order when missing', () => {
   const result = editScoreMetadata(bare, { title: '  晨光  ', composer: ' 某人 ' }, dom);
   const root = parse(result).documentElement;
-  const elements = Array.from(root.childNodes).filter((node) => node.nodeType === 1) as unknown as Element[];
+  assert.ok(root);
+  const elements = Array.from(root.childNodes).filter((node): node is XmldomElement => node.nodeType === 1);
   assert.deepEqual(
     elements.slice(0, 3).map((el) => el.tagName),
     ['work', 'identification', 'part-list'],

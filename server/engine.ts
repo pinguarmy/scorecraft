@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { access, lstat, mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { FlateErrorCode, unzipSync, strFromU8, type UnzipFileFilter } from 'fflate';
-import { DOMParser } from '@xmldom/xmldom';
+import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmldom';
 import path from 'node:path';
 import { assertPlainPath } from './job-files.js';
 
@@ -57,8 +57,16 @@ export async function inspectRecognitionArchive(
   if (!zip['book.xml']) throw new RecognitionArchiveError('识别档案缺少页数信息。');
   const xml = strFromU8(zip['book.xml']);
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new RecognitionArchiveError('识别档案含不安全 XML。');
-  const document = new DOMParser().parseFromString(xml, 'text/xml');
-  const sheets = Array.from(document.documentElement.childNodes).filter(
+  let document: Document;
+  try {
+    document = new DOMParser().parseFromString(xml, 'text/xml');
+  } catch (error) {
+    if (!(error instanceof ParseError)) throw error;
+    throw new RecognitionArchiveError('识别档案 XML 无效。');
+  }
+  const root = document.documentElement;
+  if (!root) throw new RecognitionArchiveError('识别档案 XML 无效。');
+  const sheets = Array.from(root.childNodes).filter(
     (node): node is Element => node.nodeType === 1 && node.nodeName === 'sheet',
   );
   if (
