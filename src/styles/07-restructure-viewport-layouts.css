@@ -360,10 +360,6 @@
     cursor: pointer;
     margin-bottom: 8px;
   }
-  .library.has-active-score.expanded .library-content {
-    display: block;
-    animation: sheetSlideUp 0.18s ease-out;
-  }
 }
 
 /* 761px..999px Tablet: 2 columns left 190px / center, transport fixed bottom dock */
