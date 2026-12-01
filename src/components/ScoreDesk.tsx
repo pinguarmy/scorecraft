@@ -5,11 +5,10 @@ import type { RefObject } from 'react';
 import { t as sizeText } from '../i18n/catalogs/library-size';
 import type { Score } from '../music';
 import type { LibrarySaveState } from '../practice/library';
-import { formatMiB, musicXmlBackup, MUSICXML_MIME } from '../practice/library-size';
+import { formatMiB } from '../practice/library-size';
 import type { Notice, Original } from '../app/types';
 import { isDesktopApp } from '../app/engine-guidance';
-import { exportFileBase } from '../app/score-helpers';
-import { download } from '../app/useScoreExport';
+import { downloadScoreBackup } from '../app/useScoreExport';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { Icon } from './Icon';
 import '../styles/library-size.css';
@@ -36,6 +35,8 @@ type Props = {
   metadata: ScoreCorrections['metadata'];
   saveState: LibrarySaveState | undefined;
   onRetrySave: (force: boolean) => void;
+  /** Called with the XML of each MusicXML backup the user downloads. */
+  onBackedUp: (xml: string) => void;
   /** Scan retention period reported by the local server, in days. */
   scanRetention: number;
   onShowLibrary: () => void;
@@ -104,6 +105,7 @@ export function ScoreDesk(props: Props) {
           score={score}
           saveState={props.saveState}
           onRetrySave={props.onRetrySave}
+          onBackedUp={props.onBackedUp}
           scanRetention={props.scanRetention}
         />
       )}
@@ -213,6 +215,7 @@ type SaveStatusProps = {
   score: Score;
   saveState: LibrarySaveState | undefined;
   onRetrySave: (force: boolean) => void;
+  onBackedUp: (xml: string) => void;
   scanRetention: number;
 };
 
@@ -220,7 +223,7 @@ type SaveStatusProps = {
  * A freshly opened library copy has no save state until its content or settings change,
  * or the saver finishes clearing the IndexedDB outbox. Other imports start in the saving state.
  */
-function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatusProps) {
+function SaveStatus({ score, saveState, onRetrySave, onBackedUp, scanRetention }: SaveStatusProps) {
   // Name of the file just downloaded for this exact XML. It confirms a file copy, never a library save.
   const [downloaded, setDownloaded] = useState<{ xml: string; name: string } | null>(null);
   const status = saveState?.status;
@@ -229,9 +232,8 @@ function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatus
   const canBackup = practiceOnly || status === 'error' || status === 'conflict';
   /** The exact corrected score held in memory, without practice transposition, always as UTF-8. */
   function downloadBackup() {
-    const name = `${exportFileBase(score.title)}.musicxml`;
-    download(musicXmlBackup(score.xml), MUSICXML_MIME, name);
-    setDownloaded({ xml: score.xml, name });
+    setDownloaded({ xml: score.xml, name: downloadScoreBackup(score) });
+    onBackedUp(score.xml);
   }
   const backupButton = canBackup && (
     <button

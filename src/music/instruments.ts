@@ -1,4 +1,5 @@
 import { t } from '../i18n/catalogs/music';
+import type { Locale } from '../i18n/runtime';
 import type { Score } from './types';
 import { loadPianoBank, schedulePianoNote, type PianoBank } from './piano';
 
@@ -331,7 +332,11 @@ export function scheduleInstrumentNote(
   noise.stop(start + length);
   return voice;
 }
-export function getInstrumentWarnings(score: Score, partInstruments: Record<string, InstrumentId> = {}): string[] {
+export function getInstrumentWarnings(
+  score: Score,
+  partInstruments: Record<string, InstrumentId> = {},
+  locale?: Locale,
+): string[] {
   const warnings: string[] = [];
   for (const part of score.parts) {
     if (partInstruments[part.id] !== 'drums') continue;
@@ -343,6 +348,7 @@ export function getInstrumentWarnings(score: Score, partInstruments: Record<stri
         t(
           'In {part}, {count} notes have no supported GM percussion number and will be skipped. The drum kit plays percussion parts; it does not turn melodies into drum patterns.',
           { part: part.name, count: skipped },
+          locale,
         ),
       );
   }

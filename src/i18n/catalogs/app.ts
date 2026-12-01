@@ -91,6 +91,8 @@ export const t = createTranslator({
   'Could not check browser drafts. To protect unsaved changes, open a saved copy from My scores or restore browser storage and reload.':
     '无法检查浏览器草稿。为保护未保存的更改，请从「我的乐谱」打开已保存的版本，或恢复浏览器存储后重新加载。',
   'Could not copy recent scores to the local library: {message}': '无法将近期乐谱复制到本机谱库：{message}',
+  'Left your open score as it is, because it has changes that are not saved. Download a MusicXML backup, then open the score again. A finished scan stays in the scan archive.':
+    '当前乐谱有尚未保存的更改，已保持原样。请先下载 MusicXML 备份，再重新打开那份乐谱；已完成的扫描仍保留在扫描档案中。',
   'Browser storage is full. You can still practice this score. Export it as MusicXML to keep a copy.':
     '浏览器存储空间不足。这份乐谱仍可练习，请导出 MusicXML 保存。',
   'Recent history cleared. Your saved scores and archived scans are unchanged.':
