@@ -14,6 +14,8 @@ Reading a page, displaying a score and playing it are separate tasks. For exampl
 
 Ordinary repeats affect the order of playback and export. Complex repeats, slides, bends, pedal marks and some ornaments or expression markings may appear on the page without playing as written. If ScoreCraft reports a recognition or layout warning, check that passage against the original.
 
+ScoreCraft uses the first tempo marking as the base tempo. It measures tempo in quarter notes per minute and supports 20–400 BPM. If the marking falls outside that range, ScoreCraft uses the nearest limit and shows a warning. Practice controls use whole BPM. If a preset needs rounding or exceeds a limit, its button shows the BPM it will use instead of a percentage. MIDI and WAV exports use the current practice tempo.
+
 A part with staff-specific transposition, a mid-measure transposition change, octave doubling or an invalid or fractional transposition falls back to written pitch with a warning. Drum mappings keep their original keys. ScoreCraft does not infer transposition from an instrument name or change the selected playback sound. Saved scores keep their MusicXML and need no conversion or re-import.
 
 MIDI export writes explicit time signatures shared by all parts, including changes at measure boundaries. Excerpts start with the signature active in the first selected measure. Expanded repeats restore the signature active at each return. The metronome click unit in the MIDI file remains a quarter note, even in 6/8.

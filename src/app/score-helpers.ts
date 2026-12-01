@@ -4,6 +4,7 @@ import { t } from '../i18n/catalogs/app';
 import type { Score, ScoreNote } from '../music/types';
 import { isInstrumentId } from '../music/instruments';
 import type { InstrumentId } from '../music/instruments';
+import { clampTempo } from '../music/tempo';
 
 const pitchNames = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 
@@ -50,13 +51,13 @@ export function effectiveMutedParts(score: Score, solo: string | null, muted: st
   return solo ? score.parts.filter((p) => p.id !== solo).map((p) => p.id) : muted;
 }
 
-/** Return the base tempo and the 75% and 100% presets, clamping each preset to 30–240 BPM. */
+/** Return the parsed base tempo and its playable whole-BPM presets. */
 export function tempoPresets(score: Score | null) {
   const baseTempo = score && Number.isFinite(score.tempo) && score.tempo > 0 ? score.tempo : 100;
   return {
     baseTempo,
-    slowTempo: Math.max(30, Math.min(240, Math.round(baseTempo * 0.75))),
-    fullTempo: Math.max(30, Math.min(240, Math.round(baseTempo))),
+    slowTempo: clampTempo(Math.round(baseTempo * 0.75)),
+    fullTempo: clampTempo(Math.round(baseTempo)),
   };
 }
 

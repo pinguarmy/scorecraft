@@ -35,6 +35,7 @@ async function protectedTab(page: Page, context: BrowserContext, setup?: (p: Pag
   await page.goto('/');
   for (const name of [`Hand A ${run}`, `Hand B ${run}`]) {
     await page.getByLabel('Import score file').setInputFiles(mk(name));
+    await expect(page.locator('.score-heading h2')).toHaveText(name);
     await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
   }
   const p = await context.newPage();
