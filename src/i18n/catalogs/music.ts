@@ -140,6 +140,8 @@ export const t = createTranslator({
   'Cannot rename a source part with multiple part-name elements.': '源声部名称重复，无法安全改名。',
   'The file exceeds the 20 MB limit.': '文件超过 20 MB 限制。',
   'The uncompressed MXL exceeds the 20 MB limit.': 'MXL 解压后超过 20 MB 限制。',
+  'The XML encoding is unsupported or the file does not match it. Re-export the score as UTF-8 MusicXML and try again.':
+    '不支持此 XML 编码，或文件内容与声明的编码不符。请重新导出为 UTF-8 MusicXML，再试一次。',
   'No MusicXML score found in the MXL file.': 'MXL 内没有找到 MusicXML 乐谱。',
   'The score contains an invalid pitch.': '乐谱包含无效音高。',
   'Only score-partwise MusicXML is supported. Convert the score first.':
