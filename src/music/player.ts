@@ -3,6 +3,7 @@ import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { getPlaybackScore, playbackToSource, sourceToPlayback } from './playback';
 import { PIANO_MASTER_GAIN } from './piano';
 import { playbackMidi } from './sounding-pitch';
+import { clampTempo } from './tempo';
 import {
   loadInstrumentBank,
   scheduleInstrumentNote,
@@ -452,7 +453,7 @@ export class ScorePlayer {
   }
   setTempo(bpm: number): void {
     if (!Number.isFinite(bpm)) return;
-    const next = Math.min(400, Math.max(20, bpm));
+    const next = clampTempo(bpm);
     if (next === this.tempo) return;
     if (this.counting || this.loading) this.pause();
     const beat = this.currentBeat();

@@ -6,6 +6,7 @@ export const t = createTranslator({
   'Base tempo: {tempo} BPM': '基准速度 {tempo} BPM',
   'Slow to 75% of base tempo': '放慢至基准速度75%',
   'Restore base tempo': '恢复基准速度',
+  'Set tempo to {tempo} BPM': '将速度设为 {tempo} BPM',
   'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.':
     '识别未提供速度时使用默认值，并非原稿核实速度。',
   'Percentages are relative to the base tempo.': '按谱内基准速度调整。',
