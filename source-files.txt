@@ -300,6 +300,7 @@ tests/e2e/practice-journey.spec.ts
 tests/e2e/practice-loop-seek.spec.ts
 tests/e2e/practice-polish.spec.ts
 tests/e2e/preview-edit-leave.spec.ts
+tests/e2e/preview-scan-handoff.spec.ts
 tests/e2e/print-score.spec.ts
 tests/e2e/responsive-access.spec.ts
 tests/e2e/sampled-piano.spec.ts
