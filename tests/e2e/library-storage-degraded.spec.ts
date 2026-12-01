@@ -40,6 +40,14 @@ test('blocked browser draft storage allows previews without replacing saved scor
   });
   let writes = 0;
   let readUnavailable = true;
+  let releaseList!: () => void;
+  const listGate = new Promise<void>((resolve) => {
+    releaseList = resolve;
+  });
+  await blocked.route('**/api/library', async (route) => {
+    await listGate;
+    await route.continue();
+  });
   await blocked.route('**/api/library/**', async (route) => {
     if (['PUT', 'PATCH'].includes(route.request().method())) writes++;
     if (readUnavailable && route.request().method() === 'GET') {
@@ -50,8 +58,14 @@ test('blocked browser draft storage allows previews without replacing saved scor
   });
   await blocked.goto('/');
   const score = blocked.getByRole('button', { name: `Open score: ${title}` });
-  await expect(score).toBeVisible();
   await expect(blocked.getByText('Browser drafts are unavailable.', { exact: false })).toBeVisible();
+  // Wait for the server-backed identity; never let an early click mistake a cached row for it.
+  try {
+    await expect(score).not.toBeEnabled({ timeout: 1000 });
+  } finally {
+    releaseList();
+  }
+  await expect(score).toBeEnabled();
   await expect(blocked.getByText('The local library is unavailable.', { exact: false })).toHaveCount(0);
   await blocked.getByRole('button', { name: 'Refresh my scores' }).click();
   await expect(blocked.getByText('Browser drafts are unavailable.', { exact: false })).toBeVisible();
