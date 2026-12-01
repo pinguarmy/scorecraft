@@ -4,7 +4,9 @@ import { test, expect } from './helpers/test';
 import type { Page } from './helpers/test';
 import { ensureReviewDetails } from './helpers/workspace';
 
-const fixture = path.resolve('public/samples/first-light.png');
+// The archive-deletion journey uses the PNG and needs its own genuine new job.
+// Use the PDF here so content-based deduplication does not share that job.
+const fixture = path.resolve('public/samples/first-light.pdf');
 const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
 /** Four quarter notes C D E F in one 4/4 measure, under a title that is unique to this test. */
@@ -94,7 +96,7 @@ test.describe('scan review journey', () => {
 
     await correctFirstNote(page);
     await expect(changes).toContainText('Pitch differences from the scan result: 1');
-    await expect(changes).toContainText('Scan C4 → saved D4');
+    await expect(changes).toContainText('Scan C4 → current D4');
 
     await page.locator('details.export-settings > summary').click();
     const [download] = await Promise.all([
@@ -163,11 +165,11 @@ test.describe('scan review journey', () => {
     await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
     const changes = page.getByRole('region', { name: '与扫描结果的差异' });
     await expect(changes).toContainText('音高与识别结果不同：1 处');
-    await expect(changes).toContainText('识别 C4 → 已存 D4');
+    await expect(changes).toContainText('识别 C4 → 当前 D4');
     await expect(changes.getByRole('button', { name: '把第 1 小节第 1 拍恢复为 C4' })).toBeVisible();
   });
 
-  test('real recognition of the public First Light page: correct, export, reopen and restore', async ({ page }) => {
+  test('real recognition of First Light: correct, reopen and restore the scanned pitch', async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto('/');
     const health = await page.request.get('/api/health').then((r) => r.json());

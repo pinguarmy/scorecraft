@@ -373,7 +373,7 @@ type ScanChangesProps = { score: Score | null; comparison: ScanComparisonState; 
 function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
   if (comparison.status === 'none' || !score) return null;
   const copy = scanT(
-    'Compares the saved MusicXML with the recognition result kept on this computer, not with the original page image. Undo history ends when you reopen a score; these restore buttons stay available.',
+    'Compare the current pitches with the retained scan result. Check the original page to decide which note is correct.',
   );
   if (comparison.status === 'loading' || comparison.status === 'unavailable') {
     return (
@@ -414,7 +414,10 @@ function ScanChanges({ score, comparison, corrections }: ScanChangesProps) {
                   })}
                 </span>
                 <span>
-                  {scanT('Scan {scan} → saved {saved}', { scan: pitchName(scanMidi), saved: pitchName(note.midi) })}
+                  {scanT('Scan {scan} → current {current}', {
+                    scan: pitchName(scanMidi),
+                    current: pitchName(note.midi),
+                  })}
                 </span>
                 <button
                   className="text-button scan-restore"
