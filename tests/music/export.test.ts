@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportMidi, scoreToWav, type ExportOptions } from '../../src/music/export';
-import { readScore } from '../../src/music';
+import { readScore, transposeXml } from '../../src/music';
 import type { Score } from '../../src/music/types';
 import type { InstrumentId } from '../../src/music/instruments';
 import { after } from 'node:test';
@@ -366,6 +366,56 @@ for (const [name, marking, expected] of [
     assert.deepEqual(keysIn(score), [expected]);
   });
 }
+
+const cFlat = (octave: number) => `<pitch><step>C</step><alter>-1</alter><octave>${octave}</octave></pitch>`;
+const gFlat = key(-6);
+const gFlatScore = scoreXml(
+  measure(1, attributes(gFlat)).replace('<pitch><step>C</step><octave>4</octave></pitch>', cFlat(4)),
+);
+
+test('octave practice shifts keep the G-flat major MIDI key spelling', async () => {
+  const score = await readScore(gFlatScore);
+  for (const transpose of [12, -12, 24, -24]) {
+    assert.deepEqual(keysIn(score, { transpose }), [keySignature(0, -6)]);
+  }
+});
+
+test('octave MusicXML shifts keep key, pitch and explicit accidental spelling', async () => {
+  const harmony =
+    '<harmony><root><root-step>G</root-step><root-alter>-1</root-alter></root><kind>major</kind><bass><bass-step>C</bass-step><bass-alter>-1</bass-alter></bass></harmony>';
+  const accidental = '<accidental cautionary="yes">flat</accidental>';
+  const source = gFlatScore.replace('<note>', `${harmony}<note>`).replace('</note>', `${accidental}</note>`);
+  for (const shift of [12, -12]) {
+    const xml = transposeXml(source, shift);
+    assert.ok(xml.includes(gFlat));
+    assert.ok(xml.includes(cFlat(4 + shift / 12)));
+    assert.ok(xml.includes(accidental));
+    assert.ok(xml.includes(harmony));
+    assert.equal((await readScore(xml)).parts[0].notes[0].midi, 59 + shift);
+  }
+});
+
+test('octave MusicXML shifts still clamp notes past the MIDI pitch bounds', async () => {
+  for (const [octave, shift, expected] of [
+    [0, -12, 0],
+    [9, 12, 127],
+  ]) {
+    const xml = transposeXml(gFlatScore.replace(cFlat(4), cFlat(octave)), shift);
+    assert.ok(xml.includes(gFlat));
+    assert.equal((await readScore(xml)).parts[0].notes[0].midi, expected);
+    assert.ok(!xml.includes(cFlat(octave + shift / 12)));
+  }
+});
+
+test('octave MusicXML shifts respell only where keeping the letter would require an invalid octave', async () => {
+  // B-sharp -1 is MIDI 12, but MusicXML octaves start at 0. C0 is the same pitch.
+  const source = gFlatScore
+    .replace(gFlat, key(7))
+    .replace(cFlat(4), '<pitch><step>B</step><alter>1</alter><octave>0</octave></pitch>');
+  const xml = transposeXml(source, -12);
+  assert.ok(xml.includes('<pitch><step>C</step><octave>0</octave></pitch>'));
+  assert.equal((await readScore(xml)).parts[0].notes[0].midi, 12);
+});
 
 test('key changes share the meter timeline without changing any part track', async () => {
   const measures =

@@ -657,9 +657,11 @@ function spellPitch(midi: number, fifths?: number) {
   }
   return { step, alter };
 }
-function setPitch(pitch: XmlElement, midi: number, fifths?: number): void {
+function setPitch(pitch: XmlElement, midi: number, fifths?: number, respectOctaveBounds = false): void {
   const doc = pitch.ownerDocument!;
-  const { step, alter } = spellPitch(midi, fifths);
+  let { step, alter } = spellPitch(midi, fifths);
+  const octave = () => (midi - pitchClasses[step] - alter) / 12 - 1;
+  if (respectOctaveBounds && (octave() < 0 || octave() > 9)) ({ step, alter } = spellPitch(midi));
   for (const node of [...children(pitch)]) pitch.removeChild(node);
   const append = (name: string, content: string) => {
     const el = doc.createElement(name);
@@ -668,7 +670,7 @@ function setPitch(pitch: XmlElement, midi: number, fifths?: number): void {
   };
   append('step', step);
   if (alter) append('alter', String(alter));
-  append('octave', String((midi - pitchClasses[step] - alter) / 12 - 1));
+  append('octave', String(octave()));
   // Let the notation renderer compute accidentals rather than retaining stale signs.
   const note = pitch.parentNode as XmlElement;
   for (const accidental of children(note, 'accidental')) note.removeChild(accidental);
@@ -683,6 +685,7 @@ export function transposeXml(xml: string, semitones: number): string {
   const doc = parseXml(xml);
   if (semitones === 0) return serialize(doc);
   const root = doc.documentElement!;
+  const octaveOnly = semitones % 12 === 0;
   // Shift signatures first, then spell each pitch against its active target key.
   const shiftedFifths = (source: number) => transposeFifths(source, semitones);
   const transposeChordPitch = (container: XmlElement, name: 'root' | 'bass', fifths: number) => {
@@ -711,7 +714,7 @@ export function transposeXml(xml: string, semitones: number): string {
             const fifths = first(key, 'fifths');
             if (!fifths) continue;
             const next = shiftedFifths(Number(text(fifths)) || 0);
-            fifths.textContent = String(next);
+            if (!octaveOnly) fifths.textContent = String(next);
             const staff = key.getAttribute('number');
             if (staff) staffKeys.set(staff, next);
             else {
@@ -721,13 +724,24 @@ export function transposeXml(xml: string, semitones: number): string {
           }
         } else if (element.tagName === 'note') {
           const pitch = first(element, 'pitch');
-          if (pitch)
-            setPitch(
-              pitch,
-              Math.max(0, Math.min(127, Math.round(pitchMidi(pitch) + semitones))),
-              staffKeys.get(text(first(element, 'staff'), '1')) ?? defaultKey,
-            );
-        } else if (element.tagName === 'harmony' && semitones % 12 !== 0) {
+          if (!pitch) continue;
+          const midi = pitchMidi(pitch) + semitones;
+          if (octaveOnly && midi >= 0 && midi <= 127) {
+            const octave = first(pitch, 'octave');
+            const target = Number(text(octave, 'NaN')) + semitones / 12;
+            // The spelling may fall outside MusicXML's octave range even if the MIDI pitch fits.
+            if (octave && Number.isInteger(target) && target >= 0 && target <= 9) {
+              octave.textContent = String(target);
+              continue;
+            }
+          }
+          setPitch(
+            pitch,
+            Math.max(0, Math.min(127, Math.round(midi))),
+            staffKeys.get(text(first(element, 'staff'), '1')) ?? defaultKey,
+            octaveOnly,
+          );
+        } else if (element.tagName === 'harmony' && !octaveOnly) {
           const fifths = staffKeys.get(text(first(element, 'staff'), '1')) ?? defaultKey;
           const chordElements = children(element);
           // A harmony can contain several chord groups. Only transpose absolute pitch names.
