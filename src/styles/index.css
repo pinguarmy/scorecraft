@@ -20,3 +20,5 @@
 @import './09-error-boundary.css';
 /* 10 new: follow-ups (field hints, legibility floors, touch targets) */
 @import './10-follow-ups.css';
+/* 11 new: scan result comparison in the review panel */
+@import './11-scan-review-journey.css';

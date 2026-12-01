@@ -1,4 +1,5 @@
 import { t } from '../i18n/catalogs/app';
+import { t as scanT } from '../i18n/catalogs/scan-review';
 import { useCallback, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import {
@@ -273,6 +274,33 @@ export function useScoreCorrections({
     }
   }
 
+  /** Put a note back to the pitch in the archived scan result. Undo works as for any pitch correction. */
+  async function restoreScanPitch(noteId: string, scanMidi: number) {
+    const current = scoreRef.current;
+    const active = activeRef.current;
+    const note = current?.parts.flatMap((part) => part.notes).find((item) => item.id === noteId);
+    if (!current || !active || !note) return;
+    try {
+      const restored = await readScore(updateNoteXml(current.xml, noteId, scanMidi), 'restored.musicxml');
+      if (scoreRef.current !== current) return;
+      setUndo((items) => pushUndo(items, current.xml));
+      activate(restored, source, active.id, active.jobId, true);
+      setNotice({
+        kind: 'info',
+        text: scanT('Restored the scan pitch {newPitch} (was {oldPitch}) in measure {measure}. You can undo this.', {
+          measure: note.measure,
+          oldPitch: pitchName(note.midi),
+          newPitch: pitchName(scanMidi),
+        }),
+      });
+    } catch (e) {
+      setNotice({
+        kind: 'error',
+        text: t('Could not correct the note: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
+    }
+  }
+
   async function undoCorrection() {
     const xml = undo[undo.length - 1];
     if (!xml) return;
@@ -336,6 +364,7 @@ export function useScoreCorrections({
       editPitch,
       setEditPitch,
       correct: correctNote,
+      restoreScanPitch,
     },
     history: {
       undo,

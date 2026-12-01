@@ -190,6 +190,55 @@ export default function ScoreView({
     if (containerRef.current) labelScorePages(containerRef.current);
   }, [locale, renderRevision]);
 
+  // Browser printing is synchronous. Paginate the already loaded score, rather
+  // than printing the screen's endless SVG or just the visible horizontal page.
+  useEffect(() => {
+    let restore: (() => void) | undefined;
+    const before = () => {
+      const osmd = osmdRef.current;
+      const host = containerRef.current;
+      if (restore || !host || !osmd?.IsReadyToRender()) return;
+      const { followMode: mode } = latest.current;
+      const left = host.scrollLeft;
+      const pagesBefore = host.querySelectorAll('[data-score-page]');
+      if (!pagesBefore.length) return;
+      // Switching page formats only changes engraving, not playback or saved preferences.
+      if (mode === 'scroll') {
+        osmd.setPageFormat('A4_P');
+        osmd.render();
+      }
+      const pages = arrangeScorePages(host, 'page');
+      for (const page of pages) {
+        const svg = page.querySelector('svg');
+        if (svg && !svg.hasAttribute('viewBox')) {
+          const w = svg.width.baseVal.value;
+          const h = svg.height.baseVal.value;
+          if (w > 0 && h > 0) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        }
+      }
+      restore = () => {
+        if (mode === 'scroll') {
+          osmd.setPageFormat('Endless');
+          osmd.render();
+          arrangeScorePages(host, mode);
+          if (osmd.cursor) positionCursor();
+        }
+        labelScorePages(host);
+        host.scrollLeft = left;
+      };
+    };
+    const after = () => {
+      restore?.();
+      restore = undefined;
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [positionCursor]);
+
   // Position / cursor synchronization without reloading
   useEffect(() => {
     const osmd = osmdRef.current;

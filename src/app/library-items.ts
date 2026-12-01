@@ -10,6 +10,8 @@ export type LibraryItem = {
   id: string;
   title: string;
   opened: number;
+  composer?: string;
+  source?: string;
   jobId?: string;
   state: LibraryItemState;
   recent?: RecentDocument;
@@ -83,6 +85,8 @@ export function buildLibraryItems(
         return libraryItemTitle(doc.title);
       },
       opened: doc.opened,
+      composer: doc.composer,
+      source: doc.source,
       jobId: doc.jobId,
       state: 'cached',
       recent: doc,
@@ -96,6 +100,8 @@ export function buildLibraryItems(
         return libraryItemTitle(doc.title);
       },
       opened: doc.opened,
+      composer: doc.composer,
+      source: doc.source,
       jobId: doc.jobId,
       state: 'saved',
     });
@@ -110,6 +116,8 @@ export function buildLibraryItems(
         return libraryItemTitle(doc.title);
       },
       opened: doc.opened,
+      composer: doc.composer,
+      source: doc.source,
       jobId: doc.jobId,
       state: state.status === 'saved' ? 'saved' : state.status === 'saving' ? 'saving' : 'unsaved',
     });

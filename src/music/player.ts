@@ -198,8 +198,8 @@ export class ScorePlayer {
       throw error;
     }
     if (generation !== this.generation || !this.score || this.disposed) return;
-    if (this.position >= this.limit() || (this.loop.enabled && this.position < this.loop.start))
-      this.position = this.loop.enabled ? this.loop.start : 0;
+    const restart = this.position >= this.limit() || (this.loop.enabled && this.position < this.loop.start);
+    if (restart) this.position = this.loop.enabled ? this.loop.start : 0;
     this.playing = true;
     this.resetSchedule(this.position);
     if (this.countInEnabled) {
@@ -218,7 +218,11 @@ export class ScorePlayer {
       }
     }
     this.callbacks.onState?.(true);
-    if (this.counting) this.callbacks.onCountIn?.(this.counting.remaining);
+    if (this.counting) {
+      // There are no position ticks during the count-in, so publish a corrected start now.
+      if (restart) this.callbacks.onPosition?.(this.sourceBeat(this.position));
+      this.callbacks.onCountIn?.(this.counting.remaining);
+    }
     if (generation !== this.generation || !this.playing) return;
     this.tick();
     if (this.playing && generation === this.generation) this.timer = setInterval(() => this.tick(), 25);
@@ -498,7 +502,9 @@ export class ScorePlayer {
     }
     const now = this.sourceBeat(this.currentBeat());
     this.loop = { start, end, enabled: nextEnabled };
-    this.resetSchedule(this.playBeat(this.loop.enabled && (now < start || now >= end) ? start : now));
+    const next = this.loop.enabled && (now < start || now >= end) ? start : now;
+    this.resetSchedule(this.playBeat(next));
+    if (next !== now) this.callbacks.onPosition?.(next);
   }
   setFollowRepeats(enabled: boolean): void {
     if (enabled === this.followRepeats) return;

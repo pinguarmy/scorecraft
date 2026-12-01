@@ -1240,22 +1240,53 @@ kbd {
   letter-spacing: 2px;
   font-size: 12px;
 }
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
+html:has(.shortcut-dialog[open]) {
+  overflow: hidden;
+}
+.shortcut-dialog::backdrop {
   background: rgba(32, 42, 40, 0.35);
   backdrop-filter: blur(3px);
-  z-index: 80;
-  display: grid;
-  place-items: center;
-  padding: 20px;
 }
 .shortcut-dialog {
-  width: min(410px, 100%);
+  --dialog-gutter: max(
+    12px,
+    env(safe-area-inset-top),
+    env(safe-area-inset-right),
+    env(safe-area-inset-bottom),
+    env(safe-area-inset-left)
+  );
+  width: min(410px, calc(100% - 2 * var(--dialog-gutter)));
+  max-width: none;
+  max-height: none;
   background: var(--paper);
-  padding: 25px;
+  color: var(--ink);
+  padding: 0;
   border: 1px solid #cecebc;
   box-shadow: 0 20px 70px #202a2840;
+}
+.shortcut-dialog-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100dvh - 2 * var(--dialog-gutter) - 2px);
+  padding: clamp(12px, 4dvh, 25px) clamp(14px, 5vw, 25px);
+}
+.shortcut-dialog-page > .section-heading,
+.shortcut-dialog-page > button {
+  flex-shrink: 0;
+}
+.shortcut-dialog .section-heading > button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.shortcut-dialog-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.shortcut-dialog-scroll:focus-visible {
+  outline-offset: -2px;
 }
 .shortcut-dialog h2 {
   font-family: var(--serif);
@@ -1263,29 +1294,31 @@ kbd {
   font-weight: 500;
 }
 .shortcut-dialog dl {
-  margin: 23px 0;
+  margin: 0;
 }
 .shortcut-dialog dl > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   border-bottom: 1px solid var(--line);
-  padding: 13px 0;
-  font-size: 11px;
+  padding: 10px 0;
+  font-size: 13px;
 }
 .shortcut-dialog dd {
   margin: 0;
-  color: #748069;
+  color: var(--ink);
+  text-align: end;
 }
 .shortcut-dialog kbd {
-  font-size: 10px;
+  font-size: 11px;
   padding: 4px 8px;
 }
 .shortcut-dialog p {
-  font-size: 10px;
-  line-height: 1.8;
-  color: #7a846f;
-  margin: 20px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 12px 0 0;
 }
 .about-panel {
   border-top: 1px solid var(--line);

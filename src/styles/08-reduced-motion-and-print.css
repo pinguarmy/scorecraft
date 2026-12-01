@@ -30,13 +30,16 @@
   .review-notice,
   .score-warnings,
   .print-button,
-  .modal-backdrop,
+  .shortcut-dialog,
   .skip-link,
   .original-preview,
   .mobile-tools-backdrop,
   .mobile-tools-trigger,
   .mobile-tools-header {
     display: none !important;
+  }
+  .shortcut-dialog::backdrop {
+    display: none;
   }
   .workspace {
     display: block;
@@ -74,5 +77,33 @@
   }
   .score-render-host svg {
     break-inside: avoid;
+  }
+
+  /* Screen page turning uses inline flex/overflow and viewport heights.
+     On paper each engraved SVG gets its own printable block. */
+  .score-render-host {
+    display: block !important;
+    overflow: visible !important;
+  }
+  .score-render-host > [data-score-page] {
+    width: 100% !important;
+    height: auto !important;
+    break-inside: avoid;
+  }
+  .score-render-host > [data-score-page] + [data-score-page] {
+    break-before: page;
+  }
+  .score-render-host > [data-score-page] svg {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 225mm !important;
+  }
+  .score-view nav,
+  .score-render-host img,
+  .paper-footer,
+  .edit-metadata-button,
+  .metadata-form {
+    display: none !important;
   }
 }
