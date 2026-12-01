@@ -102,7 +102,7 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
       channel: drums ? 9 : 0,
     };
     partConfigs.push(config);
-    if (!drums) {
+    if (!drums && !mutedSet.has(part.id)) {
       melodicConfigs.push(config);
     }
   }
@@ -124,10 +124,9 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
     const partNameBytes = new TextEncoder().encode(part.name || `Part ${partIndex + 1}`);
     trackBytes.push(0x00, 0xff, 0x03, ...writeVarLen(partNameBytes.length), ...partNameBytes);
 
-    // Program Change
-    trackBytes.push(0x00, 0xc0 | channel, program);
-
+    // A muted part still gets a named track, but must not change an audible channel's sound.
     const isMuted = mutedSet.has(part.id);
+    if (!isMuted) trackBytes.push(0x00, 0xc0 | channel, program);
     const events: MidiEvent[] = [];
 
     if (!isMuted && Array.isArray(part.notes)) {
