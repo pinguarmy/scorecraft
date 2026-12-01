@@ -1,42 +1,59 @@
-# ScoreCraft 桌面版
+# ScoreCraft desktop guide
 
-桌面版打开的就是谱间工作台。播放、校正、导出、PDF 和照片识谱均使用本机资源。每个发行包只装一种平台和处理器的运行组件，不需要用户在终端跑安装脚本。扫描质量仍取决于原稿，请对照原件检查识别结果。
+## Choose a package
 
-## 安装和保存
+**Do not install the v0.7.0 Mac DMGs.** The Apple Silicon (`mac-arm64`) and Intel (`mac-x64`) apps in those images both fail strict signature verification and lack Apple notarization. [Run the web app from source](../README.md#run-from-source) instead, or wait for a stable Mac release signed with a trusted Developer ID and notarized by Apple.
 
-- **Mac**：在「关于本机」里看芯片名称。M 系列选择 `arm64`，Intel 选择 `x64`。打开 DMG，把应用拖到「应用程序」后启动。
-- **Windows**：64 位 Intel 或 AMD 电脑选择 Windows `x64`。内置识谱使用系统的 UTF-8 进程支持，需要 Windows 10 1903 或更新版本（包括 Windows 11）；便携 ZIP 需要完整解压，双击解压目录里的 `ScoreCraft.exe`。更新时退出应用，然后替换整个程序目录。安装程序和便携版都不应把乐谱写进程序目录。
-- **Linux**：Linux 版仅面向带图形桌面的 x86-64 系统；系统桌面库、音频和显示服务仍由发行版提供。它不是对所有 Linux 发行版的兼容承诺。
+Windows and Ubuntu packages are on the [v0.7.0 release page](https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0). `scorecraft-source.zip` contains source code, not an installer.
 
-第一次可打开内置《初光》听一听，也可以直接导入自己的 PDF、PNG 或 JPEG。这里的英文 OCR 模型读谱上的文字；音符由 Audiveris 识别。纸谱不用上传。退出前看到「已保存」，下次打开「我的乐谱」即可接着练。保存目录和程序分开；误删应用数据并不会从云端恢复，请另存重要校正版。
+- **Windows:** On a 64-bit Intel or AMD PC, run `ScoreCraft-0.7.0-win-x64-setup.exe`. For the portable version, extract all of `ScoreCraft-0.7.0-win-x64.zip` before opening `ScoreCraft.exe`. The bundled recognizer needs Windows 10 version 1903 or later, including Windows 11, for UTF-8 process support. To update a portable copy, quit the app and replace the entire program directory.
+- **Ubuntu desktop:** On x86-64, open `ScoreCraft-0.7.0-linux-amd64.deb` with the system software installer and launch ScoreCraft from the applications menu. The package needs the desktop libraries, audio and display services supplied by the distribution. It isn't a headless server package or a build for every Linux distribution.
 
-网页版和桌面版各自保留谱库。如果要带入旧乐谱，在原版导出校正后的 MusicXML，再在桌面版导入。这个办法只转移乐谱，不转移原始扫描档案或练习历史。
+## Open and save a score
 
-## 从公开源码构建
+Open the built-in *First Light* example, import MusicXML or MXL, or scan a PDF, PNG or JPEG. Audiveris recognizes the notes; its English text model reads words printed on the page. Neither requires an upload. Compare the result with the original, especially where notes are crowded or print is faint.
 
-以下是给维护者的命令，普通使用者不需要运行。应从清理过的公开仓构建，不要用含私人乐谱的旧工作副本。先 `npm ci`，再做对应平台的准备和打包。例如：
+Check that your changes are saved before quitting. ScoreCraft keeps the library and scans in your user account's application data directory, outside the program directory. Back up that data and export important corrections as MusicXML. There is no cloud copy.
+
+The browser and desktop versions keep separate libraries. To move a score, export corrected MusicXML from the old library and import it in the new one. This transfers the notes and corrections, not the scan originals or practice history.
+
+## Build a desktop candidate
+
+Maintainers should build from a clean public checkout, never a working copy containing private scores. Run `npm ci`, then stage and package the target on its native platform:
 
 ```sh
-npm run desktop:stage:mac
-npm run desktop:package:mac
-# Intel Mac：两个命令均加 -- x64
-# Windows x64 安装程序和便携版：在 Windows 上构建（需要 Git、Visual Studio C++ 构建工具和 Windows SDK）
+# macOS arm64; for Intel, pass -- x64 to both commands instead
+npm run desktop:stage:mac -- arm64
+npm run desktop:package:mac -- arm64
+
+# Windows x64: needs Git, Visual Studio C++ Build Tools and the Windows SDK
 npm run desktop:stage:win
 npm run desktop:package:win:installer
-# Ubuntu x64：在 Linux 上构建 .deb
+
+# Ubuntu x64
 npm run desktop:stage:linux
 npm run desktop:package:linux
 ```
 
-准备命令下载并校验固定版本的上游发行件。打包命令生成前端、桌面主进程和当前版本的应用源码 ZIP，再装入对应平台的 JVM、引擎、英文模型、演奏采样和示例。生成的文件应位于 `desktop-release/`。发行包、下载缓存、谱库、配置和扫描原件不得添加到 Git。
+Staging downloads pinned upstream files and checks their hashes. Packaging builds the interface, desktop process and application source archive, then bundles them with the target's Java runtime, Audiveris, English text model, recordings and examples. Look in `desktop-release/` for the results. Keep release files, caches, local configuration, user scores and scans out of Git.
 
-## 怎样验收一个下载件
+The default Mac build is for development; its filename ends in `-dev.dmg`. To build a stable candidate, configure a trusted Developer ID Application certificate (`CSC_NAME` for an installed identity or `CSC_LINK` for a certificate to import) and Apple notarization credentials, such as an `APPLE_KEYCHAIN_PROFILE`. Keep credentials out of the checkout. After staging the matching architecture, run:
 
-测试下载件里的应用，不要用开发服务器或系统安装的 Audiveris 代替。使用新建的用户数据目录：
+```sh
+SCORECRAFT_MAC_SIGNING=release npm run desktop:package:mac -- arm64
+# For an Intel build, use x64 instead of arm64.
+```
 
-1. 打开应用，播放《初光》。关闭后重开，检查谱库和修改过的练习设置。
-2. 导入真实 PDF 和 PNG，确认识谱进程来自应用内的 `omr` 目录；检查两个结果都包含带音高的音符。首次识谱也不能联网取模型。
-3. 导出 MusicXML、MIDI 和 WAV，检查文件能打开，有实际音符或音频内容。
-4. 检查许可证和对应源码可从应用内获取。给旧版本用户更新时，用新版重开旧谱库，单独验证数据保留。
+Release mode requires signing and notarization. The app must carry Apple's notarization ticket, and the app copied from the final DMG must pass verification before the package can be promoted to a stable release.
 
-本地能启动、完成平台测试和可以对公众无警告分发是不同的条件。Mac 面向公众分发时应使用 Developer ID 证书并完成 Apple 公证；Windows 发布方应使用自己的代码签名身份，且不能保证 SmartScreen 不提示。不要把未签名测试包称为已签名发行版。公开托管二进制前，请核对[第三方声明](<../THIRD_PARTY_NOTICES.md>)中的源码和许可要求。
+## Verify the package
+
+Test the app from the final installer or archive, not the development server. Start with a fresh user data directory.
+
+1. Open *First Light*, play it and change a practice setting. Quit and reopen the app. Confirm the same score and settings are in the library.
+2. Import a real PDF and PNG offline. Check that the running recognizer comes from the app's `omr` directory and that both results contain pitched notes. The first scan must work without fetching a model.
+3. Export MusicXML, MIDI and WAV. Open the files and check for actual notes or audio.
+4. Open the license notices and matching source from inside the app. Test upgrades separately with a copy of a previous library.
+5. For a stable Mac release, verify the trusted Developer ID signature of the final app, Apple notarization, and Gatekeeper acceptance. Download each final DMG and test a normal first launch on its target architecture with macOS security settings unchanged. A local launch or an unsigned CI smoke test does not meet this requirement.
+
+Windows distributors should sign with their own code-signing identity; a signature does not guarantee that SmartScreen will show no warnings. Before offering any binary, follow the [redistribution and source checklist](DESKTOP_LICENSES.md) and preserve the [third-party notices](../THIRD_PARTY_NOTICES.md).

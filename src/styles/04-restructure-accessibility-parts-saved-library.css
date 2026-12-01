@@ -23,7 +23,7 @@ details summary::-webkit-details-marker {
   height: 420px;
 }
 
-/* --- Parts Section (Chinese 只听 / 静音 & Clean 3-item layout) --- */
+/* Three-column part controls: title, solo, and mute. */
 .parts-section {
   border-top: 1px solid var(--line);
   padding: 16px 0;

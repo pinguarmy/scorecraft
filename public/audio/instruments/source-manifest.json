@@ -12,7 +12,7 @@
   "banks": [
     {
       "id": "guitar-acoustic",
-      "label": "原声吉他",
+      "label": "Acoustic guitar",
       "sourceInstrument": "guitar-acoustic",
       "upstreamSourceCredit": "Iowa",
       "license": "CC-BY-3.0",
@@ -130,7 +130,7 @@
     },
     {
       "id": "guitar-electric",
-      "label": "电吉他",
+      "label": "Electric guitar",
       "sourceInstrument": "guitar-electric",
       "upstreamSourceCredit": "Karoryfer",
       "license": "CC-BY-3.0",
@@ -272,7 +272,7 @@
     },
     {
       "id": "bass-electric",
-      "label": "电贝斯",
+      "label": "Electric bass",
       "sourceInstrument": "bass-electric",
       "upstreamSourceCredit": "Karoryfer",
       "license": "CC-BY-3.0",
@@ -358,7 +358,7 @@
     },
     {
       "id": "strings",
-      "label": "弦乐·小提琴",
+      "label": "Solo violin",
       "sourceInstrument": "violin",
       "upstreamSourceCredit": "VSO2",
       "license": "CC-BY-3.0",
