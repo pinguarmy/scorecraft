@@ -54,6 +54,16 @@ export function Transport(props: Props) {
             max={score?.totalBeats || 1}
             step="0.05"
             value={Math.min(position, score?.totalBeats || 1)}
+            aria-valuetext={
+              score
+                ? position >= score.totalBeats
+                  ? t('End of score')
+                  : t('Measure {current} of {total}', {
+                      current: currentMeasureIndex + 1,
+                      total: score.measures.length,
+                    })
+                : undefined
+            }
             onChange={(e) => playback.seek(Number(e.target.value))}
             disabled={!score}
             style={
