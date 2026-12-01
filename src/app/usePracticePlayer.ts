@@ -47,6 +47,7 @@ export function usePracticePlayer({
   const lastPositionSave = useRef(0);
   const countingRef = useRef(false);
   const countEndedRef = useRef(false);
+  const inspectingRef = useRef(false);
 
   useEffect(() => {
     const p = new ScorePlayer({
@@ -57,7 +58,7 @@ export function usePracticePlayer({
       onPosition: (beat) => {
         if (!countingRef.current && playingRef.current) countEndedRef.current = false;
         setPosition(beat);
-        if (!switchingRef.current && sessionRef.current) {
+        if (!switchingRef.current && !inspectingRef.current && sessionRef.current) {
           sessionRef.current.position = beat;
           if (!playingRef.current || Date.now() - lastPositionSave.current >= 5000) {
             lastPositionSave.current = Date.now();
@@ -74,7 +75,7 @@ export function usePracticePlayer({
           countingRef.current = false;
           countEndedRef.current = false;
           setCountInRemaining(null);
-          if (!switchingRef.current) {
+          if (!switchingRef.current && !inspectingRef.current) {
             saveRef.current();
             void librarySaver.current?.flush();
           }
@@ -130,6 +131,17 @@ export function usePracticePlayer({
     player.current?.seek(beat);
   }, []);
 
+  /** Move the live playhead for review without replacing the stored practice position. */
+  function seekForInspection(beat: number) {
+    inspectingRef.current = true;
+    try {
+      if (playingRef.current) player.current?.pause();
+      seek(beat);
+    } finally {
+      inspectingRef.current = false;
+    }
+  }
+
   const togglePlay = useCallback(async () => {
     if (!scoreRef.current) return;
     try {
@@ -160,6 +172,7 @@ export function usePracticePlayer({
     countInCancelled,
     resetCountIn,
     seek,
+    seekForInspection,
     togglePlay,
     stopAndRewind,
   };

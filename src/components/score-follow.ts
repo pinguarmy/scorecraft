@@ -58,7 +58,7 @@ export function followScorePosition(
   osmd: OpenSheetMusicDisplay,
   container: HTMLElement,
   state: FollowState,
-  input: { mode: FollowMode; enabled: boolean; playing: boolean; beat: number },
+  input: { mode: FollowMode; enabled: boolean; playing: boolean; beat: number; reveal?: boolean },
 ): boolean {
   const cursor = osmd.cursor;
   const system = osmd.GraphicSheet?.MeasureList[cursor?.iterator.CurrentMeasureIndex]?.find(Boolean)?.ParentMusicSystem;
@@ -70,8 +70,9 @@ export function followScorePosition(
   const enabledNow = input.enabled && !state.enabled;
   const initialPosition = !state.initialized && input.beat > 0.001;
   const shouldConsider =
-    input.enabled &&
-    (initialPosition || seek || resume || enabledNow || (input.playing && (!state.initialized || crossedSystem)));
+    input.reveal ||
+    (input.enabled &&
+      (initialPosition || seek || resume || enabledNow || (input.playing && (!state.initialized || crossedSystem))));
   state.key = key;
   state.beat = input.beat;
   state.playing = input.playing;
@@ -79,9 +80,10 @@ export function followScorePosition(
   state.initialized = true;
   if (!shouldConsider || !cursor?.cursorElement) return false;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const behavior = input.reveal ? 'instant' : reduced ? 'auto' : 'smooth';
   if (input.mode === 'page') {
-    showScorePage(container, page, reduced ? 'auto' : 'smooth');
-    return true;
+    showScorePage(container, page, behavior);
+    if (!input.reveal) return true;
   }
   const rect = cursor.cursorElement.getBoundingClientRect();
   const dock = document.querySelector<HTMLElement>('.transport');
@@ -92,11 +94,11 @@ export function followScorePosition(
   // A tall multi-part system cannot fit at once: preserve its top rather than oscillating between edges.
   const fits = rect.height <= bottom - top;
   const visible = rect.top >= top && (fits ? rect.bottom <= bottom : rect.top <= top + 100);
-  if (visible) return false;
+  if (visible) return input.mode === 'page';
   const target = Math.max(
     0,
     window.scrollY + rect.top - top - (fits ? Math.min(80, (bottom - top - rect.height) / 3) : 0),
   );
-  window.scrollTo({ top: target, behavior: reduced ? 'auto' : 'smooth' });
+  window.scrollTo({ top: target, behavior });
   return true;
 }

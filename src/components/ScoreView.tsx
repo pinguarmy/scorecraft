@@ -30,8 +30,7 @@ export type ScoreViewProps = {
   playing: boolean;
   followMode?: FollowMode;
   followEnabled?: boolean;
-  selectedNoteId: string | null;
-  onSelectNote: (id: string) => void;
+  noteLocation?: { focusScore: boolean } | null;
   onSeek: (beat: number) => void;
 };
 
@@ -42,8 +41,7 @@ export default function ScoreView({
   playing,
   followMode = 'scroll',
   followEnabled = true,
-  selectedNoteId: _selectedNoteId,
-  onSelectNote: _onSelectNote,
+  noteLocation = null,
   onSeek,
 }: ScoreViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -58,8 +56,9 @@ export default function ScoreView({
   const followState = useRef(freshFollowState());
   const [pageNumber, setPageNumber] = useState(1);
   const [pageCount, setPageCount] = useState(1);
-  const latest = useRef({ position, measures, playing, followMode, followEnabled });
-  latest.current = { position, measures, playing, followMode, followEnabled };
+  const shownLocation = useRef<typeof noteLocation>(null);
+  const latest = useRef({ position, measures, playing, followMode, followEnabled, noteLocation });
+  latest.current = { position, measures, playing, followMode, followEnabled, noteLocation };
   const positionCursor = useCallback(() => {
     const osmd = osmdRef.current;
     const container = containerRef.current;
@@ -70,13 +69,18 @@ export default function ScoreView({
     container.dataset.sourceMeasure = String(cursor.measure);
     container.dataset.engravingBeat = String(cursor.engravingBeat);
     container.dataset.sourcePage = String(currentScorePage(osmd));
+    const location = current.noteLocation;
+    const reveal = !!location && location !== shownLocation.current;
     const followed = followScorePosition(osmd, container, followState.current, {
       mode: current.followMode,
       enabled: current.followEnabled,
       playing: current.playing,
       beat: current.position,
+      reveal,
     });
     if (current.followMode === 'page' && followed) setPageNumber(currentScorePage(osmd));
+    shownLocation.current = location;
+    if (reveal && location.focusScore) container.closest('main')?.focus({ preventScroll: true });
   }, []);
 
   // Keep track of mounted state
@@ -256,7 +260,7 @@ export default function ScoreView({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [position, measures, playing, followEnabled, followMode, loading, renderRevision, positionCursor]);
+  }, [position, measures, playing, followEnabled, followMode, noteLocation, loading, renderRevision, positionCursor]);
 
   // ResizeObserver for clean responsive rerenders
   useEffect(() => {

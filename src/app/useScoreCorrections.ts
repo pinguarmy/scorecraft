@@ -243,7 +243,7 @@ export function useScoreCorrections({
     }
   }
 
-  /** The dropdown and ScoreView share this stable callback. Start each edit at the selected note’s original pitch. */
+  /** The dropdown and scan review share this callback. Start each edit at the note’s written pitch. */
   const selectNote = useCallback((id: string) => {
     setSelectedNoteId(id);
     const n = scoreRef.current?.parts.flatMap((p) => p.notes).find((note) => note.id === id);

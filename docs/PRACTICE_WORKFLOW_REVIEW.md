@@ -12,10 +12,10 @@ Starting point: `caee545` (December 2026). This review used public fixtures and 
 | Keep the original scan or recording credits from the desktop app | The link promised a new tab, but the desktop app intentionally blocks new windows. | Save the original or download the recording credits through the desktop file dialog. The web app still offers the browser link. |
 | Open a scan the moment it reports completion | A delayed or failed write of the job record could expose a finished score and then report failure for the same job. | The job remains running until the result's status has been written successfully. A failed write no longer briefly presents the score as ready. |
 
-## Next design decisions
+## What changed after the review
 
-1. **Seeking outside a loop.** Seeking before and after the active range during playback does not behave symmetrically. Decide whether an explicit seek should leave the loop or stay within it. Test that choice with a musician working on a short passage before changing playback semantics.
-2. **Large scores and durable saves.** The import limit (20 MiB) and the local library's XML limit (8 MiB) serve different purposes. A large score may open but not fit in the library. Make the export-and-backup path apparent before edits accumulate; do not silently raise storage limits or imply an unsaved score is safe.
-3. **Finding a note on a small score.** The current editor can select notes by measure and part; a click on the engraving seeks to a measure. Evaluate direct note selection with chords, repeats and small touch targets before promising note-level accuracy.
+1. **Seeking outside a loop.** Seeking outside the active range now pauses at the requested position. The loop stays set, so you don't have to enter its start and end again.
+2. **Keeping a large score.** A score can open but exceed the local library's 8 MiB XML limit. In that case, download the MusicXML backup to keep your corrections in the original key. Changing the practice key doesn't change the backup.
+3. **Finding a changed note.** In **Review score**, choose **Locate** beside a scan difference. It selects that note in the editor and shows its beat on the page. On a narrow screen the tools close so you can see the score. **Restore** is a separate action: use it only if you want the pitch from the scan result. Tapping the engraving still seeks to a measure; it doesn't select individual noteheads.
 
 Checks include real Chromium, an Electron renderer, generated PDFs and controlled persistence failures. Small-viewport checks used browser emulation, not physical iOS hardware. This review does not change the macOS public-signing requirements in the [desktop guide](DESKTOP.md).
