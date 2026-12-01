@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGLISH_MODEL_SHA256, ENGLISH_MODEL_URL } from '../setup-audiveris.mjs';
+import { audiverisOmissions, omitJaiCoreFromApp } from './jai-omission.mjs';
 import { installJavaRuntime, javaDistribution } from './java-distribution.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -27,6 +28,7 @@ const marker = {
   platform: 'linux',
   arch: 'x64',
   audiverisVersion: version,
+  audiverisOmissions,
   java: javaDistribution(target),
   audiveris: {
     name: debName,
@@ -172,7 +174,9 @@ async function main() {
     const audiveris = await directory(join(omr, 'audiveris'));
     const audiverisLib = await directory(join(audiveris, 'lib'));
     // Copy only the application and its notices, not the upstream jpackage launcher or Azul runtime.
-    await rename(join(extracted, 'lib', 'app'), join(audiverisLib, 'app'));
+    const app = join(audiverisLib, 'app');
+    await rename(join(extracted, 'lib', 'app'), app);
+    await omitJaiCoreFromApp(app);
     await rename(join(extracted, 'share'), join(audiveris, 'share'));
     await installJavaRuntime(target, join(omr, 'java'), scratch);
     const tessdata = await directory(join(omr, 'tessdata'));
@@ -189,6 +193,7 @@ async function main() {
     const upstreamNotice =
       `Audiveris ${version}, AGPL-3.0 (Ubuntu 22.04 x86_64)\n` +
       `Corresponding source: ${source}\nOfficial package: ${debUrl}\nSHA256 ${debSha}\n` +
+      `Unused legacy dependencies omitted: ${audiverisOmissions.join(', ')}\n` +
       'Bundled Temurin Java notices: java/legal/\nUpstream package copyright: audiveris/share/doc/copyright\n';
     await writeFile(join(omr, 'SOURCE.txt'), upstreamNotice);
     const manifest = await engineManifest(omr);

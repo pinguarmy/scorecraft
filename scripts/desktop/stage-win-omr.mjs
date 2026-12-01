@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { ENGLISH_MODEL_SHA256, ENGLISH_MODEL_URL } from '../setup-audiveris.mjs';
+import { audiverisOmissions, omitJaiCoreFromApp } from './jai-omission.mjs';
 import { installJavaRuntime, javaDistribution } from './java-distribution.mjs';
 
 const exec = promisify(execFile);
@@ -131,6 +132,7 @@ async function assertPe64(path) {
 }
 
 async function stageApp(root, destination) {
+  await omitJaiCoreFromApp(join(root, 'app'));
   const config = await readFile(await requireFile(root, 'app/Audiveris.cfg'), 'utf8');
   const lines = config.split(/\r?\n/);
   if (!lines.includes('app.mainclass=Audiveris') || !lines.includes(`java-options=-Djpackage.app-version=${VERSION}`)) {
@@ -232,6 +234,7 @@ async function main() {
       installer: MSI,
       englishModel: MODEL,
       java: javaDistribution(TARGET),
+      audiverisOmissions,
     };
     await writeFile(join(appRoot, MARKER), `${JSON.stringify(marker, null, 2)}\n`);
     const hadOutput = await checkOutput(output);

@@ -21,13 +21,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { assertJaiCoreOmitted, audiverisOmissions, omitJaiCoreFromApp } from './jai-omission.mjs';
 import { installJavaRuntime, javaDistribution, verifyJavaRuntime } from './java-distribution.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const cacheDir = join(project, '.tools', 'downloads');
 const externalCache = process.env.SCORECRAFT_OMR_CACHE;
 const version = '5.11.0';
-// Upstream GitHub image SHA-256 and full SHA-256 CodeDirectory hash of the bundled app.
+// Per-architecture vendor image SHA-256, app CodeDirectory SHA-256, and cfg SHA-256 before/after JAI omission.
 const macAssets = new Map([
   [
     'arm64',
@@ -35,6 +36,8 @@ const macAssets = new Map([
       'arm64',
       '17491af8b6d40153b031dd1f0815e37213f0999ef23f10586af46706e59b2eb6',
       '710c5a45f2216c89091bb8421ab110a6ed9aa52e6e972ae584e313a3cf97a20b',
+      'a8293e2eaf7136575f55f4fcf131e9d8d13284682b71b2764c8d4edc4c14be35',
+      'cac4b43f5c7335019567f5e77594d0557edf4a0b5a5e907ec38a4d74b26ac81c',
     ],
   ],
   [
@@ -43,6 +46,8 @@ const macAssets = new Map([
       'x86_64',
       '11794424c6f1698617836a77d2c5818c46405a3fe7388281c623c4e383fa33cb',
       '8b587cd6c7c5cde2fda8057572030dfec3e0c9ea1d4b3e4c06a5420d49af815c',
+      'e386143143b2a6130c1122d74886a3b39829f728e282507481d4af9ba488569f',
+      '53ca994b35c4ce300dd79255e442484265b6765c8ba2f623b8c0694e52845135',
     ],
   ],
 ]);
@@ -215,7 +220,15 @@ async function verifyRuntime(stage, target, nativeArch) {
   }
 }
 
-async function verifyExisting(stage, manifest, nativeArch, appHash, legacy) {
+async function verifyConfig(appDir, expected) {
+  const cfg = join(appDir, 'Audiveris.cfg');
+  if (!(await lstat(cfg)).isFile() || (await sha256(cfg)) !== expected) {
+    throw new Error(`Unexpected Audiveris config SHA-256: ${cfg}`);
+  }
+}
+
+async function verifyExisting(stage, manifest, [nativeArch, , appHash, pristineCfgHash, omittedCfgHash]) {
+  const legacy = !manifest.java;
   const contents = {
     '': [...(legacy ? [bundle] : [app, javaHome]), 'engine.json', 'licenses', 'stage.json', 'tessdata'],
     licenses: [audiverisLicense.name],
@@ -232,7 +245,10 @@ async function verifyExisting(stage, manifest, nativeArch, appHash, legacy) {
     await verifyVendorApp(stage, nativeArch, appHash);
     engine = await readEngine(stage, nativeArch, upstreamApp, upstreamJava);
   } else {
-    await checkBundleLinks(join(stage, app));
+    const appDir = join(stage, app);
+    await checkBundleLinks(appDir);
+    await verifyConfig(appDir, manifest.audiverisOmissions ? omittedCfgHash : pristineCfgHash);
+    if (manifest.audiverisOmissions) await assertJaiCoreOmitted(appDir);
     await verifyRuntime(stage, `darwin-${manifest.arch}`, nativeArch);
     engine = await readEngine(stage, nativeArch);
   }
@@ -265,7 +281,7 @@ async function main() {
     throw new Error('Usage: node scripts/desktop/stage-mac-omr.mjs <absolute output dir> [arm64|x64]');
   }
   if (process.platform !== 'darwin') throw new Error('macOS is required to stage Mac disk images');
-  const [nativeArch, dmgHash, appHash] = target;
+  const [nativeArch, dmgHash, appHash, pristineCfgHash, omittedCfgHash] = target;
   const dmgName = `Audiveris-${version}-macosx-${nativeArch}.dmg`;
   const dmg = {
     name: dmgName,
@@ -280,7 +296,8 @@ async function main() {
     audiveris: { ...dmg, source: audiverisSource, license: audiverisLicense },
     englishModel: { ...model, license: tessdataLicense },
   };
-  const manifest = { ...legacyManifest, java: javaDistribution(targetName) };
+  const previousManifest = { ...legacyManifest, java: javaDistribution(targetName) };
+  const manifest = { ...previousManifest, audiverisOmissions };
   const canonicalOutput = resolve(output);
   if (dirname(canonicalOutput) === canonicalOutput) throw new Error('Refusing to stage at filesystem root');
   const parent = dirname(canonicalOutput);
@@ -290,14 +307,18 @@ async function main() {
     if (error.code !== 'ENOENT') throw error;
   });
   if (existing && !existing.isDirectory()) throw new Error(`Not a real output directory: ${outputPath}`);
-  let replaceLegacy = false;
+  let replaceManifest;
   if (existing && (await readdir(outputPath)).length) {
     const marker = join(outputPath, 'stage.json');
-    replaceLegacy =
-      (await lstat(marker).catch(() => null))?.isFile() &&
-      (await readFile(marker, 'utf8')) === `${JSON.stringify(legacyManifest, null, 2)}\n`;
-    await verifyExisting(outputPath, replaceLegacy ? legacyManifest : manifest, nativeArch, appHash, replaceLegacy);
-    if (!replaceLegacy) {
+    const entry = await lstat(marker).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    const markerContent = entry?.isFile() ? await readFile(marker, 'utf8') : null;
+    replaceManifest = [legacyManifest, previousManifest].find(
+      (oldManifest) => markerContent === `${JSON.stringify(oldManifest, null, 2)}\n`,
+    );
+    await verifyExisting(outputPath, replaceManifest ?? manifest, target);
+    if (!replaceManifest) {
       console.log(`Verified existing Audiveris ${version} (${arch}) at ${outputPath}`);
       return;
     }
@@ -309,7 +330,11 @@ async function main() {
     await mkdir(join(stage, 'tessdata'), { recursive: true });
     await mkdir(join(stage, 'licenses'));
     const image = await checkedAsset(dmg, scratch);
-    await copyApp(image, join(stage, app), nativeArch, appHash);
+    const appDir = join(stage, app);
+    await copyApp(image, appDir, nativeArch, appHash);
+    await verifyConfig(appDir, pristineCfgHash);
+    await omitJaiCoreFromApp(appDir);
+    await verifyConfig(appDir, omittedCfgHash);
     await installJavaRuntime(targetName, join(stage, javaHome), scratch);
     await verifyRuntime(stage, targetName, nativeArch);
     const engine = await readEngine(stage, nativeArch);
@@ -336,17 +361,17 @@ async function main() {
       throw new Error(`OMR output changed while staging: ${outputPath}`);
     }
     const backup = `${scratch}-previous`;
-    if (replaceLegacy) {
-      await verifyExisting(outputPath, legacyManifest, nativeArch, appHash, true);
+    if (replaceManifest) {
+      await verifyExisting(outputPath, replaceManifest, target);
       await rename(outputPath, backup);
     }
     try {
       await rename(stage, outputPath);
     } catch (error) {
-      if (replaceLegacy) await rename(backup, outputPath);
+      if (replaceManifest) await rename(backup, outputPath);
       throw error;
     }
-    if (replaceLegacy) await rm(backup, { recursive: true, force: true });
+    if (replaceManifest) await rm(backup, { recursive: true, force: true });
     console.log(`Staged verified Audiveris ${version} (${arch}) at ${outputPath}`);
   } finally {
     await rm(scratch, { recursive: true, force: true });

@@ -19,6 +19,7 @@ desktop/main.mjs
 desktop/runtime-protocol.mjs
 docs/ARCHITECTURE.md
 docs/DESKTOP.md
+docs/JAVA_DISTRIBUTION.md
 docs/NOTATION_SUPPORT.md
 eslint.config.js
 index.html
@@ -118,6 +119,8 @@ public/samples/first-light.png
 public/samples/repeat-study.musicxml
 scripts/check-source-manifest.mjs
 scripts/desktop/electron-builder.config.mjs
+scripts/desktop/jai-omission.mjs
+scripts/desktop/java-distribution-source.mjs
 scripts/desktop/java-distribution.mjs
 scripts/desktop/package.mjs
 scripts/desktop/smoke-checksums.mjs

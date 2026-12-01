@@ -15,15 +15,28 @@ export const JAVA_BUILD_COMMIT = 'a612825ee82a20ac872d60958c349854c1f29a8e';
 export const JAVA_UPSTREAM_DOWNLOAD = `https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${encodeURIComponent(JAVA_VERSION)}`;
 export const JAVA_SOURCE_RELEASE = 'https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0';
 export const JAVA_SOURCE_ASSET = `ScoreCraft-Temurin-${JAVA_VERSION}-corresponding-source.tar.gz`;
-const sourceNotice = `Eclipse Temurin ${JAVA_VERSION} (OpenJDK)\n\n` +
+const sourceNotice =
+  `Eclipse Temurin ${JAVA_VERSION} (OpenJDK)\n\n` +
   'See legal/java.base/LICENSE and ASSEMBLY_EXCEPTION for license terms, exceptions and warranty disclaimer.\n' +
   `Get the corresponding source code and build scripts from the ScoreCraft release:\n${JAVA_SOURCE_RELEASE}\n` +
   `Download: ${JAVA_SOURCE_ASSET}\n`;
 const targets = new Map([
-  ['darwin-arm64', ['aarch64_mac', 'tar.gz', 'Darwin', 'aarch64', '287cc80077dc2ffd0e5733ba238f92206a84c26bef33e6881a23c213e4c35af4']],
-  ['darwin-x64', ['x64_mac', 'tar.gz', 'Darwin', 'x86_64', '594bf4e7d15b622157a54915de7e458c208e3363d61a5e488d8abfbda9aff3e5']],
-  ['win32-x64', ['x64_windows', 'zip', 'Windows', 'x86_64', 'a183e7280220ad5f6fe94ecbf025a5f10fc5797a0b18c600ed8f813c8158c530']],
-  ['linux-x64', ['x64_linux', 'tar.gz', 'Linux', 'x86_64', '487ad434d8b121ae3902d5ad9cb830cd8e1f75fefad6e2ba80f89d60e3db95d7']],
+  [
+    'darwin-arm64',
+    ['aarch64_mac', 'tar.gz', 'Darwin', 'aarch64', '287cc80077dc2ffd0e5733ba238f92206a84c26bef33e6881a23c213e4c35af4'],
+  ],
+  [
+    'darwin-x64',
+    ['x64_mac', 'tar.gz', 'Darwin', 'x86_64', '594bf4e7d15b622157a54915de7e458c208e3363d61a5e488d8abfbda9aff3e5'],
+  ],
+  [
+    'win32-x64',
+    ['x64_windows', 'zip', 'Windows', 'x86_64', 'a183e7280220ad5f6fe94ecbf025a5f10fc5797a0b18c600ed8f813c8158c530'],
+  ],
+  [
+    'linux-x64',
+    ['x64_linux', 'tar.gz', 'Linux', 'x86_64', '487ad434d8b121ae3902d5ad9cb830cd8e1f75fefad6e2ba80f89d60e3db95d7'],
+  ],
 ]);
 
 export function javaDistribution(target) {
@@ -99,7 +112,13 @@ export async function verifyJavaRuntime(target, javaHome) {
   }
   const java = target === 'win32-x64' ? 'java.exe' : 'java';
   const vm = { Windows: 'bin/server/jvm.dll', Darwin: 'lib/server/libjvm.dylib', Linux: 'lib/server/libjvm.so' }[os];
-  for (const file of [`bin/${java}`, vm, 'lib/modules', 'legal/java.base/LICENSE', 'legal/java.base/ASSEMBLY_EXCEPTION']) {
+  for (const file of [
+    `bin/${java}`,
+    vm,
+    'lib/modules',
+    'legal/java.base/LICENSE',
+    'legal/java.base/ASSEMBLY_EXCEPTION',
+  ]) {
     const entry = await stat(join(javaHome, file));
     if (!entry.isFile() || !entry.size || (file === 'bin/java' && !(entry.mode & 0o111))) {
       throw new Error(`Incomplete Java runtime for ${target}: ${file}`);
