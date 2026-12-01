@@ -1,6 +1,7 @@
 import { t } from '../i18n/catalogs/music';
 import { apiFetch } from '../api/scorecraft';
 import { isValidDocId, type PracticeSession, type RecentDocument } from './session';
+import { libraryXmlFit, type LibraryXmlFit } from './library-size';
 
 export type SavedDocumentMetadata = {
   id: string;
@@ -20,12 +21,16 @@ export type RemoteSavedDocument = Omit<RecentDocument, 'session'> & {
 export type SaveReceipt = { id: string; updatedAt: number; xmlBytes: number };
 export type LibrarySaveState = {
   id: string;
-  status: 'saving' | 'saved' | 'error' | 'conflict';
+  /** 'too-large': the XML is over the library's UTF-8 byte limit. No request was or will be sent; the
+   * score is practice-only until it shrinks. It is not retryable, so UIs must not offer "Retry save". */
+  status: 'saving' | 'saved' | 'error' | 'conflict' | 'too-large';
   error?: string;
   receipt?: SaveReceipt;
   outboxError?: string;
+  /** With 'too-large': exact size and limit in bytes, and whether the library may still hold an
+   * earlier, smaller version of this score that lacks the latest changes. */
+  tooLarge?: LibraryXmlFit & { earlierSaved: boolean };
 };
-const MAX_XML_BYTES = 8 * 1024 * 1024;
 const endpoint = (id: string) => {
   if (!isValidDocId(id) || id !== id.trim()) throw new Error(t('Invalid score ID.'));
   return `/api/library/${encodeURIComponent(id)}`;
@@ -55,7 +60,7 @@ async function checked(response: Response) {
   return response.json();
 }
 function checkXml(xml: unknown): asserts xml is string {
-  if (typeof xml !== 'string' || !xml.length || new TextEncoder().encode(xml).byteLength > MAX_XML_BYTES)
+  if (typeof xml !== 'string' || !xml.length || !libraryXmlFit(xml).fits)
     throw new Error(t('The score is empty or exceeds the local library limit of 8 MiB.'));
 }
 
@@ -328,6 +333,8 @@ export function createLibrarySaver(
     running?: Promise<void>;
     failed?: boolean;
     conflict?: boolean;
+    /** The pending snapshot is over the library byte limit; nothing is sent until it fits. */
+    tooLarge?: boolean;
     receipt?: SaveReceipt;
     knownUpdatedAt?: number;
     revision: number;
@@ -353,7 +360,9 @@ export function createLibrarySaver(
       const error = err instanceof Error ? err : new Error(String(err));
       entry.outboxError = t('Offline backup failed ({detail}). Export a MusicXML copy now.', { detail: error.message });
       onOutboxError?.(id, error);
-      if (entry.failed || entry.conflict) {
+      // This asynchronous error may arrive after the practice-only status was shown.
+      if (entry.tooLarge) blockIfTooLarge(id, entry);
+      else if (entry.failed || entry.conflict) {
         onState({
           id,
           status: entry.conflict ? 'conflict' : 'error',
@@ -367,9 +376,10 @@ export function createLibrarySaver(
   }
 
   function launch(id: string, entry: Entry) {
-    if (entry.running || entry.failed || entry.conflict || !entry.pending) return;
+    if (entry.running || entry.failed || entry.conflict || entry.tooLarge || !entry.pending) return;
     entry.running = (async () => {
       while (entry.pending && !entry.failed && !entry.conflict) {
+        if (blockIfTooLarge(id, entry)) break;
         const document = entry.pending;
         const currentRevision = entry.revision;
         entry.pending = undefined;
@@ -429,8 +439,22 @@ export function createLibrarySaver(
       }
     })().finally(() => {
       entry.running = undefined;
-      if (entry.pending && !entry.failed && !entry.conflict) launch(id, entry);
+      if (entry.pending && !entry.failed && !entry.conflict && !entry.tooLarge) launch(id, entry);
     });
+  }
+
+  /** A request the server must reject is never sent, and no "saving" or retry state is shown for it. */
+  function blockIfTooLarge(id: string, entry: Entry): boolean {
+    const fit = entry.pending ? libraryXmlFit(entry.pending.xml) : undefined;
+    entry.tooLarge = !!fit && !fit.fits;
+    if (!fit || fit.fits) return false;
+    onState({
+      id,
+      status: 'too-large',
+      tooLarge: { ...fit, earlierSaved: !!entry.saved || entry.knownUpdatedAt !== undefined },
+      outboxError: entry.outboxError,
+    });
+    return true;
   }
 
   return {
@@ -440,6 +464,7 @@ export function createLibrarySaver(
       entries.set(document.id, entry);
       entry.revision = (entry.revision || 0) + 1;
       entry.pending = snapshot(document);
+      entry.tooLarge = false;
       entry.failed = false;
       entry.conflict = false;
       if (knownVersion !== undefined && entry.knownUpdatedAt === undefined) {
@@ -455,9 +480,12 @@ export function createLibrarySaver(
       entries.set(document.id, entry);
       entry.revision = (entry.revision || 0) + 1;
       entry.pending = snapshot(document);
+      entry.tooLarge = false;
       if (knownVersion !== undefined && entry.knownUpdatedAt === undefined) {
         entry.knownUpdatedAt = knownVersion;
       }
+      // A staged edit that no longer fits would only fail again on retry; say so now.
+      if (!entry.running) blockIfTooLarge(document.id, entry);
       return persistOutbox(document.id, entry);
     },
 
@@ -489,6 +517,7 @@ export function createLibrarySaver(
     retry(id?: string, force = false): void {
       for (const [key, entry] of entries) {
         if (id === undefined || key === id) {
+          if (entry.tooLarge) continue;
           entry.failed = false;
           if (force) {
             entry.conflict = false;

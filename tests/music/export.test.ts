@@ -496,6 +496,27 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
     );
   });
 
+  test('muted parts keep their track but take no channels from a large ensemble solo', () => {
+    const parts = Array.from({ length: 18 }, (_, i) => ({
+      id: `p${i}`,
+      name: `Part ${i}`,
+      instrument: 0,
+      notes: [{ id: `n${i}`, partId: `p${i}`, measure: 1, beat: 0, duration: 1, midi: 50 + i, velocity: 80 }],
+    }));
+    const tracks = parseMidiTrackEvents(
+      exportMidi(createMockScore({ parts }), { mutedParts: parts.slice(0, -1).map((part) => part.id) }),
+    );
+    assert.equal(tracks.length, 19);
+    assert.ok(tracks.slice(1, -1).every((track) => !track.events.length));
+    assert.deepEqual(
+      tracks
+        .at(-1)
+        ?.events.filter((event) => event.type === 0x90)
+        .map((event) => event.data[0]),
+      [67],
+    );
+  });
+
   test('allocates independent melodic channels when interleaved with drum parts without premature wrap', () => {
     // 15 melodic parts and 1 drum part (total 16 parts). Drum is placed at index 1.
     const registeredInstruments: InstrumentId[] = [
