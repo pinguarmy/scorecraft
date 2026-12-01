@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { bundledEngineOptions } from '../../desktop/engine-launch.mjs';
 
 const [omrArgument, reportArgument, ...extra] = process.argv.slice(2);
 if (process.platform !== 'win32' || !omrArgument || !reportArgument || extra.length) {
@@ -68,10 +69,65 @@ const diagnosticCategories = [
 ];
 const scratch = await realpath(await mkdtemp(path.join(tmpdir(), 'scorecraft-unicode-')));
 const cases = [];
+const audiveris = [];
+
+function auditAudiveris(root, profile, name) {
+  const redactions = [
+    [scratch, '<probe scratch>'],
+    [omr, '<staged OMR>'],
+    [process.env.USERPROFILE, '<runner home>'],
+  ].filter(([actual]) => actual);
+  function scrub(value = '') {
+    for (const [actual, label] of redactions) {
+      for (const separator of ['\\', '/']) {
+        const normalized = actual.replace(/[\\/]/g, separator);
+        value = value.replaceAll(normalized, label).replaceAll(encodeURI(normalized), label);
+      }
+    }
+    return value.slice(-8_192);
+  }
+  try {
+    const engineOptions = bundledEngineOptions(root, profile);
+    function invoke(flag, alternateHeadless = false) {
+      const prefix = alternateHeadless
+        ? engineOptions.argsPrefix.map((arg) =>
+            arg === '-Djava.awt.headless=true' ? '-Djava.awt.headless=false' : arg,
+          )
+        : engineOptions.argsPrefix;
+      const child = spawnSync(engineOptions.bin, [...prefix, flag], {
+        cwd: engineOptions.root ?? profile,
+        env: alternateHeadless
+          ? engineOptions.env
+          : { ...engineOptions.env, JAVA_TOOL_OPTIONS: '-Djava.awt.headless=true' },
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 30_000,
+        maxBuffer: 1024 * 1024,
+      });
+      audiveris.push({
+        name,
+        flag,
+        ...(alternateHeadless ? { headless: false } : {}),
+        exitCode: child.status,
+        processError: child.error?.code,
+        stdout: scrub(child.stdout),
+        stderr: scrub(child.stderr),
+      });
+      return child.status;
+    }
+    const help = invoke('-help');
+    invoke('-batch');
+    invoke('-version');
+    if (help !== 0) invoke('-help', true);
+  } catch (error) {
+    audiveris.push({ name, preparationError: scrub(error.message) });
+  }
+}
 try {
   const ascii = path.join(scratch, 'ASCII Profile');
   const unicode = path.join(scratch, '乐谱 Profile');
-  const unicodeInstall = path.join(scratch, '谱间 Install');
+  const unicodeResources = path.join(scratch, '谱间 Install');
+  const unicodeInstall = path.join(unicodeResources, 'omr');
   const marker = '乐谱🎵';
   const inputs = [
     { name: 'ascii-control', root: omr, profile: ascii, text: 'ascii-control', file: 'probe.txt' },
@@ -87,10 +143,11 @@ try {
   let preparationError;
   try {
     // Copy the actual runtime rather than creating an alias for an ASCII install.
-    await mkdir(unicodeInstall);
+    await mkdir(unicodeInstall, { recursive: true });
     const options = { recursive: true, errorOnExist: true, force: false };
-    await cp(path.join(omr, 'java'), path.join(unicodeInstall, 'java'), options);
-    if (engine.launcher) await cp(path.join(omr, 'bin'), path.join(unicodeInstall, 'bin'), options);
+    for (const item of ['java', 'app', 'tessdata', 'engine.json', ...(engine.launcher ? ['bin'] : [])]) {
+      await cp(path.join(omr, item), path.join(unicodeInstall, item), options);
+    }
   } catch (error) {
     preparationError = error.code ?? error.name;
   }
@@ -144,12 +201,17 @@ try {
       probe,
     });
   }
+  if (engine.launcher) {
+    auditAudiveris(path.dirname(omr), ascii, 'ascii-control');
+    auditAudiveris(path.dirname(omr), unicode, 'unicode-profile');
+    if (!preparationError) auditAudiveris(unicodeResources, unicode, 'unicode-install-and-profile');
+  }
 } finally {
   // scratch is the canonical absolute directory created by mkdtemp above.
   await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
 }
 
-const result = { ansiCodePage, executable: entry, vendorJavaSha256, launcherSha256, cases };
+const result = { ansiCodePage, executable: entry, vendorJavaSha256, launcherSha256, cases, audiveris };
 const json = `${JSON.stringify(result, null, 2)}\n`;
 await mkdir(path.dirname(report), { recursive: true });
 await writeFile(report, json);
