@@ -1,4 +1,5 @@
 import { t } from '../i18n/catalogs/app';
+import { useLocale } from '../i18n/react';
 import { useMemo, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { Score, ScorePlayer } from '../music';
@@ -35,10 +36,11 @@ export function useInstrumentArrangement({
 }: Options) {
   const [arrangementPreset, setArrangementPreset] = useState('none');
   const [showInstrumentDetails, setShowInstrumentDetails] = useState(false);
+  const locale = useLocale();
 
   const instrumentWarnings = useMemo(
-    () => (score ? getInstrumentWarnings(score, partInstruments) : []),
-    [score, partInstruments],
+    () => (score ? getInstrumentWarnings(score, partInstruments, locale) : []),
+    [score, partInstruments, locale],
   );
 
   function applyInstrumentMap(map: Record<string, InstrumentId>, message: string) {
