@@ -309,6 +309,7 @@ tests/e2e/sampled-piano.spec.ts
 tests/e2e/saved-library-recovery.spec.ts
 tests/e2e/saved-library-retry.spec.ts
 tests/e2e/saved-library.spec.ts
+tests/e2e/scan-archive-refresh.spec.ts
 tests/e2e/scan-review-journey.spec.ts
 tests/e2e/scan-review-paging.spec.ts
 tests/e2e/tempo-presets.spec.ts
