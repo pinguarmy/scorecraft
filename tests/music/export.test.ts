@@ -1,6 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportMidi, scoreToWav, type ExportOptions } from '../../src/music/export';
+import { readScore } from '../../src/music';
 import type { Score } from '../../src/music/types';
 import type { InstrumentId } from '../../src/music/instruments';
 import { after } from 'node:test';
@@ -207,6 +208,144 @@ describe('exportMidi', () => {
     }
     assert.ok(foundTempo, 'Custom tempo should be encoded into conductor track');
   });
+});
+
+function readConductor(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.equal(new TextDecoder().decode(bytes.subarray(14, 18)), 'MTrk');
+  const trackEnd = 22 + view.getUint32(18);
+  let offset = 22;
+  let tick = 0;
+  const events: { tick: number; type: number; data: number[] }[] = [];
+  function readVlq() {
+    let value = 0;
+    for (let i = 0; i < 4; i++) {
+      assert.ok(offset < trackEnd);
+      const byte = bytes[offset++];
+      value = value * 128 + (byte & 0x7f);
+      if (!(byte & 0x80)) return value;
+    }
+    assert.fail('Invalid MIDI variable-length quantity');
+  }
+  while (offset < trackEnd) {
+    tick += readVlq();
+    assert.equal(bytes[offset++], 0xff);
+    const type = bytes[offset++];
+    const length = readVlq();
+    assert.ok(offset + length <= trackEnd);
+    events.push({ tick, type, data: Array.from(bytes.subarray(offset, offset + length)) });
+    offset += length;
+  }
+  return { events, partTracks: bytes.subarray(trackEnd) };
+}
+
+const time = (numerator: string | number, denominator: number) =>
+  `<time><beats>${numerator}</beats><beat-type>${denominator}</beat-type></time>`;
+const attributes = (meter: string) => `<attributes>${meter}</attributes>`;
+const note = '<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>';
+const measure = (number: number, before = '', after = '', implicit = false) =>
+  `<measure number="${number}"${implicit ? ' implicit="yes"' : ''}>${before}${note}${after}</measure>`;
+const scoreXml = (...parts: string[]) =>
+  `<score-partwise><part-list>${parts
+    .map((_, index) => `<score-part id="P${index}"><part-name>Piano</part-name></score-part>`)
+    .join(
+      '',
+    )}</part-list>${parts.map((measures, index) => `<part id="P${index}">${measures}</part>`).join('')}</score-partwise>`;
+const timeSignature = (tick: number, numerator: number, denominatorPower: number) => ({
+  tick,
+  type: 0x58,
+  data: [numerator, denominatorPower, 24, 8],
+});
+const metersIn = (score: Score, options?: ExportOptions) =>
+  readConductor(exportMidi(score, options)).events.filter((event) => event.type === 0x58);
+
+test('explicit meters produce conductor events without changing tempo, end time or any part track', async () => {
+  const measures = [
+    measure(1, attributes(time(3, 4)), '', true),
+    measure(2),
+    measure(3, attributes(time(6, 8))),
+    measure(4, attributes(time(6, 8))),
+    measure(5, attributes(time(4, 4))),
+  ].join('');
+  const score = await readScore(scoreXml(measures, measures));
+  const unmarked = { ...score, measures: score.measures.map((measure) => ({ ...measure, meter: undefined })) };
+  const options = { tempo: 150, transpose: 2, mutedParts: ['P1'] };
+  const baseline = readConductor(exportMidi(unmarked, options));
+  const result = readConductor(exportMidi(score, options));
+  assert.deepEqual(
+    result.events.filter((event) => event.type === 0x58),
+    [timeSignature(0, 3, 2), timeSignature(1920, 6, 3), timeSignature(4800, 4, 2)],
+  );
+  assert.deepEqual(
+    result.events.filter((event) => event.type !== 0x58),
+    baseline.events,
+  );
+  assert.deepEqual(result.partTracks, baseline.partTracks);
+  assert.deepEqual(result.events.at(-1), { tick: 6720, type: 0x2f, data: [] });
+  assert.deepEqual(metersIn(score, { measureRange: { start: 4, end: 5 } }), [
+    timeSignature(0, 6, 3),
+    timeSignature(1440, 4, 2),
+  ]);
+});
+
+test('expanded repeats restore each source measure meter; an excerpt uses written order', async () => {
+  const left = '<barline location="left"><repeat direction="forward"/></barline>';
+  const right = '<barline location="right"><repeat direction="backward"/></barline>';
+  const score = await readScore(
+    scoreXml(
+      measure(1, attributes(time(3, 4))) + measure(2, left) + measure(3, attributes(time(6, 8)), right) + measure(4),
+    ),
+  );
+  assert.equal(score.playback?.expanded, true);
+  assert.deepEqual(metersIn(score), [
+    timeSignature(0, 3, 2),
+    timeSignature(2880, 6, 3),
+    timeSignature(4320, 3, 2),
+    timeSignature(5760, 6, 3),
+  ]);
+  assert.deepEqual(metersIn(score, { followRepeats: false }), [timeSignature(0, 3, 2), timeSignature(2880, 6, 3)]);
+  assert.deepEqual(metersIn(score, { measureRange: { start: 2, end: 3 } }), [
+    timeSignature(0, 3, 2),
+    timeSignature(1440, 6, 3),
+  ]);
+});
+
+test('a missing starting meter stays unmarked, and explicit 4/4 can start later', async () => {
+  const score = await readScore(scoreXml(measure(1) + measure(2, attributes(time(4, 4)))));
+  assert.deepEqual(metersIn(score), [timeSignature(1920, 4, 2)]);
+  assert.deepEqual(metersIn(score, { measureRange: { start: 1, end: 1 } }), []);
+});
+
+test('conflicting or missing part meters do not claim a global meter', async () => {
+  const threeFour = measure(1, attributes(time(3, 4)));
+  for (const other of [measure(1, attributes(time(6, 8))), measure(1)]) {
+    const score = await readScore(scoreXml(threeFour, other));
+    assert.deepEqual(metersIn(score), []);
+    assert.deepEqual(metersIn(score, { mutedParts: ['P1'] }), []);
+  }
+});
+
+test('unsupported meter inside an export omits the map, but does not affect a separate supported excerpt', async () => {
+  const unsupported = [
+    attributes(time('2+3', 8)),
+    attributes('<time><beats>2</beats><beat-type>4</beat-type><beats>3</beats><beat-type>8</beat-type></time>'),
+    attributes('<time><senza-misura/></time>'),
+    attributes('<time number="1"><beats>6</beats><beat-type>8</beat-type></time>'),
+    attributes(time(5, 3)),
+    attributes(time(256, 32)),
+  ];
+  for (const marking of unsupported) {
+    const score = await readScore(
+      scoreXml(
+        measure(1, attributes(time(3, 4))) + measure(2, marking) + measure(3) + measure(4, attributes(time(6, 8))),
+      ),
+    );
+    assert.deepEqual(metersIn(score), [], marking);
+    assert.deepEqual(metersIn(score, { measureRange: { start: 3, end: 3 } }), [], marking);
+    assert.deepEqual(metersIn(score, { measureRange: { start: 4, end: 4 } }), [timeSignature(0, 6, 3)], marking);
+  }
+  const midMeasure = await readScore(scoreXml(measure(1, '', attributes(time(6, 8))) + measure(2)));
+  assert.deepEqual(metersIn(midMeasure), []);
 });
 
 test('large MIDI tracks avoid function argument limits and retain exact note timing', () => {

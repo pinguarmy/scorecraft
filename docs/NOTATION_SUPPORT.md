@@ -13,4 +13,8 @@ Reading a page, displaying a score and playing it are separate tasks. For exampl
 
 Ordinary repeats affect the order of playback and export. Complex repeats, slides, bends, pedal marks and some ornaments or expression markings may appear on the page without playing as written. If ScoreCraft reports a recognition or layout warning, check that passage against the original.
 
+MIDI export writes explicit time signatures shared by all parts, including changes at measure boundaries. Excerpts start with the signature active in the first selected measure. Expanded repeats restore the signature active at each return. The metronome click unit in the MIDI file remains a quarter note, even in 6/8.
+
+MIDI uses one time signature at a time and cannot clear it once set. ScoreCraft omits the time-signature map if the exported passage includes conflicting or partially specified part meters, staff-specific meters, mid-measure changes, additive or composite signatures, free meter or unsupported number pairs. A wholly unspecified starting meter has no marker; an explicit change later can still be exported. ScoreCraft never writes a 4/4 marker just because the source gives no signature. MIDI editors may show their own default grid, and a pickup or irregular bar can still appear differently in that grid. These markers do not change note timing.
+
 References: [Audiveris recognition limits](https://audiveris.github.io/audiveris/_pages/reference/limitations/), [Audiveris tablature handling](https://audiveris.github.io/audiveris/_pages/guides/specific/tablature/), [MusicXML percussion mapping](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/midi-unpitched/).
