@@ -1,0 +1,34 @@
+/* A score over the library's byte limit is practice-only. It must read as different from a
+   transient save error, so it gets a full-width panel instead of the one-line status. */
+.library-save-status.too-large {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #e0b9a7;
+  border-left: 4px solid var(--red);
+  border-radius: 2px;
+  background: #f5e8de;
+  color: #6f3322;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.library-save-status.too-large .practice-only-flag {
+  color: #9c3d27;
+  font-size: 13px;
+}
+.library-save-status .save-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.library-save-status .save-backup-actions small {
+  flex-basis: auto;
+}
+.library-save-status.too-large small {
+  color: #7d5547;
+}
+.library-save-status .save-backup-note {
+  color: #3f5a3a;
+}

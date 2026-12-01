@@ -10,6 +10,7 @@ import {
   migrateBrowserDocuments,
 } from '../practice/library';
 import type { LibrarySaveState, SavedDocumentMetadata } from '../practice/library';
+import { libraryXmlFit } from '../practice/library-size';
 import type { Notice } from './types';
 
 /** Private browsing can block localStorage. Treat failed reads as empty. */
@@ -91,13 +92,21 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
             if (outboxEntry.knownUpdatedAt !== undefined) {
               librarySaver.current?.setKnownVersion(outboxEntry.id, outboxEntry.knownUpdatedAt);
             }
-            const state: LibrarySaveState = {
-              id: outboxEntry.id,
-              status: 'error',
-              get error() {
-                return t('Your unsaved changes from the last session are still available.');
-              },
-            };
+            // A draft over the library's byte limit can never be saved. Do not offer a retry for it.
+            const fit = libraryXmlFit(outboxEntry.document.xml);
+            const state: LibrarySaveState = fit.fits
+              ? {
+                  id: outboxEntry.id,
+                  status: 'error',
+                  get error() {
+                    return t('Your unsaved changes from the last session are still available.');
+                  },
+                }
+              : {
+                  id: outboxEntry.id,
+                  status: 'too-large',
+                  tooLarge: { ...fit, earlierSaved: outboxEntry.knownUpdatedAt !== undefined },
+                };
             libraryStates.current.set(outboxEntry.id, state);
             setSaveStates((previous) => ({ ...previous, [outboxEntry.id]: state }));
           }
@@ -176,7 +185,10 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
 
   /** Retry a save, overwriting the server with this tab's snapshot on conflict or when forced. */
   function retrySave(id: string, force = false) {
-    const isConflict = libraryStates.current.get(id)?.status === 'conflict';
+    const status = libraryStates.current.get(id)?.status;
+    // An over-limit score fails identically every time; there is nothing to retry until it shrinks.
+    if (status === 'too-large') return;
+    const isConflict = status === 'conflict';
     const snapshot = librarySnapshots.current.get(id);
     if (isConflict || force) {
       if (snapshot) {

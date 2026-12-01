@@ -231,6 +231,7 @@ src/components/score-follow.ts
 src/i18n/catalogs/app.ts
 src/i18n/catalogs/desktop-downloads.ts
 src/i18n/catalogs/library-discovery.ts
+src/i18n/catalogs/library-size.ts
 src/i18n/catalogs/library-ui.ts
 src/i18n/catalogs/music.ts
 src/i18n/catalogs/practice-ui.ts
@@ -270,6 +271,7 @@ src/styles/11-scan-review-journey.css
 src/styles/index.css
 src/styles/language-setting.css
 src/styles/library-discovery.css
+src/styles/library-size.css
 tests/browser.ts
 tests/e2e/correction-history.spec.ts
 tests/e2e/cursor.spec.ts
@@ -283,6 +285,7 @@ tests/e2e/helpers/workspace.ts
 tests/e2e/language.spec.ts
 tests/e2e/library-discovery.spec.ts
 tests/e2e/library-read-failure.spec.ts
+tests/e2e/library-size-limit.spec.ts
 tests/e2e/migration.spec.ts
 tests/e2e/multi-instruments.spec.ts
 tests/e2e/novice-practice.spec.ts
@@ -332,6 +335,7 @@ tests/practice/app-number-draft.test.ts
 tests/practice/count-in.test.ts
 tests/practice/engine-guidance.test.ts
 tests/practice/instruments.test.ts
+tests/practice/library-size.test.ts
 tests/practice/library.test.ts
 tests/practice/locale.test.ts
 tests/practice/recovery.test.ts

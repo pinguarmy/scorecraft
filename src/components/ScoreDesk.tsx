@@ -1,13 +1,18 @@
 import { t } from '../i18n/catalogs/library-ui';
 import { t as desktopText } from '../i18n/catalogs/desktop-downloads';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { RefObject } from 'react';
+import { t as sizeText } from '../i18n/catalogs/library-size';
 import type { Score } from '../music';
 import type { LibrarySaveState } from '../practice/library';
+import { formatMiB, musicXmlBackup, MUSICXML_MIME } from '../practice/library-size';
 import type { Notice, Original } from '../app/types';
 import { isDesktopApp } from '../app/engine-guidance';
+import { exportFileBase } from '../app/score-helpers';
+import { download } from '../app/useScoreExport';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { Icon } from './Icon';
+import '../styles/library-size.css';
 
 const ScoreView = lazy(() => import('./ScoreView'));
 
@@ -216,6 +221,61 @@ type SaveStatusProps = {
  * or the saver finishes clearing the IndexedDB outbox. Other imports start in the saving state.
  */
 function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatusProps) {
+  // Name of the file just downloaded for this exact XML. It confirms a file copy, never a library save.
+  const [downloaded, setDownloaded] = useState<{ xml: string; name: string } | null>(null);
+  const status = saveState?.status;
+  const tooLarge = status === 'too-large' ? saveState?.tooLarge : undefined;
+  const canBackup = status === 'too-large' || status === 'error' || status === 'conflict';
+  /** The exact corrected score held in memory, without practice transposition, always as UTF-8. */
+  function downloadBackup() {
+    const name = `${exportFileBase(score.title)}.musicxml`;
+    download(musicXmlBackup(score.xml), MUSICXML_MIME, name);
+    setDownloaded({ xml: score.xml, name });
+  }
+  const backupButton = canBackup && (
+    <button
+      className={status === 'too-large' ? 'button ink save-backup-button' : 'text-button save-backup-button'}
+      onClick={downloadBackup}
+    >
+      {sizeText('Download MusicXML backup')}
+    </button>
+  );
+  const downloadNote = canBackup && downloaded?.xml === score.xml && (
+    <small className="save-backup-note" role="status">
+      {sizeText('Downloaded {name}. This is a file copy; it does not change the library.', { name: downloaded.name })}
+    </small>
+  );
+  if (status === 'too-large' && tooLarge) {
+    return (
+      <div className="library-save-status too-large" role="status" aria-live="polite">
+        <strong className="practice-only-flag">{sizeText('Practice only. Not saved to your library.')}</strong>
+        <span>
+          {sizeText(
+            'This score is {size} MiB of MusicXML. The library saves up to {limit} MiB, so it cannot be kept there.',
+            { size: formatMiB(tooLarge.bytes), limit: formatMiB(tooLarge.limit) },
+          )}
+        </span>
+        {tooLarge.earlierSaved && (
+          <span>
+            {sizeText(
+              'The library still holds an earlier, smaller version of this score. It does not include your latest changes.',
+            )}
+          </span>
+        )}
+        <span>
+          {sizeText(
+            'You can keep practicing and editing here. Download the MusicXML now to keep this score and your corrections.',
+          )}
+        </span>
+        <div className="save-backup-actions">
+          {backupButton}
+          <small>{sizeText('Includes your corrections. Practice transposition is not applied.')}</small>
+        </div>
+        {downloadNote}
+        {saveState?.outboxError && <small className="outbox-warning">{saveState.outboxError}</small>}
+      </div>
+    );
+  }
   return (
     <div className={`library-save-status ${saveState?.status || ''}`} role="status" aria-live="polite">
       <span>
@@ -229,11 +289,13 @@ function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatus
                 ? t('Saving…')
                 : t('Matches the local library copy')}
       </span>
+      {backupButton}
       {(saveState?.status === 'error' || saveState?.status === 'conflict') && (
         <button className="text-button" onClick={() => onRetrySave(saveState?.status === 'conflict')}>
           {saveState?.status === 'conflict' ? t('Overwrite saved copy') : t('Retry save')}
         </button>
       )}
+      {downloadNote}
       {saveState?.outboxError && <small className="outbox-warning">{saveState.outboxError}</small>}
       {score.xml.length > 350_000 && (
         <small>

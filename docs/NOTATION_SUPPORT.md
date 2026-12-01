@@ -6,6 +6,7 @@ Reading a page, displaying a score and playing it are separate tasks. For exampl
 | --- | --- |
 | PDF, PNG or JPEG of printed staff notation | The desktop app runs its bundled Audiveris locally. The browser version needs an installed engine. Compare the recognized score with the original before practicing. |
 | MusicXML or MXL with pitches and durations | Display, play and export the score without scanning. This includes staff notation for piano, guitar, bass, voice and other instruments. |
+| MusicXML lead sheet with named chord symbols | Transposing a score also transposes named chord roots and slash bass notes. For example, moving Dm/F up one semitone gives E♭m/G♭. A chord symbol does not generate an accompaniment. |
 | Guitar or bass MusicXML with string, fret and pitch information | The renderer can display tablature. Playback uses the written pitches; it doesn't guess the tuning from strings and frets alone. ScoreCraft cannot scan tablature-only images or read ASCII tabs. |
 | MusicXML with drum mappings | Play notes that specify a MIDI percussion instrument. ScoreCraft warns about unmapped notes and skips them rather than guessing from their position on the staff. Check the mappings after scanning a drum score. |
 | Numbered notation, handwriting, lyrics with chord symbols, or an audio recording | ScoreCraft doesn't transcribe these inputs or generate an accompaniment for them. |

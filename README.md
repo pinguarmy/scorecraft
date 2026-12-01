@@ -45,7 +45,7 @@ Recognition is for printed staff notation, not handwriting, numbered notation, t
 
 Scores, scans and playback stay on your computer. You don't need an account or an API key. The desktop library lives in your user account's application data, separate from the app. In a source checkout, back up `.data/library` for saved scores and practice settings. Scan originals and recognition results live in `.data/jobs`; startup clears jobs older than seven days without deleting saved corrections. Export important scores as MusicXML. Browser history is not a backup.
 
-Opening and saving have different size limits: the app accepts a MusicXML or MXL file up to 20 MiB, but the local library stores at most 8 MiB of uncompressed XML per score. If a large score opens but cannot be saved, export the edited MusicXML before closing it.
+Opening and saving have different size limits: the app accepts a MusicXML or MXL file up to 20 MiB, but the local library stores at most 8 MiB of uncompressed XML per score. In the current source version, choose **Download MusicXML backup** beside the save status if a score is too large to save, or if another window has edited the same score. The file keeps your corrections in the original key without overwriting the library copy. Use the regular MusicXML export when you want your practice transposition applied.
 
 Local files are not encrypted. Keep the data directory private and the server on `127.0.0.1`; it has no user authentication or account isolation.
 
