@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { exportMidi, scoreToWav, transposeXml } from '../music';
 import type { Score } from '../music';
 import type { InstrumentId } from '../music/instruments';
-import { musicXmlBackup } from '../practice/library-size';
+import { musicXmlBackup, MUSICXML_MIME } from '../practice/library-size';
 import { exportFileBase } from './score-helpers';
 import type { SetNotice } from './types';
 
@@ -16,6 +16,13 @@ export function download(data: string | Uint8Array, mime: string, name: string) 
   anchor.download = name;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Download the corrected score exactly as held in memory, without practice transposition. Returns the file name. */
+export function downloadScoreBackup(score: Score): string {
+  const name = `${exportFileBase(score.title)}.musicxml`;
+  download(musicXmlBackup(score.xml), MUSICXML_MIME, name);
+  return name;
 }
 
 export type ExportSettings = {

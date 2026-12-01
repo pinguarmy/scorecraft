@@ -388,7 +388,7 @@ export function useScoreOpening({
       if (!stillCurrent()) return;
       if (pending?.knownUpdatedAt !== undefined) librarySaver.current?.setKnownVersion(id, pending.knownUpdatedAt);
       if (pending === null) {
-        library.markPreview(id);
+        library.markPreview(id, parsed.xml);
       } else if (!pending) {
         libraryStates.current.delete(id);
         librarySaver.current?.setSaved(
