@@ -306,6 +306,7 @@ tests/music/count-in.test.ts
 tests/music/detail.test.ts
 tests/music/excerpt.test.ts
 tests/music/export.test.ts
+tests/music/harmony-transpose.test.ts
 tests/music/helpers/offline-pcm.ts
 tests/music/instruments.test.ts
 tests/music/notation.test.ts

@@ -444,8 +444,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     xml: serialize(doc),
   };
 }
-function setPitch(pitch: XmlElement, midi: number, fifths?: number): void {
-  const doc = pitch.ownerDocument!;
+function spellPitch(midi: number, fifths?: number) {
   const pitchNames = ['C', 'C', 'D', 'E', 'E', 'F', 'F', 'G', 'A', 'A', 'B', 'B'];
   const alters = [0, 1, 0, -1, 0, 0, 1, 0, -1, 0, -1, 0];
   const pc = ((midi % 12) + 12) % 12;
@@ -470,6 +469,11 @@ function setPitch(pitch: XmlElement, midi: number, fifths?: number): void {
       }
     }
   }
+  return { step, alter };
+}
+function setPitch(pitch: XmlElement, midi: number, fifths?: number): void {
+  const doc = pitch.ownerDocument!;
+  const { step, alter } = spellPitch(midi, fifths);
   for (const node of [...children(pitch)]) pitch.removeChild(node);
   const append = (name: string, content: string) => {
     const el = doc.createElement(name);
@@ -500,6 +504,22 @@ export function transposeXml(xml: string, semitones: number): string {
     while (next < -5) next += 12;
     return next;
   };
+  const transposeChordPitch = (container: XmlElement, name: 'root' | 'bass', fifths: number) => {
+    const step = first(container, `${name}-step`);
+    const alter = first(container, `${name}-alter`);
+    const sourceStep = text(step);
+    const sourceAlter = Number(text(alter, '0'));
+    if (!step || !Object.hasOwn(pitchClasses, sourceStep) || !Number.isInteger(sourceAlter)) return;
+    const target = spellPitch(pitchClasses[sourceStep] + sourceAlter + semitones, fifths);
+    step.textContent = target.step;
+    if (target.alter) {
+      const targetAlter = alter ?? doc.createElement(`${name}-alter`);
+      targetAlter.textContent = String(target.alter);
+      if (!alter) container.insertBefore(targetAlter, step.nextSibling);
+    } else if (alter) {
+      container.removeChild(alter);
+    }
+  };
   for (const part of children(root, 'part')) {
     let defaultKey = shiftedFifths(0);
     const staffKeys = new Map<string, number>();
@@ -526,6 +546,21 @@ export function transposeXml(xml: string, semitones: number): string {
               Math.max(0, Math.min(127, Math.round(pitchMidi(pitch) + semitones))),
               staffKeys.get(text(first(element, 'staff'), '1')) ?? defaultKey,
             );
+        } else if (element.tagName === 'harmony' && semitones % 12 !== 0) {
+          const fifths = staffKeys.get(text(first(element, 'staff'), '1')) ?? defaultKey;
+          const chordElements = children(element);
+          // A harmony can contain several chord groups. Only transpose absolute pitch names.
+          let absolute = false;
+          for (const [index, chordElement] of chordElements.entries()) {
+            if (chordElement.tagName === 'root') {
+              absolute = text(chordElements[index + 1]) !== 'none';
+              if (absolute) transposeChordPitch(chordElement, 'root', fifths);
+            } else if (chordElement.tagName === 'numeral' || chordElement.tagName === 'function') {
+              absolute = false;
+            } else if (chordElement.tagName === 'bass' && absolute) {
+              transposeChordPitch(chordElement, 'bass', fifths);
+            }
+          }
         }
       }
     }
