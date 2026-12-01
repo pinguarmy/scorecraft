@@ -2,6 +2,7 @@ import { t } from '../i18n/catalogs/music';
 import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { getPlaybackScore, playbackToSource, sourceToPlayback } from './playback';
 import { PIANO_MASTER_GAIN } from './piano';
+import { playbackMidi } from './sounding-pitch';
 import {
   loadInstrumentBank,
   scheduleInstrumentNote,
@@ -389,7 +390,7 @@ export class ScorePlayer {
     if (!bank || !this.master) throw new Error(t('The selected instrument is not ready. Try playing again.'));
     // Melodic material never becomes an invented drum pattern.
     if (bank.id === 'drums' && note.percussion === undefined) return;
-    const midi = bank.id === 'drums' ? note.midi : Math.max(0, Math.min(127, note.midi + this.transpose));
+    const midi = bank.id === 'drums' ? note.midi : playbackMidi(note, this.transpose);
     const source = scheduleInstrumentNote(
       this.context!,
       this.master,

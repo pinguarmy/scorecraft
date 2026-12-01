@@ -4,7 +4,8 @@ export type ScoreNote = {
   measure: number;
   beat: number;
   duration: number;
-  midi: number;
+  midi: number; // Written pitch used by the note editor (or the mapped drum key).
+  soundingMidi?: number; // Concert pitch before any practice transpose; absent when it equals the written pitch.
   velocity: number;
   tie?: string;
   percussion?: number;

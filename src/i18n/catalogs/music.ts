@@ -76,8 +76,8 @@ export const t = createTranslator({
     '识别小节时值不齐，已按各小节最长声部对齐，可能拉长原小节，请对照原稿核对。',
   'The time signature changes. Measure boundaries are preserved; the metronome counts quarter notes.':
     '乐谱包含拍号变化；小节范围已保留，节拍器按四分音符计拍。',
-  'Transposing instruments play at written pitch; instrument transposition is not applied.':
-    '移调乐器目前按谱面音高播放，未应用乐器移调。',
+  'Some parts use unsupported instrument transposition. Those parts play and export at written pitch.':
+    '部分声部使用暂不支持的乐器移调方式。这些声部的播放和音频、MIDI 导出仍使用谱面音高。',
   'Tempo changes are not played. The first tempo marking applies throughout.':
     '速度变化尚未播放；全曲使用第一个速度标记。',
   'Crescendos and diminuendos are not played.': '渐强和渐弱暂未应用到播放。',

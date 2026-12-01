@@ -1,6 +1,7 @@
 import { t } from '../i18n/catalogs/music';
 import type { Score } from './types';
 import { PIANO_MASTER_GAIN } from './piano';
+import { playbackMidi } from './sounding-pitch';
 import {
   loadInstrumentBank,
   scheduleInstrumentNote,
@@ -102,7 +103,7 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
           master,
           bank,
           {
-            midi: Math.max(0, Math.min(127, Math.round(note.midi + (id === 'drums' ? 0 : transpose)))),
+            midi: playbackMidi(note, id === 'drums' ? 0 : transpose),
             velocity: Number.isFinite(note.velocity) ? note.velocity : 84,
             percussion: note.percussion,
             legato: note.legato,
