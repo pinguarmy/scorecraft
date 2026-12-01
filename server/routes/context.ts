@@ -1,3 +1,4 @@
+import { reply } from '../messages.js';
 import type { Request, Response } from 'express';
 import type { RecognitionEngine } from '../engine.js';
 import { JOB_ID } from '../job-files.js';
@@ -32,6 +33,6 @@ export type JobRouteContext = {
 export function lookupJob(store: JobStore, req: Request, res: Response): Job | undefined {
   const id = String(req.params.id);
   const job = JOB_ID.test(id) ? store.jobs.get(id) : undefined;
-  if (!job) res.status(404).json({ message: '任务不存在。' });
+  if (!job) res.status(404).json({ message: reply(res, 'noJob') });
   return job;
 }

@@ -1,15 +1,17 @@
+import { t } from '../i18n/catalogs/library-ui';
+import { getLocale } from '../i18n/runtime';
 import { useState } from 'react';
 import type { ScanJob } from '../api/scorecraft';
 import type { ScanJobsState } from '../app/useScanJobs';
 
 const statusLabels: Record<ScanJob['status'], string> = {
-  queued: '排队',
-  running: '识别中',
-  done: '已完成',
-  error: '失败',
+  queued: 'Queued',
+  running: 'Recognizing…',
+  done: 'Complete',
+  error: 'Failed',
 };
 
-/** 失败原因像是“第一页没有五线谱”（多为封面）的 PDF，才提供跳过第 1 页重试。 */
+/** Offer to skip a PDF cover if recognition could not find a staff. */
 const canRetryWithoutCover = (job: ScanJob) =>
   job.status === 'error' &&
   /\.pdf$/i.test(job.originalName || '') &&
@@ -22,40 +24,45 @@ type Props = {
   onDeleteScan: (job: ScanJob) => void;
 };
 
-/** 谱库管理中的“扫描档案”：服务器保留的识别任务，可打开、重试或删除。 */
+/** Recognition jobs whose originals are still available from the local server. */
 export function ScanArchive({ scans, onOpenScan, onRetryWithoutCover, onDeleteScan }: Props) {
   const { scanJobs, scanBusy, scanError, scanRetention, deleteJobId, setDeleteJobId, deletingJob, retryingJob } = scans;
   const [scanOpen, setScanOpen] = useState(false);
 
   return (
-    <section className="scan-library" aria-label="本机扫描档案">
+    <section className="scan-library" aria-label={t('Local scan archive')}>
       <div className="section-heading">
         <button
           className="scan-heading"
-          aria-label="扫描档案"
+          aria-label={t('Scan archive')}
           aria-expanded={scanOpen}
           onClick={() => {
             setScanOpen((v) => !v);
             if (!scanOpen) void scans.refreshScans();
           }}
         >
-          扫描档案 <span>{scanOpen ? '−' : '＋'}</span>
+          {t('Scan archive')} <span>{scanOpen ? '−' : '＋'}</span>
         </button>
         <button
           className="text-button"
           onClick={() => void scans.refreshScans()}
           disabled={scanBusy}
-          aria-label="刷新扫描档案"
+          aria-label={t('Refresh scan archive')}
         >
           ↻
         </button>
       </div>
       {scanOpen && (
         <div className="scan-library-body">
-          <p className="micro-copy">本机服务器保留 {scanRetention} 天。删除扫描不会删除浏览器中的校正版。</p>
+          <p className="micro-copy">
+            {t(
+              'The local server keeps scans for {days} days. Deleting a scan leaves your corrected copy in the browser.',
+              { days: scanRetention },
+            )}
+          </p>
           {scanBusy && (
             <p role="status" className="micro-copy">
-              正在读取扫描档案…
+              {t('Loading scan archive…')}
             </p>
           )}
           {scanError && (
@@ -63,15 +70,19 @@ export function ScanArchive({ scans, onOpenScan, onRetryWithoutCover, onDeleteSc
               {scanError}
             </p>
           )}
-          {!scanBusy && !scanJobs.length && !scanError && <p className="micro-copy">还没有扫描档案。</p>}
+          {!scanBusy && !scanJobs.length && !scanError && <p className="micro-copy">{t('No archived scans yet.')}</p>}
           <ul className="scan-list">
             {scanJobs.map((job) => (
               <li key={job.id} data-job-id={job.id}>
                 <div className="scan-item-heading">
-                  <strong title={job.originalName || '历史扫描'}>{job.originalName || '历史扫描'}</strong>
-                  <span className={`scan-status ${job.status}`}>{statusLabels[job.status]}</span>
+                  <strong title={job.originalName || t('Archived scan')}>
+                    {job.originalName || t('Archived scan')}
+                  </strong>
+                  <span className={`scan-status ${job.status}`}>{t(statusLabels[job.status])}</span>
                 </div>
-                <small>{new Date(job.createdAt).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })}</small>
+                <small>
+                  {new Date(job.createdAt).toLocaleDateString(getLocale(), { month: 'long', day: 'numeric' })}
+                </small>
                 {job.message && <p className="scan-message">{job.message}</p>}
                 {canRetryWithoutCover(job) && (
                   <button
@@ -79,40 +90,42 @@ export function ScanArchive({ scans, onOpenScan, onRetryWithoutCover, onDeleteSc
                     disabled={!!retryingJob}
                     onClick={() => onRetryWithoutCover(job)}
                   >
-                    {retryingJob === job.id ? '正在跳过封面重试…' : '跳过第1页重试'}
+                    {retryingJob === job.id ? t('Retrying without the cover…') : t('Skip page 1 and retry')}
                   </button>
                 )}
                 <div className="scan-actions">
                   <button
                     className="text-button"
                     disabled={job.status !== 'done'}
-                    aria-label={`打开扫描：${job.originalName || '历史扫描'}`}
+                    aria-label={t('Open scan: {name}', { name: job.originalName || t('Archived scan') })}
                     onClick={() => onOpenScan(job)}
                   >
-                    打开乐谱与原稿 ↗
+                    {t('Open score and original ↗')}
                   </button>
                   {(job.status === 'done' || job.status === 'error') && (
                     <button
                       className="text-button delete-scan"
-                      aria-label={`删除扫描：${job.originalName || '历史扫描'}`}
+                      aria-label={t('Delete scan: {name}', { name: job.originalName || t('Archived scan') })}
                       onClick={() => setDeleteJobId(job.id)}
                     >
-                      删除
+                      {t('Delete')}
                     </button>
                   )}
                 </div>
                 {deleteJobId === job.id && (
                   <div className="scan-delete-confirm">
-                    <p>删除这次扫描的原稿和结果？浏览器校正版不受影响。</p>
+                    <p>
+                      {t('Delete the original and result for this scan? Your corrected copy in the browser will stay.')}
+                    </p>
                     <button
                       className="text-button delete-scan"
                       disabled={!!deletingJob}
                       onClick={() => onDeleteScan(job)}
                     >
-                      {deletingJob === job.id ? '正在删除…' : '确认删除扫描'}
+                      {deletingJob === job.id ? t('Deleting…') : t('Confirm scan deletion')}
                     </button>
                     <button className="text-button" disabled={!!deletingJob} onClick={() => setDeleteJobId(null)}>
-                      取消
+                      {t('Cancel')}
                     </button>
                   </div>
                 )}

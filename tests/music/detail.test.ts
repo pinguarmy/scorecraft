@@ -58,8 +58,8 @@ test('all parts use canonical longest-measure starts without dropping overfull s
   assert.equal(result.parts[1].notes[1].beat, 4.5);
   assert.equal(result.parts[0].notes[0].duration, 4.5);
   assert.equal(result.totalBeats, 8.5);
-  assert.ok(result.warnings.some((w) => w.includes('可能拉长原小节')));
-  assert.ok(result.warnings.some((w) => w.includes('超过拍号')));
+  assert.ok(result.warnings.some((w) => w.includes('may lengthen a measure')));
+  assert.ok(result.warnings.some((w) => w.includes('exceed the time signature')));
 });
 
 test('capability warnings disclose ignored notation and default tempo without guessing pitches', async () => {
@@ -67,9 +67,9 @@ test('capability warnings disclose ignored notation and default tempo without gu
     `<measure>${attrs}${shift('up')}<direction><direction-type><dynamics><pp/></dynamics><wedge type="crescendo"/></direction-type></direction>${note(12, '<notations><slur type="start"/><fermata/><ornaments><trill-mark/></ornaments><articulations><staccato/></articulations></notations>')}</measure>`,
   );
   const result = await readScore(xml);
-  for (const keyword of ['100 BPM', '八度移位线', '延长记号', '连奏线', '装饰记号', '渐强'])
+  for (const keyword of ['100 BPM', 'octave-shift', 'fermata', 'slur', 'ornament', 'crescendo'])
     assert.ok(
-      result.warnings.some((w) => w.includes(keyword)),
+      result.warnings.some((w) => w.toLowerCase().includes(keyword.toLowerCase())),
       keyword,
     );
   assert.equal(result.parts[0].notes[0].midi, 60);
@@ -83,7 +83,7 @@ test('capability warnings disclose ignored notation and default tempo without gu
     !result.warnings.some((w) => w.includes('sound dynamics')),
     'common pp no longer claims unsupported dynamics',
   );
-  assert.equal(PLAYBACK_CAPABILITY_SUMMARY, '基础音高与节奏；部分演奏记号尚未还原');
+  assert.equal(PLAYBACK_CAPABILITY_SUMMARY, 'Basic pitch and rhythm; some performance markings are not played');
   const explicit = await readScore(
     score(
       `<measure>${attrs}<direction><direction-type><dynamics><pp/></dynamics></direction-type><sound dynamics="40" tempo="56"/></direction>${note(12)}</measure>`,
@@ -103,19 +103,19 @@ test('source-defined part names and raw source IDs survive split staff display n
   assert.deepEqual(
     generic.parts.map((p) => [p.id, p.sourcePartId, p.name]),
     [
-      ['P1-staff1', 'P1', '声部1 · 谱表 1'],
-      ['P1-staff2', 'P1', '声部1 · 谱表 2'],
+      ['P1-staff1', 'P1', 'Part 1 · Staff 1'],
+      ['P1-staff2', 'P1', 'Part 1 · Staff 2'],
     ],
   );
   const named = await readScore(xml('Tenor'));
-  assert.equal(named.parts[0].name, '男高音（Tenor） · 谱表 1');
+  assert.equal(named.parts[0].name, 'Tenor · Staff 1');
   const piano = await readScore(xml('Piano'));
-  assert.match(piano.parts[0].name, /右手/);
-  assert.match(piano.parts[1].name, /左手/);
+  assert.match(piano.parts[0].name, /Right hand/);
+  assert.match(piano.parts[1].name, /Left hand/);
   const explicitInstrument = await readScore(
     xml('Keyboard', '<midi-instrument><midi-program>1</midi-program></midi-instrument>'),
   );
-  assert.match(explicitInstrument.parts[0].name, /右手/);
+  assert.match(explicitInstrument.parts[0].name, /Right hand/);
 });
 
 test('explicit correction removes only unclosed shift starts scoped by part/staff/number', async () => {
@@ -196,7 +196,7 @@ test('time signature correction rejects invalid scopes and complex or midmeasure
     [NaN, 4],
     [6, Infinity],
   ])
-    assert.throws(() => updateTimeSignatureXml(xml, beats, type, { measure: 1 }), /拍号/);
+    assert.throws(() => updateTimeSignatureXml(xml, beats, type, { measure: 1 }), /time signature/i);
   for (const options of [
     undefined,
     { measure: 0 },
@@ -208,14 +208,14 @@ test('time signature correction rejects invalid scopes and complex or midmeasure
   ])
     assert.throws(() => updateTimeSignatureXml(xml, 6, 2, options as { measure: number }));
   const composite = xml.replace('<beats>4</beats>', '<beats>3</beats><beat-type>8</beat-type><beats>2</beats>');
-  assert.throws(() => updateTimeSignatureXml(composite, 6, 2, { measure: 1 }), /复合/);
+  assert.throws(() => updateTimeSignatureXml(composite, 6, 2, { measure: 1 }), /composite/i);
   assert.throws(
     () => updateTimeSignatureXml(xml.replace('<time>', '<time number="1">'), 6, 2, { measure: 1 }),
-    /分谱表/,
+    /staff/i,
   );
   assert.throws(
     () => updateTimeSignatureXml(score(`<measure>${note(12)}${attrs}</measure>`), 6, 2, { measure: 1 }),
-    /中途/,
+    /mid-measure/i,
   );
 });
 

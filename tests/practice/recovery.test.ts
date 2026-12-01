@@ -129,8 +129,10 @@ test('optimistic concurrency 409 produces LibraryConflictError and preserves pen
   await withFetch(
     (_url, init) => {
       assert.equal(init?.method, 'PUT');
-      assert.equal((init?.headers as any)?.['If-Match'], '"1000"');
-      return response({ message: '乐谱版本冲突：已被其他窗口更新，未覆盖较新版本。' }, 409);
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get('If-Match'), '"1000"');
+      assert.equal(headers.get('Accept-Language'), 'en');
+      return response({ message: 'Score conflict: another window saved a newer version.' }, 409);
     },
     async () => {
       await assert.rejects(
@@ -146,8 +148,8 @@ test('session PATCH transmits If-Match and recognizes 409 conflict', async () =>
   await withFetch(
     (_url, init) => {
       assert.equal(init?.method, 'PATCH');
-      assert.equal((init?.headers as any)?.['If-Match'], '"2000"');
-      return response({ message: '练习设置版本冲突：已被其他窗口更新，未覆盖较新内容。' }, 409);
+      assert.equal(new Headers(init?.headers).get('If-Match'), '"2000"');
+      return response({ message: 'Practice settings conflict: another window saved newer settings.' }, 409);
     },
     async () => {
       await assert.rejects(
@@ -162,14 +164,14 @@ test('createLibrarySaver records conflict state on 409 and force retry clears ve
   const states: string[] = [];
   const doc = makeDoc();
   let putCount = 0;
-  let sentIfMatch: string | undefined;
+  let sentIfMatch: string | null = null;
 
   await withFetch(
     (_url, init) => {
       putCount++;
-      sentIfMatch = (init?.headers as any)?.['If-Match'];
+      sentIfMatch = new Headers(init?.headers).get('If-Match');
       if (putCount === 1) {
-        return response({ message: '乐谱版本冲突' }, 409);
+        return response({ message: 'Score version conflict' }, 409);
       }
       return response({ id: doc.id, updatedAt: 3000, xmlBytes: 500000 });
     },
@@ -188,7 +190,7 @@ test('createLibrarySaver records conflict state on 409 and force retry clears ve
       await saver.flush();
 
       assert.equal(putCount, 2);
-      assert.equal(sentIfMatch, undefined, 'force retry must not send outdated If-Match');
+      assert.equal(sentIfMatch, null, 'force retry must not send outdated If-Match');
       assert.deepEqual(states, ['saving', 'conflict', 'saving', 'saved']);
     },
   );
@@ -388,11 +390,11 @@ test('outbox preserves knownUpdatedAt base version and conflict detection across
     assert.equal(entry.knownUpdatedAt, baseVersion);
 
     // 3. New saver instance on new page: restore knownVersion from outbox
-    let sentIfMatch: string | undefined;
+    let sentIfMatch: string | null = null;
     await withFetch(
       (_url, init) => {
-        sentIfMatch = (init?.headers as any)?.['If-Match'];
-        return response({ message: '版本冲突' }, 409);
+        sentIfMatch = new Headers(init?.headers).get('If-Match');
+        return response({ message: 'Version conflict' }, 409);
       },
       async () => {
         const saver2 = createLibrarySaver(() => {});
@@ -439,7 +441,7 @@ test("one window cannot delete another window's different pending snapshot with 
         saverA.enqueue(docA);
         saverB.enqueue(docB);
         assert.equal((await getOutboxDocument(docId))?.title, docB.title);
-        resolveB(response({ message: '乐谱版本冲突' }, 409));
+        resolveB(response({ message: 'Score version conflict' }, 409));
         await saverB.flush();
         assert.deepEqual(statesB, ['saving', 'conflict']);
 
@@ -490,12 +492,13 @@ test('IndexedDB write failure produces explicit outboxError in save state and do
         await new Promise((r) => setTimeout(r, 20));
 
         assert(reportedOutboxError, 'onOutboxError must be called when IDB fails');
-        assert.match(reportedOutboxError.message, /QuotaExceededError|打开本地离线存储失败/);
+        assert.match(reportedOutboxError.message, /QuotaExceededError/);
 
         // State must report outboxError
         const stateWithOutboxError = states.find((s) => s.outboxError);
         assert(stateWithOutboxError, 'state must carry outboxError');
-        assert.match(stateWithOutboxError.outboxError, /本地离线备份失败/);
+        assert.match(stateWithOutboxError.outboxError, /Offline backup failed/);
+        assert.match(stateWithOutboxError.outboxError, /Export a MusicXML copy/);
       },
     );
   } finally {

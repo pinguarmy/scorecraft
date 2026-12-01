@@ -100,9 +100,9 @@ test('uniform user choice overrides preset percussion retention, except invalid 
     high: 'guitar-electric',
     drums: 'guitar-electric',
   });
-  assert.throws(() => allPartsInstrumentMap(score, 'drums'), /不能将旋律声部/);
+  assert.throws(() => allPartsInstrumentMap(score, 'drums'), /melodic parts/i);
   assert.deepEqual(allPartsInstrumentMap({ parts: [score.parts[2]] }, 'drums'), { drums: 'drums' });
-  assert.throws(() => allPartsInstrumentMap({ parts: [part('empty', [])] }, 'drums'), /不能将旋律声部/);
+  assert.throws(() => allPartsInstrumentMap({ parts: [part('empty', [])] }, 'drums'), /melodic parts/i);
 });
 
 test('maps are deterministic fresh values and leave all source content unchanged', () => {
@@ -122,13 +122,13 @@ test('maps are deterministic fresh values and leave all source content unchanged
 });
 
 test('empty scores, unknown options and ambiguous IDs fail explicitly', () => {
-  assert.throws(() => getArrangementMap({ parts: [] }, 'strings'), /没有声部/);
-  assert.throws(() => allPartsInstrumentMap({ parts: [] }, 'strings'), /没有声部/);
-  assert.throws(() => getArrangementMap(score, 'guess' as ArrangementPreset), /未知音色组合/);
-  assert.throws(() => allPartsInstrumentMap(score, 'guess' as InstrumentId), /未知音色/);
+  assert.throws(() => getArrangementMap({ parts: [] }, 'strings'), /no parts/i);
+  assert.throws(() => allPartsInstrumentMap({ parts: [] }, 'strings'), /no parts/i);
+  assert.throws(() => getArrangementMap(score, 'guess' as ArrangementPreset), /unknown arrangement/i);
+  assert.throws(() => allPartsInstrumentMap(score, 'guess' as InstrumentId), /unknown instrument/i);
   assert.throws(
     () => getArrangementMap({ parts: [part('same', [60]), part('same', [50])] }, 'strings'),
-    /编号为空或重复/,
+    /missing or duplicate part IDs/i,
   );
-  assert.throws(() => allPartsInstrumentMap({ parts: [part(' ', [60])] }, 'strings'), /编号为空或重复/);
+  assert.throws(() => allPartsInstrumentMap({ parts: [part(' ', [60])] }, 'strings'), /missing or duplicate part IDs/i);
 });

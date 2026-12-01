@@ -1,3 +1,4 @@
+import { reply } from './messages.js';
 import express, { type Response } from 'express';
 import path from 'node:path';
 
@@ -76,14 +77,14 @@ export function createStaticRouter(options: { root: string; dist: string }) {
       path.extname(req.path) ||
       req.path.split('/').some((segment) => segment.startsWith('.'))
     ) {
-      res.status(404).json({ message: '文件不存在。' });
+      res.status(404).json({ message: reply(res, 'fileNotFound') });
       return;
     }
     setDocumentHeaders(res);
     // Resolve against `root` so only the requested name is checked for dot segments, not the checkout path
     // (which may itself sit below a dot-directory, such as ~/.local/src/scorecraft).
     res.sendFile('index.html', { root: dist }, (error) => {
-      if (error && !res.headersSent) res.status(404).send('前端尚未构建。请运行 npm run build，再运行 npm start。');
+      if (error && !res.headersSent) res.status(404).send(reply(res, 'noFrontend'));
       else if (error) next(error);
     });
   });

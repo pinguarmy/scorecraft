@@ -7,7 +7,7 @@ type Options = {
   score: Score | null;
   currentMeasureIndex: number;
   seek: (beat: number) => void;
-  /** 快捷键对话框或窄屏工具面板打开时，不接管按键。 */
+  /** Leave key handling to the shortcuts dialog or mobile tools when open. */
   showKeys: boolean;
   compactLayout: boolean;
   mobileToolsOpen: boolean;
@@ -17,8 +17,8 @@ type Options = {
 };
 
 /**
- * 全局练习快捷键：空格播放/暂停、←/→ 换小节、Home 回到开头、M 节拍器、L 循环、? 帮助。
- * 不接管输入、控件自身的按键，也不在长按空格时反复播放或暂停。
+ * Global practice shortcuts leave focused controls alone. Holding Space must not
+ * start and pause playback repeatedly.
  */
 export function useKeyboardShortcuts({
   togglePlay,

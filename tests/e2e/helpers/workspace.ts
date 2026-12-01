@@ -6,7 +6,7 @@ import { expect, type Page, type Locator } from '@playwright/test';
  */
 
 /**
- * Ensures the '声音' (Sound settings) details element is open and visible.
+ * Opens the sound settings.
  */
 export async function ensureSoundDetails(page: Page): Promise<Locator> {
   const details = page.locator('details.sound-settings');
@@ -20,7 +20,7 @@ export async function ensureSoundDetails(page: Page): Promise<Locator> {
 }
 
 /**
- * Ensures the '识谱校对' (Review settings) details element is open and visible.
+ * Opens the score review settings.
  */
 export async function ensureReviewDetails(page: Page): Promise<Locator> {
   const details = page.locator('details.review-settings');
@@ -34,7 +34,7 @@ export async function ensureReviewDetails(page: Page): Promise<Locator> {
 }
 
 /**
- * Ensures the '导出乐谱与音频' (Export settings) details element is open and visible.
+ * Opens the score and audio export settings.
  */
 export async function ensureExportDetails(page: Page): Promise<Locator> {
   const details = page.locator('details.export-settings');
@@ -48,8 +48,7 @@ export async function ensureExportDetails(page: Page): Promise<Locator> {
 }
 
 /**
- * Ensures note correction section under '识谱校对' is visible.
- * In the new structure, note correction is a section inside details.review-settings.
+ * Opens score review and checks that the note selector is visible.
  */
 export async function ensureNoteCorrection(page: Page): Promise<void> {
   await ensureReviewDetails(page);
@@ -58,10 +57,9 @@ export async function ensureNoteCorrection(page: Page): Promise<void> {
 }
 
 /**
- * Opens mobile sheet via dock buttons: '当前练习' or '工具'.
- * In mobile view (<= 999px), clicks the button in .mobile-tools-actions and asserts dialog is visible.
+ * Opens the mobile sheet with one of its two dock buttons.
  */
-export async function openMobileSheet(page: Page, action: '当前练习' | '工具'): Promise<Locator> {
+export async function openMobileSheet(page: Page, action: 'Current practice' | 'Tools'): Promise<Locator> {
   const button = page.getByRole('button', { name: action, exact: true });
   await expect(button).toBeVisible();
   await button.click();
@@ -71,13 +69,13 @@ export async function openMobileSheet(page: Page, action: '当前练习' | '工�
 }
 
 /**
- * Closes mobile sheet via close button '关闭练习工具' or Escape key.
+ * Closes the mobile sheet using its close button or the Escape key.
  */
 export async function closeMobileSheet(page: Page, viaEscape = false): Promise<void> {
   if (viaEscape) {
     await page.keyboard.press('Escape');
   } else {
-    const closeBtn = page.getByRole('button', { name: '关闭练习工具', exact: true });
+    const closeBtn = page.getByRole('button', { name: 'Close practice tools', exact: true });
     await expect(closeBtn).toBeVisible();
     await closeBtn.click();
   }

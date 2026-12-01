@@ -144,13 +144,13 @@ test('failed bank is evicted for retry and invalid decoded buffers are rejected'
   const context = new Context();
   context.sampleRate = 32000;
   try {
-    await assert.rejects(loadPianoBank(asContext(context)), /加载失败/);
+    await assert.rejects(loadPianoBank(asContext(context)), /Could not load piano sample/);
     globalThis.fetch = async () => new Response(new Uint8Array([1]));
     assert.equal((await loadPianoBank(asContext(context))).samples.length, 30);
     const bad = new Context();
     bad.sampleRate = 22050;
     bad.decodeAudioData = async () => ({ ...pcm, length: 0 }) as AudioBuffer;
-    await assert.rejects(loadPianoBank(asContext(bad)), /无法解码/);
+    await assert.rejects(loadPianoBank(asContext(bad)), /Could not decode a valid piano sample/);
   } finally {
     globalThis.fetch = native;
   }
@@ -264,7 +264,7 @@ test('player reports sample failure, never synthesizes fallback, and Play can re
   try {
     globalThis.fetch = async () => new Response('missing', { status: 404 });
     player.load(score);
-    await assert.rejects(player.play(), /加载失败/);
+    await assert.rejects(player.play(), /Could not load piano sample/);
     assert.deepEqual(states, ['loading', 'error']);
     assert.equal(Context.instance.sources.length, 0);
     assert.equal(Context.instance.oscillators, 0);

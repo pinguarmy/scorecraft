@@ -1,3 +1,4 @@
+import { localizeHealth, reply, responseLocale } from '../messages.js';
 import express from 'express';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,7 +12,7 @@ export function createInfoRouter(options: { root: string; engine: RecognitionEng
   router.get('/api/license', (_req, res) => {
     // `root` keeps send's dotfile check off the checkout path, which may contain a dot-directory.
     res.type('text/plain').sendFile('LICENSE', { root }, (error) => {
-      if (error && !res.headersSent) res.status(503).json({ message: '本地许可证文件尚未提供。' });
+      if (error && !res.headersSent) res.status(503).json({ message: reply(res, 'noLicense') });
     });
   });
 
@@ -23,16 +24,20 @@ export function createInfoRouter(options: { root: string; engine: RecognitionEng
       // With `root`, only 'source.zip' is checked for dot segments, so .data and the checkout path need no
       // dotfiles exemption.
       res.download('source.zip', 'scorecraft-source.zip', { root: path.dirname(archive) }, (error) => {
-        if (error && !res.headersSent) res.status(503).json({ message: '源码包暂不可用。' });
+        if (error && !res.headersSent) res.status(503).json({ message: reply(res, 'sourceUnavailable') });
       });
     } catch {
-      res.status(503).json({ message: '本地源码包尚未生成。请向本机安装维护者获取完整对应源码。' });
+      res.status(503).json({ message: reply(res, 'sourceNotBuilt') });
     }
   });
 
   router.get('/api/health', async (_req, res, next) => {
     try {
-      res.json({ ok: true, engine: await engine.health(), limits: { maxUploadBytes } });
+      res.json({
+        ok: true,
+        engine: localizeHealth(await engine.health(), responseLocale(res)),
+        limits: { maxUploadBytes },
+      });
     } catch (error) {
       next(error);
     }

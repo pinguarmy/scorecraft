@@ -29,7 +29,7 @@ test('explicit common dynamics have fixed fallback and sound dynamics takes prio
   );
   assert.ok(!result.warnings.some((warning) => warning.includes('sound dynamics')));
   const unknown = await readScore(wrap(dynamics('sfz') + n()));
-  assert.ok(unknown.warnings.some((warning) => warning.includes('固定近似值')));
+  assert.ok(unknown.warnings.some((warning) => warning.includes('fixed approximations')));
 });
 
 test('closed slur marks only continuous same-voice notes without changing onsets or durations', async () => {
@@ -104,7 +104,7 @@ test('ambiguous or unclosed slurs do not leak into other parts or voices, chord 
   ).replace('</score-partwise>', `<part id="P2"><measure>${n('A')}${n('B')}</measure></part></score-partwise>`);
   const result = await readScore(xml);
   assert.ok(result.parts.every((part) => part.notes.every((note) => !note.legato)));
-  assert.ok(result.warnings.some((warning) => warning.includes('归属不明确')));
+  assert.ok(result.warnings.some((warning) => warning.includes('no clear voice')));
   const unclosed = await readScore(wrap(n('C', slur('start')) + n('D')));
   assert.ok(unclosed.parts[0].notes.every((note) => !note.legato));
   const chord = await readScore(wrap(n('C', slur('start')) + n('E', '<chord/>') + n('D', slur('stop'))));

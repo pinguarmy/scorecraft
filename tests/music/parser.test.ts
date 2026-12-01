@@ -53,7 +53,7 @@ test('backup, forward, chord, rest and tied continuation preserve quarter beats'
     ],
   );
   // Non-contiguous tie at beat 2->4 cannot be sustained and must warn.
-  assert.ok(score.warnings.some((w) => w.includes('未配对')));
+  assert.ok(score.warnings.some((w) => /unmatched tie/i.test(w)));
 });
 
 test('tie chains merge and correction updates connected continuations', async () => {
@@ -95,9 +95,9 @@ test('transpose preserves IDs and corrects key and explicit accidental', async (
   assert.equal(shifted.parts[0].notes[0].id, original.parts[0].notes[0].id);
   assert.match(shifted.xml, /<fifths>2<\/fifths>/);
   assert.doesNotMatch(shifted.xml, /<accidental>/);
-  assert.throws(() => updateNoteXml(original.xml, 'missing', 60), /找不到/);
-  assert.throws(() => updateNoteXml(original.xml, 'p0-m0-n0', 128), /音高/);
-  assert.throws(() => transposeXml(original.xml, NaN), /移调/);
+  assert.throws(() => updateNoteXml(original.xml, 'missing', 60), /note not found/i);
+  assert.throws(() => updateNoteXml(original.xml, 'p0-m0-n0', 128), /pitch/i);
+  assert.throws(() => transposeXml(original.xml, NaN), /transpos/i);
 });
 
 test('transposed scales use the target key spelling, including flats and octave boundaries', async () => {
@@ -172,7 +172,7 @@ test('mixed-denominator time signatures use every beats/beat-type pair for timin
     ],
   );
   assert.equal(score.totalBeats, 14);
-  assert.ok(!score.warnings.some((warning) => warning.includes('时值超过拍号')));
+  assert.ok(!score.warnings.some((warning) => warning.includes('exceed the time signature')));
   const correctedTie = await readScore(updateNoteXml(score.xml, 'p0-m2-n0', 62));
   const correctedGap = await readScore(updateNoteXml(correctedTie.xml, 'p0-m2-n1', 65));
   assert.deepEqual(
@@ -186,12 +186,12 @@ test('mixed-denominator time signatures use every beats/beat-type pair for timin
 });
 
 test('malformed, unsafe and unsupported XML fail with actionable errors', async () => {
-  await assert.rejects(readScore('<score-partwise><part></score-partwise>'), /格式无效/);
-  await assert.rejects(readScore('<score-partwise><part id=P1/></score-partwise>'), /格式无效/);
+  await assert.rejects(readScore('<score-partwise><part></score-partwise>'), /invalid MusicXML/i);
+  await assert.rejects(readScore('<score-partwise><part id=P1/></score-partwise>'), /invalid MusicXML/i);
   await assert.rejects(readScore('<score-timewise/>'), /score-partwise/);
-  await assert.rejects(readScore('<!DOCTYPE a [<!ENTITY x "a">]><score-partwise/>'), /实体/);
-  await assert.rejects(readScore(''), /为空/);
-  await assert.rejects(readScore('<score-partwise/>'), /没有/);
+  await assert.rejects(readScore('<!DOCTYPE a [<!ENTITY x "a">]><score-partwise/>'), /entities/i);
+  await assert.rejects(readScore(''), /empty/i);
+  await assert.rejects(readScore('<score-partwise/>'), /no readable parts or measures/i);
 });
 
 test('cue notes participate in timing and extent calculation without sounding, normal and chord notes follow', async () => {

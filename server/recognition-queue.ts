@@ -1,3 +1,5 @@
+import { message } from './messages.js';
+import { isEngineSkipWarning } from './engine-messages.js';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { inspectRecognitionArchive, type RecognitionEngine } from './engine.js';
@@ -114,10 +116,10 @@ export class RecognitionQueue {
     const directory = path.join(data, id);
     try {
       job.status = 'running';
-      job.message = 'Audiveris 正在本机识别，复杂乐谱可能需要几分钟。';
+      job.message = message('running');
       await store.persist(job);
       const input = await originalFile(canonicalRoot, await store.directory(id));
-      if (!input) throw new Error('上传文件丢失。请重新导入。');
+      if (!input) throw new Error(message('lostUpload'));
       let selection: { skipFirstPage: boolean; pageCount?: number; archive?: string } | undefined;
       if (skipsCover(job)) {
         selection = { skipFirstPage: true, pageCount: job.pageCount };
@@ -139,9 +141,9 @@ export class RecognitionQueue {
         info.size > MAX_RESULT_BYTES ||
         info.size === 0
       )
-        throw new Error('识别引擎输出无效。');
+        throw new Error(message('invalidOutput'));
       job.status = 'done';
-      job.message = '识别完成，请对照原谱校对。';
+      job.message = message('done');
       job.result = path.relative(base, actual);
       job.resultUrl = `/api/jobs/${id}/score`;
       job.warnings = result.warnings;
@@ -149,10 +151,10 @@ export class RecognitionQueue {
         job.skippedPages = [1];
         job.pageCount = result.pageCount;
         job.autoSkippedCover = true;
-        job.message = '识别完成，已自动跳过未检测到五线谱的第 1 页。完整原稿保留，请校对谱页。';
+        job.message = message('doneSkip');
       }
-      if (selection?.skipFirstPage && !job.warnings.some((warning) => /跳过/.test(warning))) {
-        job.warnings.unshift(`已按你的选择跳过原稿第 1 页，仅处理第 2–${job.pageCount} 页，完整原稿仍保留。`);
+      if (selection?.skipFirstPage && !job.warnings.some(isEngineSkipWarning)) {
+        job.warnings.unshift(message('skipped', 'en', job.pageCount));
       }
     } catch (error) {
       job.status = 'error';
@@ -162,7 +164,7 @@ export class RecognitionQueue {
       await store.persist(job);
     } catch {
       job.status = 'error';
-      job.message = '无法保存任务状态，请检查本机磁盘空间和目录权限。';
+      job.message = message('persistFailed');
     } finally {
       this.running = false;
       this.onWorkerStopped?.();

@@ -1,6 +1,12 @@
-// 本地服务器接口的类型化客户端。
-// App 之前在各处直接调用 fetch；这里集中路径、返回类型和错误信息的读取方式。
-// 错误文案与调用方原有逻辑保持一致，便于界面层直接展示。
+import { t } from '../i18n/catalogs/app';
+import { getLocale } from '../i18n/runtime';
+
+/** Ask the local service for status and error messages in the current UI language. */
+export function apiFetch(input: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  headers.set('Accept-Language', getLocale());
+  return fetch(input, { ...init, headers });
+}
 
 export type Health = {
   ok: boolean;
@@ -31,10 +37,10 @@ export type QueuedRecognition = { id: string; reused?: boolean };
 
 export type ScanJobList = { jobs: ScanJob[]; retentionDays: number };
 
-/** 识别任务编号必须是 UUID；其他值不拼进请求路径。 */
+/** Only UUIDs are valid job identifiers. */
 export const validJobId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
-/** 从失败响应中读取服务器给出的说明；读不到时回退为带状态码的通用文案。 */
+/** Keep the server's explanation, or fall back to the HTTP status. */
 export async function responseError(response: Response) {
   try {
     const body = await response.json();
@@ -42,13 +48,13 @@ export async function responseError(response: Response) {
       ? body.error
       : typeof body.message === 'string'
         ? body.message
-        : `请求失败，HTTP ${response.status}`;
+        : t('Request failed (HTTP {status}).', { status: response.status });
   } catch {
-    return `请求失败，HTTP ${response.status}`;
+    return t('Request failed (HTTP {status}).', { status: response.status });
   }
 }
 
-/** 带 HTTP 状态码的请求错误，message 为 responseError 读取到的说明。 */
+/** Preserve both the HTTP status and the explanation. */
 export class ApiError extends Error {
   readonly status: number;
 
@@ -65,55 +71,52 @@ async function failed(response: Response) {
 
 const jobPath = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
 
-/** 原稿地址；可直接用作 <object>/<img> 的来源。 */
+/** A URL suitable for an original page preview in an object or image element. */
 export const jobOriginalUrl = (id: string) => `${jobPath(id)}/original`;
 
-/** GET /api/health。响应不完整时抛错（错误信息不展示给用户）。 */
+/** An incomplete health response means the service is unavailable. */
 export async function fetchHealth(): Promise<Health> {
-  const res = await fetch('/api/health');
+  const res = await apiFetch('/api/health');
   if (!res.ok) throw new Error();
   const data = (await res.json()) as Health;
   if (!data.engine || !data.limits) throw new Error();
   return data;
 }
 
-/** GET /api/jobs。只保留编号有效的前 100 项；保留天数无效时按 7 天。 */
+/** Show up to 100 valid jobs. Assume seven days if the service omits retention. */
 export async function listScanJobs(): Promise<ScanJobList> {
-  const res = await fetch('/api/jobs');
+  const res = await apiFetch('/api/jobs');
   if (!res.ok) throw await failed(res);
   const data = (await res.json()) as ScanJobList;
-  if (!Array.isArray(data.jobs)) throw new Error('扫描列表格式无效。');
+  if (!Array.isArray(data.jobs)) throw new Error(t('Invalid scan list.'));
   return {
     jobs: data.jobs.filter((job) => typeof job.id === 'string' && validJobId(job.id)).slice(0, 100),
     retentionDays: Number.isFinite(data.retentionDays) ? data.retentionDays : 7,
   };
 }
 
-/** GET /api/jobs/:id。失败时抛出 ApiError。 */
 export async function getScanJob(id: string, signal?: AbortSignal): Promise<ScanResult> {
-  const response = await fetch(jobPath(id), { signal });
+  const response = await apiFetch(jobPath(id), { signal });
   if (!response.ok) throw await failed(response);
   return (await response.json()) as ScanResult;
 }
 
-/** GET /api/jobs/:id，但任何失败都返回 null（仅用于补充识别提示）。 */
+/** Recognition hints are optional when restoring a previous scan. */
 export function getScanJobIfAvailable(id: string, signal?: AbortSignal): Promise<ScanResult | null> {
-  return fetch(jobPath(id), { signal })
+  return apiFetch(jobPath(id), { signal })
     .then((response) => (response.ok ? (response.json() as Promise<ScanResult>) : null))
     .catch(() => null);
 }
 
-/** DELETE /api/jobs/:id。失败时抛出 ApiError，调用方可按 status 补充说明。 */
 export async function deleteScanJob(id: string): Promise<void> {
-  const res = await fetch(jobPath(id), { method: 'DELETE' });
+  const res = await apiFetch(jobPath(id), { method: 'DELETE' });
   if (!res.ok) throw await failed(res);
 }
 
 export type JobScore = { data: ArrayBuffer; contentType: string };
 
-/** GET /api/jobs/:id/score，返回识别结果的原始字节与内容类型。 */
 export async function fetchJobScore(id: string, signal?: AbortSignal): Promise<JobScore> {
-  const response = await fetch(`${jobPath(id)}/score`, { signal });
+  const response = await apiFetch(`${jobPath(id)}/score`, { signal });
   if (!response.ok) throw await failed(response);
   const contentType = response.headers.get('content-type') || '';
   return { data: await response.arrayBuffer(), contentType };
@@ -121,21 +124,18 @@ export async function fetchJobScore(id: string, signal?: AbortSignal): Promise<J
 
 export type OriginalProbe = { ok: false } | { ok: true; contentType: string };
 
-/**
- * GET /api/jobs/:id/original，只确认原稿可读并读取内容类型，随后取消正文下载。
- * 网络错误或中止会照常抛出。
- */
+/** Check the original's type without downloading its contents. */
 export async function probeJobOriginal(id: string, signal?: AbortSignal): Promise<OriginalProbe> {
-  const res = await fetch(jobOriginalUrl(id), { signal });
+  const res = await apiFetch(jobOriginalUrl(id), { signal });
   if (!res.ok) return { ok: false };
   const contentType = res.headers.get('content-type') || '';
   await res.body?.cancel();
   return { ok: true, contentType };
 }
 
-/** POST /api/jobs/:id/retry，跳过第一页（封面）重新识别。 */
+/** Retry recognition without the cover page. */
 export async function retryScanJobWithoutCover(id: string, signal?: AbortSignal): Promise<ScanResult> {
-  const response = await fetch(`${jobPath(id)}/retry`, {
+  const response = await apiFetch(`${jobPath(id)}/retry`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ skipFirstPage: true }),
@@ -145,11 +145,10 @@ export async function retryScanJobWithoutCover(id: string, signal?: AbortSignal)
   return (await response.json()) as ScanResult;
 }
 
-/** POST /api/recognize，提交扫描文件给本机 Audiveris。 */
 export async function submitRecognition(file: File, signal?: AbortSignal): Promise<QueuedRecognition> {
   const body = new FormData();
   body.append('file', file);
-  const response = await fetch('/api/recognize', { method: 'POST', body, signal });
+  const response = await apiFetch('/api/recognize', { method: 'POST', body, signal });
   if (!response.ok) throw await failed(response);
   return (await response.json()) as QueuedRecognition;
 }

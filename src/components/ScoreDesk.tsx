@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/library-ui';
 import { lazy, Suspense } from 'react';
 import type { RefObject } from 'react';
 import type { Score } from '../music';
@@ -11,7 +12,7 @@ const ScoreView = lazy(() => import('./ScoreView'));
 type FollowMode = 'scroll' | 'page';
 
 type Props = {
-  /** 窄屏工具面板打开时设为 inert。 */
+  /** Disable the score desk while the narrow-screen tools dialog is open. */
   inert: boolean;
   score: Score | null;
   source: string;
@@ -28,7 +29,7 @@ type Props = {
   metadata: ScoreCorrections['metadata'];
   saveState: LibrarySaveState | undefined;
   onRetrySave: (force: boolean) => void;
-  /** 服务器报告的扫描原稿保留天数。 */
+  /** Scan retention period reported by the local server, in days. */
   scanRetention: number;
   onShowLibrary: () => void;
   notice: Notice;
@@ -47,27 +48,36 @@ type Props = {
   onLoadDemo: () => void;
 };
 
-/** 中间的谱架：曲目信息、保存状态、跟谱方式、提示与进度、原稿预览和乐谱本身。 */
+/** The score, its metadata, and controls for viewing it alongside the original. */
 export function ScoreDesk(props: Props) {
   const { score, original } = props;
+  const keyLabel = props.transpose
+    ? t(Math.abs(props.transpose) === 1 ? '{amount} semitone' : '{amount} semitones', {
+        amount: `${props.transpose > 0 ? '+' : ''}${props.transpose}`,
+      })
+    : t('Original key');
   return (
     <main id="score-desk" className="desk" tabIndex={-1} inert={props.inert ? true : undefined}>
       <div className="desk-topline">
-        <span className="eyebrow">PRACTICE / 练习</span>
-        <span>{score ? `${score.measures.length} 小节 · ${score.parts.length} 声部` : '一页谱，一个专注的下午'}</span>
+        <span className="eyebrow">{t('PRACTICE')}</span>
+        <span>
+          {score
+            ? t('Measures: {measures} · Parts: {parts}', { measures: score.measures.length, parts: score.parts.length })
+            : t('One score for a quiet afternoon')}
+        </span>
       </div>
       <div className="score-heading">
         <div>
-          <div className="score-source">{score ? props.source : '你的下一份乐谱'}</div>
-          <h2>{score?.title || '让乐谱，响起来。'}</h2>
-          <p>{score ? score.composer || '作曲者未注明' : '读谱、聆听、校正。在同一张桌上。'}</p>
+          <div className="score-source">{score ? props.source : t('Your next score')}</div>
+          <h2>{score?.title || t('Hear your score.')}</h2>
+          <p>{score ? score.composer || t('Composer not listed') : t('Read, listen, and make corrections here.')}</p>
           {score && (
             <button
               className="text-button edit-metadata-button"
               aria-expanded={props.metadata.editing}
               onClick={props.metadata.toggleEditor}
             >
-              编辑曲名
+              {t('Edit score title')}
             </button>
           )}
         </div>
@@ -75,8 +85,8 @@ export function ScoreDesk(props: Props) {
           <button
             className="icon-button print-button"
             onClick={() => window.print()}
-            aria-label="打印当前乐谱"
-            title="打印当前乐谱"
+            aria-label={t('Print current score')}
+            title={t('Print current score')}
           >
             <Icon name="print" />
           </button>
@@ -93,24 +103,24 @@ export function ScoreDesk(props: Props) {
       {score && (
         <div className="score-follow-controls">
           <button className="text-button return-library-button" onClick={props.onShowLibrary}>
-            谱库与导入
+            {t('Library and import')}
           </button>
-          <label htmlFor="follow-mode">跟谱方式</label>
+          <label htmlFor="follow-mode">{t('Follow mode')}</label>
           <select
             id="follow-mode"
             value={props.followMode}
             onChange={(e) => props.onFollowModeChange(e.target.value === 'page' ? 'page' : 'scroll')}
           >
-            <option value="scroll">向下滚动</option>
-            <option value="page">左右翻页</option>
+            <option value="scroll">{t('Scroll vertically')}</option>
+            <option value="page">{t('Turn pages horizontally')}</option>
           </select>
           <button
             className={`toggle-row ${props.followEnabled ? 'enabled' : ''}`}
-            aria-label="自动跟谱"
+            aria-label={t('Auto-follow score')}
             aria-pressed={props.followEnabled}
             onClick={props.onToggleFollow}
           >
-            <span>自动跟谱</span>
+            <span>{t('Auto-follow score')}</span>
             <span className="switch" />
           </button>
         </div>
@@ -119,7 +129,7 @@ export function ScoreDesk(props: Props) {
       {props.notice && (
         <div className={`notice ${props.notice.kind}`} role={props.notice.kind === 'error' ? 'alert' : 'status'}>
           <span>{props.notice.text}</span>
-          <button className="icon-button" aria-label="关闭提示" onClick={props.onDismissNotice}>
+          <button className="icon-button" aria-label={t('Dismiss notice')} onClick={props.onDismissNotice}>
             <Icon name="close" size={14} />
           </button>
         </div>
@@ -129,7 +139,7 @@ export function ScoreDesk(props: Props) {
           <span className="job-indicator" />
           <span>{props.busy}</span>
           <button className="text-button" onClick={props.onCancelWaiting}>
-            停止等待
+            {t('Stop waiting')}
           </button>
         </div>
       )}
@@ -137,29 +147,27 @@ export function ScoreDesk(props: Props) {
       {score && (
         <div className="review-notice">
           <button className="text-button" onClick={props.onOpenReview}>
-            校对与原稿{props.reviewWarningCount ? ` · ${props.reviewWarningCount} 项提示` : ''}
+            {props.reviewWarningCount
+              ? t('Review and original · {count} to review', { count: props.reviewWarningCount })
+              : t('Review and original')}
           </button>
           {original && (
             <button className="text-button" onClick={props.onShowOriginal}>
-              查看原稿对照 ↗
+              {t('Compare with original ↗')}
             </button>
           )}
         </div>
       )}
       <div className={`score-paper ${score ? 'has-score' : ''}`}>
         <div className="paper-meta">
-          <span>{score ? 'SCORE / 乐谱' : '空白谱架'}</span>
-          <span>
-            {score
-              ? `${props.transpose ? `${props.transpose > 0 ? '+' : ''}${props.transpose} 半音` : '原调'} · ${props.tempo} BPM`
-              : '准备好了，再开始'}
-          </span>
+          <span>{score ? t('SCORE') : t('Empty music stand')}</span>
+          <span>{score ? `${keyLabel} · ${props.tempo} BPM` : t('Start when you’re ready')}</span>
         </div>
         {score ? (
           <Suspense
             fallback={
               <div className="score-render-message" role="status">
-                正在加载乐谱排版引擎…
+                {t('Loading score renderer…')}
               </div>
             }
           >
@@ -179,11 +187,14 @@ export function ScoreDesk(props: Props) {
           <EmptyScore onChooseFile={props.onChooseFile} onLoadDemo={props.onLoadDemo} />
         )}
         <div className="paper-footer">
-          <span>谱间 · ScoreCraft</span>
+          <span>{t('ScoreCraft')}</span>
           <span>
             {score
-              ? `第 ${props.currentMeasureIndex + 1} / ${score.measures.length} 小节`
-              : 'YOUR PERSONAL PRACTICE DESK'}
+              ? t('Measure {current} of {total}', {
+                  current: props.currentMeasureIndex + 1,
+                  total: score.measures.length,
+                })
+              : t('YOUR PERSONAL PRACTICE DESK')}
           </span>
         </div>
       </div>
@@ -199,41 +210,42 @@ type SaveStatusProps = {
 };
 
 /**
- * 本机谱库保存状态；失败或冲突时提供重试 / 覆盖保存。
- *
- * 没有保存状态（saveState 为 undefined）只出现在一种情况：本页还没保存过这份谱，
- * 而刚从谱库读出的内容和练习设置与谱库一致。这时保存器没有要写的内容，只在清理浏览器
- * 发件箱后才报告“已保存”；发件箱（IndexedDB）慢或被占用时会停在这里。其他打开方式
- * 都会在激活乐谱的同时报告“正在保存”。
+ * A freshly opened library copy has no save state until its content or settings change,
+ * or the saver finishes clearing the IndexedDB outbox. Other imports start in the saving state.
  */
 function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatusProps) {
   return (
     <div className={`library-save-status ${saveState?.status || ''}`} role="status" aria-live="polite">
       <span>
         {saveState?.status === 'saved'
-          ? '已保存到本机谱库'
+          ? t('Saved to local library')
           : saveState?.status === 'conflict'
-            ? `保存冲突：${saveState.error || '已被其他窗口更新。'}`
+            ? t('Save conflict: {detail}', { detail: saveState.error || t('Another window updated this score.') })
             : saveState?.status === 'error'
-              ? `保存失败：${saveState.error || '请检查本机服务。'}`
+              ? t('Save failed: {detail}', { detail: saveState.error || t('Check the local service.') })
               : saveState?.status === 'saving'
-                ? '正在保存…'
-                : '与本机谱库中的版本一致'}
+                ? t('Saving…')
+                : t('Matches the local library copy')}
       </span>
       {(saveState?.status === 'error' || saveState?.status === 'conflict') && (
         <button className="text-button" onClick={() => onRetrySave(saveState?.status === 'conflict')}>
-          {saveState?.status === 'conflict' ? '覆盖保存' : '重试保存'}
+          {saveState?.status === 'conflict' ? t('Overwrite saved copy') : t('Retry save')}
         </button>
       )}
       {saveState?.outboxError && <small className="outbox-warning">{saveState.outboxError}</small>}
       {score.xml.length > 350_000 && (
-        <small>这份谱较大，不写入浏览器最近历史；请以本机谱库保存状态为准。原始扫描另按 {scanRetention} 天保留。</small>
+        <small>
+          {t(
+            'This score is too large for recent history. Check the local library status above to see if it was saved. The scan archive keeps originals for {days} days.',
+            { days: scanRetention },
+          )}
+        </small>
       )}
     </div>
   );
 }
 
-/** 曲名与作者编辑表单。 */
+/** Edits user-provided metadata without translating it. */
 function MetadataForm({ metadata }: { metadata: ScoreCorrections['metadata'] }) {
   return (
     <form
@@ -244,7 +256,7 @@ function MetadataForm({ metadata }: { metadata: ScoreCorrections['metadata'] }) 
       }}
     >
       <label>
-        曲名
+        {t('Score title')}
         <input
           name="score-title"
           value={metadata.titleDraft}
@@ -253,7 +265,7 @@ function MetadataForm({ metadata }: { metadata: ScoreCorrections['metadata'] }) 
         />
       </label>
       <label>
-        作曲者
+        {t('Composer')}
         <input
           name="score-composer"
           value={metadata.composerDraft}
@@ -263,10 +275,10 @@ function MetadataForm({ metadata }: { metadata: ScoreCorrections['metadata'] }) 
       </label>
       <div>
         <button className="button ink" type="submit">
-          保存曲名与作者
+          {t('Save title and composer')}
         </button>
         <button className="text-button" type="button" onClick={() => metadata.setEditing(false)}>
-          取消
+          {t('Cancel')}
         </button>
       </div>
     </form>
@@ -275,35 +287,43 @@ function MetadataForm({ metadata }: { metadata: ScoreCorrections['metadata'] }) 
 
 type OriginalPreviewProps = { original: Original; originalRef: RefObject<HTMLDetailsElement | null> };
 
-/** 可折叠的原稿预览（PDF 内嵌或图片）。 */
+/** Collapsible preview of the original PDF or image. */
 function OriginalPreview({ original, originalRef }: OriginalPreviewProps) {
   return (
     <details ref={originalRef} className="original-preview">
       <summary>
-        查看原谱 <span>{original.name}</span>
+        {t('View original score')} <span>{original.name}</span>
       </summary>
       <div className="original-toolbar">
         <span>
           {original.jobId
-            ? '原稿由本机扫描档案提供，删除或过期后不可读取。'
-            : '仅在本页保留；识别完成后也可从扫描档案重开。'}
+            ? t(
+                'This original comes from the local scan archive. You can view it until the scan expires or you delete it.',
+              )
+            : t(
+                'This preview is only available on this page. Once recognition finishes, you can reopen the original from the scan archive.',
+              )}
         </span>
         <a href={original.url} target="_blank" rel="noreferrer">
-          在新标签打开原稿 ↗
+          {t('Open original in a new tab ↗')}
         </a>
       </div>
       {original.pdf ? (
-        <object data={original.url} type="application/pdf" aria-label={`原始 PDF：${original.name}`}>
-          <p>浏览器无法内嵌 PDF。请使用上方链接打开原稿。</p>
+        <object
+          data={original.url}
+          type="application/pdf"
+          aria-label={t('Original PDF: {name}', { name: original.name })}
+        >
+          <p>{t('This browser cannot display the PDF here. Use the link above to open the original.')}</p>
         </object>
       ) : (
-        <img src={original.url} alt={`上传的原始乐谱：${original.name}`} />
+        <img src={original.url} alt={t('Original score image: {name}', { name: original.name })} />
       )}
     </details>
   );
 }
 
-/** 尚未打开乐谱时的空谱架。 */
+/** Shown until the user opens a score. */
 function EmptyScore({ onChooseFile, onLoadDemo }: { onChooseFile: () => void; onLoadDemo: () => void }) {
   return (
     <div className="empty-score">
@@ -315,23 +335,25 @@ function EmptyScore({ onChooseFile, onLoadDemo }: { onChooseFile: () => void; on
         <i />
         <i />
       </div>
-      <span className="eyebrow">THE FIRST NOTE IS YOURS</span>
-      <h3>把这一页，放上谱架。</h3>
+      <span className="eyebrow">{t('THE FIRST NOTE IS YOURS')}</span>
+      <h3>{t('Put a score on the stand.')}</h3>
       <p>
-        直接打开 MusicXML，或从纸谱开始识别。
+        {t('Open a MusicXML file or scan a paper score.')}
         <br />
-        还没有文件？听听我们的原创示例。
+        {t('No file yet? Listen to our original sample.')}
       </p>
       <div className="empty-actions">
         <button className="button ink" onClick={() => onChooseFile()}>
           <Icon name="upload" />
-          选择乐谱
+          {t('Choose a score')}
         </button>
         <button className="button quiet" onClick={() => onLoadDemo()}>
-          打开 First Light <span>↗</span>
+          {t('Open First Light')} <span>↗</span>
         </button>
       </div>
-      <span className="empty-footnote">示例需要你手动打开，不会冒充扫描结果。</span>
+      <span className="empty-footnote">
+        {t('The sample opens only when you choose it. It never replaces a scan result.')}
+      </span>
     </div>
   );
 }

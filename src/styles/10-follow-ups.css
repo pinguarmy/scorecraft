@@ -104,7 +104,7 @@ kbd,
 /* --- Phone tools sheet header ---
    The header sits in the sheet's 18px top padding (margin-top: -18px), but sticky offsets are measured
    inside that padding, so after any scroll it jumped down 18px and covered the top of the section
-   that openTools had just scrolled to (the 当前练习 heading). Stick it where it already sits. */
+   that openTools had just scrolled to (the current practice heading). Stick it where it already sits. */
 @media (max-width: 999px) {
   .inspector-settings > .mobile-tools-header {
     top: -18px;

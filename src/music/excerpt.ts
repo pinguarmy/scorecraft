@@ -1,10 +1,13 @@
+import { t } from '../i18n/catalogs/music';
 import type { Score } from './types';
 
 /** Performance-only copy. XML deliberately remains the complete source notation. */
 export function excerptScore(score: Score, range: { start: number; end: number }): Score {
   const { start, end } = range ?? {};
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end > score.measures.length) {
-    throw new Error('导出小节范围无效，请选择乐谱内起止小节，起止值须为整数且起点不大于终点。');
+    throw new Error(
+      t('Invalid measure range. Choose whole measure numbers within the score, with the start no later than the end.'),
+    );
   }
   const selected = score.measures.slice(start - 1, end);
   const from = selected[0].startBeat;
@@ -21,7 +24,7 @@ export function excerptScore(score: Score, range: { start: number; end: number }
           Math.abs(measure.startBeat - selected[index - 1].startBeat - selected[index - 1].duration) > 1e-6),
     )
   ) {
-    throw new Error('所选小节时间线无效或不连续，无法安全导出片段。');
+    throw new Error(t('Cannot export this excerpt: the selected measures have gaps or invalid durations.'));
   }
   const measures = selected.map((measure, index) => ({
     ...measure,

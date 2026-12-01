@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/practice-ui';
 import type { RefObject } from 'react';
 import { Icon } from './Icon';
 
@@ -6,7 +7,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** 键盘快捷键说明。焦点陷阱与 Esc 由 useShortcutsDialog 负责；点击背景关闭。 */
+/** The dialog hook handles focus and Escape; clicking the backdrop also closes the dialog. */
 export function ShortcutsDialog({ dialogRef, onClose }: Props) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -19,8 +20,8 @@ export function ShortcutsDialog({ dialogRef, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="section-heading">
-          <h2 id="keys-title">手不离琴，也能练习</h2>
-          <button autoFocus className="icon-button" onClick={onClose} aria-label="关闭快捷键">
+          <h2 id="keys-title">{t('Keyboard shortcuts')}</h2>
+          <button autoFocus className="icon-button" onClick={onClose} aria-label={t('Close keyboard shortcuts')}>
             <Icon name="close" />
           </button>
         </div>
@@ -29,42 +30,42 @@ export function ShortcutsDialog({ dialogRef, onClose }: Props) {
             <dt>
               <kbd>Space</kbd>
             </dt>
-            <dd>播放 / 暂停</dd>
+            <dd>{t('Play / pause')}</dd>
           </div>
           <div>
             <dt>
               <kbd>←</kbd> <kbd>→</kbd>
             </dt>
-            <dd>上一 / 下一小节</dd>
+            <dd>{t('Previous / next measure')}</dd>
           </div>
           <div>
             <dt>
               <kbd>Home</kbd>
             </dt>
-            <dd>回到开头</dd>
+            <dd>{t('Return to the beginning')}</dd>
           </div>
           <div>
             <dt>
               <kbd>M</kbd>
             </dt>
-            <dd>节拍器开关</dd>
+            <dd>{t('Toggle metronome')}</dd>
           </div>
           <div>
             <dt>
               <kbd>L</kbd>
             </dt>
-            <dd>循环开关</dd>
+            <dd>{t('Toggle loop')}</dd>
           </div>
           <div>
             <dt>
               <kbd>?</kbd>
             </dt>
-            <dd>查看快捷键</dd>
+            <dd>{t('Show keyboard shortcuts')}</dd>
           </div>
         </dl>
-        <p>在输入框、选择框或按钮上操作时，不接管按键。</p>
+        <p>{t('Shortcuts are off when a text field, menu or button has focus.')}</p>
         <button className="button ink full-width" onClick={onClose}>
-          回到乐谱
+          {t('Back to the score')}
         </button>
       </section>
     </div>

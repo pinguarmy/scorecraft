@@ -1,25 +1,60 @@
+import { t } from '../i18n/catalogs/shell';
+import { setLocale, type Locale } from '../i18n/runtime';
+
 type Props = {
-  /** 窄屏工具面板打开时设为 inert。 */
   inert: boolean;
+  locale: Locale;
   onToggleShortcuts: () => void;
 };
 
-export function Masthead({ inert, onToggleShortcuts }: Props) {
+export function Masthead({ inert, locale, onToggleShortcuts }: Props) {
   return (
     <header className="masthead" inert={inert ? true : undefined}>
-      <a className="brand" href="#" onClick={(e) => e.preventDefault()} aria-label="谱间 ScoreCraft">
-        <span className="brand-seal">谱</span>
+      <a
+        className="brand"
+        href="#"
+        onClick={(e) => e.preventDefault()}
+        aria-label={locale === 'zh-CN' ? '谱间 ScoreCraft' : 'ScoreCraft'}
+      >
+        <span className="brand-seal" aria-hidden="true">
+          {locale === 'zh-CN' ? '谱' : 'S'}
+        </span>
         <span className="brand-name">
-          谱间<span>ScoreCraft</span>
+          {locale === 'zh-CN' ? (
+            <>
+              谱间<span>ScoreCraft</span>
+            </>
+          ) : (
+            'ScoreCraft'
+          )}
         </span>
       </a>
-      <div className="masthead-note">给每一页谱，留一点练习的时间。</div>
+      <div className="masthead-note">{t('Make time for a page of music.')}</div>
       <div className="masthead-actions">
         <span className="local-badge">
           <i />
-          本地工作台
+          {t('Local workspace')}
         </span>
-        <button className="icon-button" aria-label="键盘快捷键" title="键盘快捷键" onClick={onToggleShortcuts}>
+        <label className="language-setting">
+          <span>{t('Language')}</span>
+          <select
+            value={locale}
+            onChange={(event) => setLocale(event.currentTarget.value === 'zh-CN' ? 'zh-CN' : 'en')}
+          >
+            <option value="en" lang="en">
+              English
+            </option>
+            <option value="zh-CN" lang="zh-CN">
+              简体中文
+            </option>
+          </select>
+        </label>
+        <button
+          className="icon-button"
+          aria-label={t('Keyboard shortcuts')}
+          title={t('Keyboard shortcuts')}
+          onClick={onToggleShortcuts}
+        >
           ?
         </button>
       </div>

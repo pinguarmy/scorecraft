@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/music';
 import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { getPlaybackScore, playbackToSource, sourceToPlayback } from './playback';
 import { PIANO_MASTER_GAIN } from './piano';
@@ -151,7 +152,8 @@ export class ScorePlayer {
       const Constructor =
         globalThis.AudioContext ||
         (globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Constructor) throw new Error('此浏览器不支持 Web Audio，请下载 MIDI 或 WAV。');
+      if (!Constructor)
+        throw new Error(t('This browser does not support Web Audio. Download a MIDI or WAV file instead.'));
       this.context = new Constructor();
       this.master = this.context.createGain();
       this.master.gain.value = PIANO_MASTER_GAIN;
@@ -159,7 +161,7 @@ export class ScorePlayer {
     }
     this.loading = true;
     try {
-      this.callbacks.onAudioState?.('loading', '正在加载本机音色…');
+      this.callbacks.onAudioState?.('loading', t('Loading local instruments…'));
       if (generation !== this.generation || this.disposed) return;
       await this.context.resume();
       if (generation !== this.generation || !this.score || this.disposed) return;
@@ -186,11 +188,11 @@ export class ScorePlayer {
       );
       if (generation !== this.generation || !this.score || this.disposed) return;
       this.loading = false;
-      this.callbacks.onAudioState?.('ready', '所选本机音色已就绪。');
+      this.callbacks.onAudioState?.('ready', t('Selected instruments are ready.'));
     } catch (error) {
       if (generation !== this.generation || this.disposed) return;
       this.loading = false;
-      const message = error instanceof Error ? error.message : '本机音色加载失败，请重试。';
+      const message = error instanceof Error ? error.message : t('Could not load local instruments. Try again.');
       this.callbacks.onAudioState?.('error', message);
       this.callbacks.onState?.(false);
       throw error;
@@ -223,7 +225,7 @@ export class ScorePlayer {
   }
   private tone(midi: number, velocity: number, at: number, duration: number, click = false, deadline = Infinity): void {
     if (!this.context || !this.master || duration <= 0) return;
-    if (!click) throw new Error('乐器播放必须使用真实钢琴采样。');
+    if (!click) throw new Error(t('Instrument playback requires recorded piano samples.'));
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
     oscillator.type = 'square';
@@ -380,7 +382,7 @@ export class ScorePlayer {
     const stopBeat = Math.min(note.beat + note.duration, end);
     if (stopBeat <= startBeat) return;
     const bank = this.banks.get(this.partInstruments[partId] ?? DEFAULT_INSTRUMENT);
-    if (!bank || !this.master) throw new Error('所选本机音色尚未就绪，请重新播放。');
+    if (!bank || !this.master) throw new Error(t('The selected instrument is not ready. Try playing again.'));
     // Melodic material never becomes an invented drum pattern.
     if (bank.id === 'drums' && note.percussion === undefined) return;
     const midi = bank.id === 'drums' ? note.midi : Math.max(0, Math.min(127, note.midi + this.transpose));
@@ -421,7 +423,8 @@ export class ScorePlayer {
     this.callbacks.onPosition?.(this.sourceBeat(this.position));
     this.callbacks.onState?.(false);
     if (wasCounting) this.callbacks.onCountIn?.(null);
-    if (wasLoading) this.callbacks.onAudioState?.('idle', '音色加载已取消，可重新播放。');
+    if (wasLoading)
+      this.callbacks.onAudioState?.('idle', t('Instrument loading was canceled. Press play to try again.'));
   }
   stop(): void {
     this.pause();

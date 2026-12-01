@@ -1,9 +1,9 @@
-# 示例乐谱
+# Example scores
 
-《初光》是一首 8 小节的原创钢琴小曲。用它可以试试播放、只听左手或右手，也可以练习扫描、对照原稿。
+*First Light* is an original eight-measure piano piece. Play it with both hands, listen to one hand at a time, or scan a page and compare the result with the original.
 
-- [MusicXML 源谱](<first-light.musicxml>)：直接导入即可播放，不需要 Audiveris。
-- [PNG 谱图](<first-light.png>)和 [PDF 谱页](<first-light.pdf>)：由同一份源谱生成，可用来试用本机识谱。
-- [反复练习](<repeat-study.musicxml>)：一份用来练习反复记号的原创短谱。
+- [First Light (MusicXML)](first-light.musicxml): import the score to play it without Audiveris.
+- [First Light (PNG)](first-light.png) and [First Light (PDF)](first-light.pdf): two versions of the same page, generated from the MusicXML for testing local recognition.
+- [Repeat Study (MusicXML)](repeat-study.musicxml): an original short piece for practicing repeat signs.
 
-以上乐谱和衍生谱页均采用 [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)。播放所用的录音采用另外的许可，见[第三方声明](<../../THIRD_PARTY_NOTICES.md>)。
+The example compositions and their generated pages use [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). The recordings used for playback have [separate licenses](../../THIRD_PARTY_NOTICES.md).

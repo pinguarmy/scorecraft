@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/music';
 import type { Score } from './types';
 import { PIANO_MASTER_GAIN } from './piano';
 import {
@@ -39,24 +40,32 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
   }
   const seconds = (beats * 60) / tempo + 0.5;
   if (!Number.isFinite(seconds) || seconds > MAX_SECONDS)
-    throw new Error('乐谱音频导出时长超过 20 分钟上限，请缩短乐谱或拆分导出。');
+    throw new Error(t('Audio export exceeds the 20-minute limit. Shorten the score or export it in sections.'));
   const frames = Math.max(1, Math.ceil(seconds * SAMPLE_RATE));
   // Stereo Float32 render buffer + interleaved PCM16 output, before either is allocated.
   const estimatedBytes = frames * CHANNELS * (Float32Array.BYTES_PER_ELEMENT + Int16Array.BYTES_PER_ELEMENT) + 44;
   if (!Number.isSafeInteger(estimatedBytes) || estimatedBytes > MAX_BYTES)
-    throw new Error('钢琴 WAV 导出预计超过 256 MiB 内存限制，请缩短乐谱或选择小节片段。');
+    throw new Error(
+      t('Piano WAV export would exceed the 256 MiB memory limit. Shorten the score or choose a measure range.'),
+    );
   const Constructor =
     globalThis.OfflineAudioContext ||
     (globalThis as typeof globalThis & { webkitOfflineAudioContext?: typeof OfflineAudioContext })
       .webkitOfflineAudioContext;
-  if (!Constructor) throw new Error('此环境不支持离线音频解码与渲染，请使用支持 Web Audio 的浏览器导出钢琴 WAV。');
+  if (!Constructor)
+    throw new Error(
+      t('Offline audio rendering is unavailable. Use a browser with Web Audio support to export a piano WAV.'),
+    );
   let context: OfflineAudioContext;
   try {
     context = new Constructor(CHANNELS, frames, SAMPLE_RATE);
   } catch {
-    throw new Error('无法分配离线钢琴音频内存，请缩短乐谱或选择小节片段。');
+    throw new Error(
+      t('Could not allocate memory for offline piano audio. Shorten the score or choose a measure range.'),
+    );
   }
-  if (typeof context.decodeAudioData !== 'function') throw new Error('此浏览器缺少音频解码器，无法导出钢琴采样 WAV。');
+  if (typeof context.decodeAudioData !== 'function')
+    throw new Error(t('This browser lacks an audio decoder and cannot export a sampled piano WAV.'));
   const needed = [
     ...new Set(
       score.parts
@@ -107,7 +116,10 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
     const rendered = await context.startRendering();
     return encodeStereoWav(rendered, frames);
   } catch (error) {
-    throw new Error(`钢琴 WAV 渲染失败：${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    throw new Error(
+      t('Piano WAV rendering failed: {detail}', { detail: error instanceof Error ? error.message : String(error) }),
+      { cause: error },
+    );
   } finally {
     for (const source of sources) {
       try {
@@ -121,12 +133,13 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
 }
 function encodeStereoWav(buffer: AudioBuffer, frames: number): Uint8Array {
   if (buffer.numberOfChannels !== CHANNELS || buffer.sampleRate !== SAMPLE_RATE || buffer.length !== frames)
-    throw new Error('离线音频输出格式无效，预期双声道 44100 Hz。');
+    throw new Error(t('Invalid offline audio output. Expected stereo at 44100 Hz.'));
   const left = buffer.getChannelData(0);
   const right = buffer.getChannelData(1);
   let peak = 0;
   for (let i = 0; i < frames; i++) {
-    if (!Number.isFinite(left[i]) || !Number.isFinite(right[i])) throw new Error('离线音频包含无效采样值。');
+    if (!Number.isFinite(left[i]) || !Number.isFinite(right[i]))
+      throw new Error(t('Offline audio contains an invalid sample value.'));
     peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
   }
   const scale = peak > 0.98 ? 0.98 / peak : 1;

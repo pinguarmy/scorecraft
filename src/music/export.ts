@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/music';
 import type { Score } from './types';
 import { getPlaybackScore } from './playback';
 import { excerptScore } from './excerpt';
@@ -19,7 +20,8 @@ const MELODIC_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
 
 function writeVarLen(value: number): number[] {
   let v = Math.max(0, Math.round(value));
-  if (!Number.isFinite(v) || v > 0x0fffffff) throw new Error('MIDI 事件间隔超出格式限制，请缩短乐谱。');
+  if (!Number.isFinite(v) || v > 0x0fffffff)
+    throw new Error(t('A MIDI event interval exceeds the format limit. Shorten the score.'));
   const bytes: number[] = [v & 0x7f];
   while ((v = Math.floor(v / 128)) > 0) {
     bytes.push((v & 0x7f) | 0x80);
@@ -89,7 +91,7 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
     const part = score.parts[partIndex];
     const selectedId = options?.partInstruments?.[part.id] ?? DEFAULT_INSTRUMENT;
     const selected = INSTRUMENTS.find((instrument) => instrument.id === selectedId);
-    if (!selected) throw new Error('未知声部音色，无法导出 MIDI。');
+    if (!selected) throw new Error(t('Cannot export MIDI: a part has an unknown instrument.'));
 
     const drums = selectedId === 'drums';
     const config: PartConfig = {
@@ -106,7 +108,7 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
   }
 
   if (melodicConfigs.length > MELODIC_CHANNELS.length) {
-    throw new Error('旋律声部数量超过 15 个通道上限，无法导出 MIDI。');
+    throw new Error(t('Cannot export MIDI: melodic parts exceed the 15-channel limit.'));
   }
 
   for (let i = 0; i < melodicConfigs.length; i++) {

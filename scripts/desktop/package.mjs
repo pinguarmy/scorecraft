@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url';
 import builder from 'electron-builder';
 import { build } from 'esbuild';
 import { ENGLISH_MODEL_SHA256 } from '../setup-audiveris.mjs';
-import { desktopConfig } from './electron-builder.config.mjs';
+import {
+  desktopConfig,
+  macReleaseMode,
+  notarizeMacDmg,
+  signDevelopmentApp,
+  verifyMacApp,
+} from './electron-builder.config.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const stageRoot = path.join(root, '.desktop-stage');
@@ -162,6 +168,7 @@ async function checkEngine(stage, platform, arch, stageCommand) {
 }
 
 async function packageDesktop(target, platform, arch, stage) {
+  const macRelease = platform === 'darwin' && macReleaseMode();
   const stageCommand = `npm run desktop:stage:${target.stager}${arch === target.arches[0] ? '' : ` -- ${arch}`}`;
   await checkEngine(stage, platform, arch, stageCommand);
   const icon = path.join(root, 'desktop', 'assets', 'icon.png');
@@ -188,8 +195,10 @@ async function packageDesktop(target, platform, arch, stage) {
       '--npm-metafile',
       npmMetafile,
     ]);
+    let macApp;
     const afterPack = async ({ appOutDir }) => {
       const app = platform === 'darwin' ? path.join(appOutDir, 'ScoreCraft.app') : appOutDir;
+      if (platform === 'darwin') macApp = app;
       const resources = platform === 'darwin' ? path.join(app, 'Contents', 'Resources') : path.join(app, 'resources');
       for (const filename of [
         'source-manifest.json',
@@ -204,6 +213,7 @@ async function packageDesktop(target, platform, arch, stage) {
         if (!info.isFile() || !info.size) throw new Error(`Missing or empty packaged notice: ${file}`);
       }
       await runNode(notices, ['--verify-electron', app, '--platform', platform]);
+      if (platform === 'darwin' && !macRelease) await signDevelopmentApp(app);
       if (platform === 'win32') {
         await verifyPackagedWindowsJdk(path.join(stage, 'omr', 'java'), path.join(resources, 'omr', 'java'));
       }
@@ -215,10 +225,17 @@ async function packageDesktop(target, platform, arch, stage) {
       // The bundled app has no runtime npm dependencies. Do not let electron-builder
       // fall back to the repository's development node_modules collector.
       projectDir: appDir,
-      config: desktopConfig({ root, stage, scratch, electronVersion, afterPack }),
+      config: desktopConfig({ root, stage, scratch, electronVersion, afterPack, macRelease }),
       targets: target.platform.createTarget(target.formats, Arch[arch]),
       publish: 'never',
     });
+    // afterSign is itself skipped when builder skips signing (notably on pull requests).
+    if (platform === 'darwin') await verifyMacApp(macApp, { release: macRelease });
+    if (macRelease) {
+      const images = artifacts.filter((file) => file.endsWith('.dmg'));
+      if (images.length !== 1) throw new Error('Expected exactly one signed DMG for notarization');
+      await notarizeMacDmg(images[0]);
+    }
     for (const artifact of artifacts) console.log(`Desktop artifact: ${path.relative(root, artifact)}`);
   } finally {
     // scratch is a unique directory created by mkdtemp under the project stage root.

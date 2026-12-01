@@ -1,20 +1,47 @@
+import { t } from '../i18n/catalogs/music';
 import type { Score, ScorePart } from './types';
 import { isInstrumentId, type InstrumentId } from './instruments';
 
 export type ArrangementPreset = 'piano-bright' | 'piano-warm' | 'acoustic' | 'strings' | 'electronic';
 export const ARRANGEMENTS: readonly { id: ArrangementPreset; label: string }[] = [
-  { id: 'piano-bright', label: '明亮钢琴' },
-  { id: 'piano-warm', label: '温暖钢琴' },
-  { id: 'acoustic', label: '原声组合' },
-  { id: 'strings', label: '弦乐组合' },
-  { id: 'electronic', label: '电子组合' },
+  {
+    id: 'piano-bright',
+    get label() {
+      return t('Bright piano');
+    },
+  },
+  {
+    id: 'piano-warm',
+    get label() {
+      return t('Warm piano');
+    },
+  },
+  {
+    id: 'acoustic',
+    get label() {
+      return t('Acoustic ensemble');
+    },
+  },
+  {
+    id: 'strings',
+    get label() {
+      return t('String ensemble');
+    },
+  },
+  {
+    id: 'electronic',
+    get label() {
+      return t('Electronic ensemble');
+    },
+  },
 ];
 
 function checkedParts(score: Pick<Score, 'parts'>): ScorePart[] {
-  if (!score?.parts?.length) throw new Error('乐谱没有声部，无法应用音色组合。');
+  if (!score?.parts?.length) throw new Error(t('This score has no parts to arrange.'));
   const ids = new Set<string>();
   for (const part of score.parts) {
-    if (!part.id?.trim() || ids.has(part.id)) throw new Error('声部编号为空或重复，无法应用音色组合。');
+    if (!part.id?.trim() || ids.has(part.id))
+      throw new Error(t('Cannot apply an arrangement with missing or duplicate part IDs.'));
     ids.add(part.id);
   }
   return score.parts;
@@ -44,7 +71,7 @@ export function getArrangementMap(
   score: Pick<Score, 'parts'>,
   preset: ArrangementPreset,
 ): Record<string, InstrumentId> {
-  if (!ARRANGEMENTS.some((item) => item.id === preset)) throw new Error('未知音色组合，请重新选择。');
+  if (!ARRANGEMENTS.some((item) => item.id === preset)) throw new Error(t('Unknown arrangement. Choose another.'));
   return Object.fromEntries(
     checkedParts(score).map((part) => {
       let instrument: InstrumentId;
@@ -63,10 +90,10 @@ export function allPartsInstrumentMap(
   score: Pick<Score, 'parts'>,
   instrument: InstrumentId,
 ): Record<string, InstrumentId> {
-  if (!isInstrumentId(instrument)) throw new Error('未知音色，请重新选择。');
+  if (!isInstrumentId(instrument)) throw new Error(t('Unknown instrument. Choose another.'));
   const parts = checkedParts(score);
   if (instrument === 'drums' && parts.some((part) => !isPercussionPart(part))) {
-    throw new Error('不能将旋律声部统一设为鼓组；鼓组仅适用于已有打击乐编号的声部。');
+    throw new Error(t('Cannot assign drums to melodic parts. Drums require parts with percussion note numbers.'));
   }
   return Object.fromEntries(parts.map((part) => [part.id, instrument]));
 }

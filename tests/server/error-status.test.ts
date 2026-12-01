@@ -9,7 +9,7 @@ import { createApp } from '../../server/app.js';
 import type { RecognitionEngine } from '../../server/engine.js';
 import { createErrorHandler, HttpError } from '../../server/http-errors.js';
 
-const UNREADABLE_ARCHIVE = /无法安全读取原识别档案的页数/;
+const UNREADABLE_ARCHIVE = /cannot safely read the page count from the recognition archive/i;
 
 const engine: RecognitionEngine = {
   health: async () => ({ available: true, name: 'Audiveris' }),
@@ -91,16 +91,16 @@ test('HttpError carries its own status; other errors stay 500 with their sanitis
     return res;
   }
   const call = (error: unknown) => handler(error, {} as never, response() as never, () => {});
-  call(new HttpError(400, '只支持 PDF、PNG 和 JPEG 文件。'));
+  call(new HttpError(400, 'Only PDF, PNG and JPEG files are supported.'));
   call(new HttpError(409, 'conflict'));
-  // Wording no longer decides the status: a plain Error mentioning 只支持 is an internal error.
-  call(new Error('只支持\u0007 something'));
+  // Even an identical validation message is an internal error if it isn't an HttpError.
+  call(new Error('Only PDF, PNG and JPEG files are supported.\u0007'));
   call('not an error');
   assert.deepEqual(sent, [
-    { status: 400, body: { message: '只支持 PDF、PNG 和 JPEG 文件。' } },
+    { status: 400, body: { message: 'Only PDF, PNG and JPEG files are supported.' } },
     { status: 409, body: { message: 'conflict' } },
-    { status: 500, body: { message: '只支持 something' } },
-    { status: 500, body: { message: '识别失败。' } },
+    { status: 500, body: { message: 'Only PDF, PNG and JPEG files are supported.' } },
+    { status: 500, body: { message: 'Recognition failed.' } },
   ]);
 });
 
@@ -135,14 +135,14 @@ test('retry reports an unexpected failure as a 500 even when its wording mention
   const failing: RecognitionEngine = {
     ...engine,
     health: async () => {
-      throw new Error('引擎配置路径损坏');
+      throw new Error('The engine configuration path is invalid.');
     },
   };
   const f = await fixture(async (dataDir) => seedJob(dataDir, id, archive(3)), failing);
   try {
     const response = await retry(f.base, id);
     assert.equal(response.status, 500);
-    assert.deepEqual(await response.json(), { message: '引擎配置路径损坏' });
+    assert.deepEqual(await response.json(), { message: 'The engine configuration path is invalid.' });
   } finally {
     await f.close();
   }

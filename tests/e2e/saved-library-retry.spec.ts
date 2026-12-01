@@ -11,12 +11,12 @@ test('failed correction remains available after switching scores and retry write
   const title = `Original pending retry ${Date.now()}`;
   const importOriginal = async (name: string) => {
     await page
-      .getByLabel('导入乐谱文件')
+      .getByLabel('Import score file')
       .setInputFiles({ name: `${name}.musicxml`, mimeType: 'application/xml', buffer: Buffer.from(originalXml(name)) });
     await expect(page.locator('.score-heading h2')).toHaveText(name);
   };
   await importOriginal(title);
-  await expect(page.locator('.library-save-status')).toContainText('已保存到本机谱库');
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
   let failedWrites = 0;
   await page.route('**/api/library/**', async (route) => {
     if (['PUT', 'PATCH'].includes(route.request().method())) {
@@ -32,25 +32,25 @@ test('failed correction remains available after switching scores and retry write
   await ensureNoteCorrection(page);
   await page.locator('#note-select').selectOption({ index: 1 });
   await page.locator('#correct-pitch').selectOption('62');
-  await page.getByRole('button', { name: '应用音高校正', exact: true }).click();
-  await expect(page.locator('.library-save-status')).toContainText('保存失败');
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('69');
+  await page.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
+  await expect(page.locator('.library-save-status')).toContainText('Save failed');
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('69');
   await importOriginal(`${title} other`);
   await page.unroute('**/api/library/**');
-  await page.getByRole('button', { name: `打开乐谱：${title}`, exact: true }).click();
+  await page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
   await expect(page.locator('.score-heading h2')).toHaveText(title);
-  await expect(page.locator('.library-save-status')).toContainText('保存失败');
-  await expect(page.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('69');
-  await page.getByRole('button', { name: '重试保存', exact: true }).click();
-  await expect(page.locator('.library-save-status')).toContainText('已保存到本机谱库');
+  await expect(page.locator('.library-save-status')).toContainText('Save failed');
+  await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('69');
+  await page.getByRole('button', { name: 'Retry save', exact: true }).click();
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
   const list = await page.request.get('/api/library').then((r) => r.json());
   const metadata = list.documents.find((d: any) => d.title === title);
   const saved = await page.request.get(`/api/library/${encodeURIComponent(metadata.id)}`).then((r) => r.json());
   expect(saved.xml).toContain('<step>D</step>');
   expect(saved.session.tempo).toBe(69);
   await page.reload();
-  await page.getByRole('button', { name: `打开乐谱：${title}`, exact: true }).click();
-  await expect(page.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('69');
+  await page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('69');
   await mkdir('evidence/v0.6.4', { recursive: true });
   await writeFile(
     'evidence/v0.6.4/pending-switch-retry-summary.json',
@@ -71,7 +71,7 @@ test('failed correction remains available after switching scores and retry write
   );
 });
 
-test('large score first PUT failure -> switch score -> visible unsaved entry -> switch back and retry -> read back XML and export', async ({
+test('a large score stays in the library after its first save fails, and retry saves the full XML', async ({
   page,
 }) => {
   await page.goto('/');
@@ -93,32 +93,32 @@ test('large score first PUT failure -> switch score -> visible unsaved entry -> 
   });
 
   // Import large score
-  await page.getByLabel('导入乐谱文件').setInputFiles({
+  await page.getByLabel('Import score file').setInputFiles({
     name: `${title}.musicxml`,
     mimeType: 'application/xml',
     buffer: Buffer.from(largeXml),
   });
   await expect(page.locator('.score-heading h2')).toHaveText(title);
-  await expect(page.locator('.library-save-status')).toContainText('保存失败');
+  await expect(page.locator('.library-save-status')).toContainText('Save failed');
 
   // 2. Switch to another score (demo score)
-  await page.getByRole('button', { name: /先试一页示例/ }).click();
+  await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-heading h2')).toHaveText('First Light · 初光');
 
-  // 3. Verify unsaved entry in library list with "未保存" badge
+  // 3. Verify unsaved entry in library list with "Unsaved" badge
   const unsavedItem = page.locator('.saved-document-list button').filter({ hasText: title });
   await expect(unsavedItem).toBeVisible();
-  await expect(unsavedItem.locator('.unsaved-badge')).toHaveText('未保存');
+  await expect(unsavedItem.locator('.unsaved-badge')).toHaveText('Unsaved');
 
   // 4. Unroute failure and switch back to the failed large score
   await page.unroute('**/api/library/**');
   await unsavedItem.click();
   await expect(page.locator('.score-heading h2')).toHaveText(title);
-  await expect(page.locator('.library-save-status')).toContainText('保存失败');
+  await expect(page.locator('.library-save-status')).toContainText('Save failed');
 
   // 5. Retry save
-  await page.getByRole('button', { name: '重试保存', exact: true }).click();
-  await expect(page.locator('.library-save-status')).toContainText('已保存到本机谱库');
+  await page.getByRole('button', { name: 'Retry save', exact: true }).click();
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
 
   // 6. Verify server has it and XML can be read back
   const list = await page.request.get('/api/library').then((r) => r.json());

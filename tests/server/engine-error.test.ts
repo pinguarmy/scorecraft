@@ -14,19 +14,19 @@ Exception occurred java.lang.Exception: Error in reaching step PAGE`;
 
 test('first page staff failure is explained without blaming clarity or exposing stack', () => {
   const message = describeAudiverisFailure(cover, 1);
-  assert.match(message, /第 1 页/);
-  assert.match(message, /封面或空白页/);
-  assert.match(message, /没有导出完整/);
-  assert.doesNotMatch(message, /java\.|\bat |清晰度/);
-  assert.match(describeAudiverisFailure(cover.replaceAll('#1', '#3'), 1), /第 3 页/);
+  assert.match(message, /page 1/);
+  assert.match(message, /cover or blank page/);
+  assert.match(message, /no complete result was exported/i);
+  assert.doesNotMatch(message, /java\.|\bat |clarity/i);
+  assert.match(describeAudiverisFailure(cover.replaceAll('#1', '#3'), 1), /page 3/);
 });
 test('unknown PAGE and heap failures remain honest and bounded', () => {
   const message = describeAudiverisFailure('java.lang.Exception: Error in reaching step PAGE', 1);
-  assert.match(message, /排版或节奏分析失败/);
-  assert.match(message, /不代表图片一定不清晰/);
-  assert.doesNotMatch(message, /封面/);
-  assert.match(describeAudiverisFailure('Caused by: java.lang.OutOfMemoryError: Java heap space', 1), /内存不足/);
-  assert.match(describeAudiverisFailure('unknown exit output', 2), /退出码 2/);
+  assert.match(message, /could not analyze the layout or rhythm/);
+  assert.match(message, /image clarity is not necessarily the cause/i);
+  assert.doesNotMatch(message, /cover/i);
+  assert.match(describeAudiverisFailure('Caused by: java.lang.OutOfMemoryError: Java heap space', 1), /out of memory/);
+  assert.match(describeAudiverisFailure('unknown exit output', 2), /exit code 2/);
 });
 test('exit-zero export reports swallowed metronome failures without raw stack', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'scorecraft-engine-warning-'));
@@ -41,7 +41,7 @@ test('exit-zero export reports swallowed metronome failures without raw stack', 
       'No beat unit in metronome line\nError visiting MetronomeInter\njava.lang.NullPointerException',
     );
     const result = await createAudiverisEngine({ root, bin }).recognize(path.join(root, 'input.pdf'), output);
-    assert(result.warnings.some((warning) => /速度文字或节拍器记号/.test(warning)));
+    assert(result.warnings.some((warning) => /tempo text or metronome marks/.test(warning)));
     assert(result.warnings.every((warning) => !warning.includes('java.lang')));
   } finally {
     assert(root.startsWith(path.join(os.tmpdir(), 'scorecraft-engine-warning-')));
@@ -58,14 +58,20 @@ test('engine reads complete local log rather than stdout tail and rejects outsid
   try {
     await writeFile(path.join(output, 'input.log'), cover);
     const engine = createAudiverisEngine({ root, bin });
-    await assert.rejects(engine.recognize(path.join(root, 'input.pdf'), output), /第 1 页未找到规律/);
+    await assert.rejects(
+      engine.recognize(path.join(root, 'input.pdf'), output),
+      /no regularly spaced staff lines on page 1/,
+    );
     const log = path.resolve(output, 'input.log');
     assert.equal(path.dirname(log), path.resolve(output));
     await rm(log);
     const outside = path.join(root, 'outside.log');
     await writeFile(outside, cover);
     await symlink(outside, log);
-    await assert.rejects(engine.recognize(path.join(root, 'input.pdf'), output), /排版或节奏分析失败/);
+    await assert.rejects(
+      engine.recognize(path.join(root, 'input.pdf'), output),
+      /could not analyze the layout or rhythm/,
+    );
   } finally {
     assert(root.startsWith(path.join(os.tmpdir(), 'scorecraft-engine-error-')));
     await rm(root, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/app';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { readScore } from '../music';
 import type { Score } from '../music';
@@ -22,6 +23,7 @@ import type { DocumentLibrary } from './useDocumentLibrary';
 import type { ScanJobsState } from './useScanJobs';
 import type { ToolsSection } from './useMobileTools';
 import type { ActiveDocument, Original, SetNotice } from './types';
+import { displaySource, scanDisplayName } from './library-items';
 
 export type ActivateDocument = (
   next: Score,
@@ -34,9 +36,9 @@ export type ActivateDocument = (
 ) => void;
 
 type Options = {
-  /** 当前打开请求；新的打开流程会中止上一个。 */
+  /** Starting a new request aborts the previous one. */
   request: RefObject<AbortController | null>;
-  /** 每次打开流程递增；异步步骤完成后若编号已变，就不再更新界面。 */
+  /** Ignore stale async results once a newer request has incremented the generation. */
   generation: RefObject<number>;
   activeRef: RefObject<ActiveDocument | null>;
   reviewRef: RefObject<HTMLDetailsElement | null>;
@@ -46,18 +48,18 @@ type Options = {
   saveCurrent: () => void;
   activate: ActivateDocument;
   openTools: (section?: ToolsSection) => void;
-  setBusy: (busy: string) => void;
+  setBusy: (busy: string | (() => string)) => void;
   setNotice: SetNotice;
   setOriginal: Dispatch<SetStateAction<Original | null>>;
   setRecognitionWarnings: (warnings: string[]) => void;
 };
 
 /**
- * 从五个来源打开乐谱：示例、本地文件（MusicXML 直接打开，图片/PDF 交给本机识别）、
- * 本机谱库、浏览器最近历史、服务器扫描档案；以及“跳过第 1 页重试”。
+ * Open samples, local files, saved scores, browser history and archived scans. MusicXML
+ * opens directly; images and PDFs go to local recognition. Failed PDFs can retry without page 1.
  *
- * 所有流程共用 request / generation：开始时中止上一个请求并取得新编号，
- * 每个 await 之后用编号判断自己是否仍是最新的流程。
+ * All paths share the request controller and generation. Check the generation after
+ * async work to avoid replacing a score the user opened more recently.
  */
 export function useScoreOpening({
   request,
@@ -79,7 +81,7 @@ export function useScoreOpening({
   const { refreshScans, deletedJobs, setRetryingJob } = scans;
   const desktop = isDesktopApp();
 
-  /** 中止上一个打开流程，返回本次流程的控制器和编号。 */
+  /** Abort the previous request and return the controller and token for this one. */
   function beginRequest() {
     request.current?.abort();
     const controller = new AbortController();
@@ -88,17 +90,20 @@ export function useScoreOpening({
     return { controller, token };
   }
 
-  /** “停止等待”：浏览器不再等待，已提交的识别任务仍在服务器上运行。 */
+  /** Stop waiting in the browser without cancelling jobs already submitted to the server. */
   function cancelWaiting() {
     request.current?.abort();
     generation.current++;
     setBusy('');
-    setNotice({ kind: 'info', text: '已停止浏览器等待。已提交的本地识别任务可能仍在后台运行。' });
+    setNotice({
+      kind: 'info',
+      text: t('The browser stopped waiting. A scan you already submitted may still be running locally.'),
+    });
   }
 
   /**
-   * 解析并打开一份 MusicXML。若这份谱（按文档编号）已有本页未保存的更改或谱库中的校正版，
-   * 打开那个版本而不是传入的原始内容。谱库读取失败时拒绝打开，以免之后覆盖校正版。
+   * Parse MusicXML, preferring this tab's unsaved edits or the library's corrected version
+   * for the same document ID. A failed library read must never overwrite a saved correction.
    */
   async function openXml(
     input: string | ArrayBuffer,
@@ -127,7 +132,14 @@ export function useScoreOpening({
       // An unread saved correction is not a failed write. Do not activate an
       // older import/cache and then offer to overwrite the unread version.
       throw new Error(
-        `本机谱库读取失败，未打开这份谱，以免覆盖已保存的校正版。请检查本机服务后重新打开。${error instanceof Error ? error.message : ''}`,
+        [
+          t(
+            'Could not read the local library. Left the score unopened to protect your saved corrections. Check the local service and try again.',
+          ),
+          error instanceof Error && error.message,
+        ]
+          .filter(Boolean)
+          .join(' '),
         { cause: error },
       );
     }
@@ -155,36 +167,43 @@ export function useScoreOpening({
 
   async function loadDemo(repeatStudy = false) {
     const { controller, token } = beginRequest();
-    setBusy('正在打开原创示例…');
+    setBusy(() => t('Opening the sample score…'));
     setNotice(null);
     try {
       const filename = repeatStudy ? 'repeat-study.musicxml' : 'first-light.musicxml';
       const res = await fetch(`/samples/${filename}`, { signal: controller.signal });
-      if (!res.ok) throw new Error(`示例暂不可用，HTTP ${res.status}`);
-      await openXml(await res.text(), filename, repeatStudy ? '反复练习示例 · CC0' : '原创示例 · CC0', token);
+      if (!res.ok) throw new Error(t('Sample unavailable (HTTP {status}).', { status: res.status }));
+      await openXml(
+        await res.text(),
+        filename,
+        repeatStudy ? 'Repeat study sample · CC0' : 'Original sample · CC0',
+        token,
+      );
       if (generation.current === token) setOriginal(null);
     } catch (e) {
       if (!controller.signal.aborted)
-        setNotice({ kind: 'error', text: e instanceof Error ? e.message : '示例载入失败' });
+        setNotice({ kind: 'error', text: e instanceof Error ? e.message : t('Could not open the sample.') });
     } finally {
       if (generation.current === token) setBusy('');
     }
   }
 
-  /** 每 1.2 秒查询一次识别任务，最多等待 10 分钟；排队/识别中的进度写进 busy 文案。 */
+  /** Poll every 1.2 seconds for up to 10 minutes. Show queued or running progress as we wait. */
   async function waitForJob(id: string, controller: AbortController, token: number): Promise<ScanResult> {
     const started = Date.now();
     while (!controller.signal.aborted && generation.current === token) {
       if (Date.now() - started > 10 * 60 * 1000)
-        throw new Error('已等待 10 分钟。浏览器停止等待，请检查本地识别服务。');
+        throw new Error(t('The browser stopped waiting after 10 minutes. Check the local recognition service.'));
       const job = await getScanJob(id, controller.signal);
       if (job.status === 'error')
-        throw new Error(job.message || 'Audiveris 未能识别这份文件。请尝试清晰、平整的谱页。');
+        throw new Error(job.message || t('Audiveris could not read this score. Try a clear scan of a flat page.'));
       if (job.status === 'done') return job;
-      setBusy(
+      setBusy(() =>
         job.status === 'queued'
-          ? '识别任务排队中，请稍候…'
-          : `Audiveris 正在识别${job.message ? `：${job.message}` : '，复杂谱页可能需要几分钟…'}`,
+          ? t('Scan queued. Waiting for Audiveris…')
+          : job.message
+            ? t('Audiveris is reading the score: {message}', { message: job.message })
+            : t('Audiveris is reading the score. Complex pages can take a few minutes…'),
       );
       await new Promise<void>((resolve, reject) => {
         const timer = window.setTimeout(() => {
@@ -211,10 +230,10 @@ export function useScoreOpening({
     const { data, contentType } = await fetchJobScore(id, controller.signal);
     const filename =
       /mxl/i.test(contentType) || /\.mxl(?:$|\?)/i.test(job.resultUrl || '') ? 'recognized.mxl' : 'recognized.musicxml';
-    await openXml(data, filename, `本地识别 · ${name}`, token, `job:${id}`, id);
+    await openXml(data, filename, `Local scan · ${name}`, token, `job:${id}`, id);
   }
 
-  /** 识别结果载入后：显示原稿、展开识谱校对并提示核对。 */
+  /** Show the original and open the review panel once the scan is ready. */
   function showRecognitionResult(original: Original, warnings: string[] | undefined, text: string) {
     setOriginal(original);
     if (reviewRef.current) reviewRef.current.open = true;
@@ -226,25 +245,31 @@ export function useScoreOpening({
   async function importFile(file: File) {
     const { controller, token } = beginRequest();
     setNotice(null);
-    setBusy(`正在读取 ${file.name}…`);
+    setBusy(() => t('Reading {name}…', { name: file.name }));
     try {
       if (/\.(musicxml|xml|mxl)$/i.test(file.name)) {
-        if (file.size > 20 * 1024 * 1024) throw new Error('MusicXML 文件上限为 20 MB。请先拆分乐谱。');
+        if (file.size > 20 * 1024 * 1024)
+          throw new Error(t('MusicXML files must be 20 MB or smaller. Split the score and try again.'));
         await openXml(await file.arrayBuffer(), file.name, file.name, token);
         if (generation.current === token) setOriginal(null);
         return;
       }
-      if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) throw new Error('请选择 MusicXML、MXL、PDF、PNG 或 JPEG 文件。');
+      if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) throw new Error(t('Choose a MusicXML, MXL, PDF, PNG or JPEG file.'));
       if (health && file.size > health.limits.maxUploadBytes) {
-        throw new Error(`文件超过后端上限 ${Math.round(health.limits.maxUploadBytes / 1024 / 1024)} MB。`);
+        throw new Error(
+          t('The file exceeds the service’s {limit} MB upload limit.', {
+            limit: Math.round(health.limits.maxUploadBytes / 1024 / 1024),
+          }),
+        );
       }
       if (health && !health.engine.available) {
         throw new Error(recognitionUnavailableMessage(health, desktop));
       }
-      setBusy('正在提交本地 Audiveris 识别…');
+      setBusy(() => t('Sending the file to Audiveris on this device…'));
       const queued = await submitRecognition(file, controller.signal);
-      if (!queued.id || !validJobId(queued.id)) throw new Error('识别服务未返回有效任务编号。');
-      if (queued.reused) setBusy('找到同一份扫描，正在恢复已有结果…');
+      if (!queued.id || !validJobId(queued.id))
+        throw new Error(t('The recognition service did not return a valid job ID.'));
+      if (queued.reused) setBusy(() => t('Found a matching scan. Restoring the results…'));
       const job = await waitForJob(queued.id, controller, token);
       await loadRecognizedJob(queued.id, job, file.name, controller, token);
       void refreshScans();
@@ -252,12 +277,12 @@ export function useScoreOpening({
         showRecognitionResult(
           { url: URL.createObjectURL(file), name: file.name, pdf: /\.pdf$/i.test(file.name), jobId: queued.id },
           job.warnings,
-          '识别结果已载入。请在识谱校对中对照原稿检查音高、节奏与声部。',
+          t('Scan results are ready. In the review panel, compare pitches, rhythms and voices with the original.'),
         );
       }
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
-        const message = e instanceof Error ? e.message : '导入失败，请重试。';
+        const message = e instanceof Error ? e.message : t('Could not import the file. Try again.');
         setNotice({ kind: 'error', text: recognitionErrorMessage(message, desktop) });
       }
     } finally {
@@ -265,40 +290,51 @@ export function useScoreOpening({
     }
   }
 
-  /** 扫描 PDF 因封面识别失败时，跳过第 1 页创建新任务；原 PDF 与失败档案保留。 */
+  /** Retry a failed PDF from page 2, keeping both the original and the failed scan. */
   async function retryWithoutCover(job: ScanJob) {
     if (!validJobId(job.id) || job.status !== 'error' || !/\.pdf$/i.test(job.originalName || '')) return;
     const { controller, token } = beginRequest();
     setRetryingJob(job.id);
-    setBusy('原 PDF 不改，正在识别第 2 页起…');
+    setBusy(() => t('Scanning from page 2. The original PDF is unchanged…'));
     setNotice({
       kind: 'info',
-      text: '将跳过第 1 页封面，创建新的识别任务。原 PDF 和失败档案均保留，不保证后续页一定识别成功。',
+      text: t(
+        'Starting a new scan without the cover page. The original PDF and failed scan are kept. The remaining pages may still fail to scan.',
+      ),
     });
     try {
       const queued = await retryScanJobWithoutCover(job.id, controller.signal);
-      if (!validJobId(queued.id)) throw new Error('重试服务未返回有效任务编号。');
+      if (!validJobId(queued.id)) throw new Error(t('The retry did not return a valid job ID.'));
       void refreshScans();
       const completed = await waitForJob(queued.id, controller, token);
       await loadRecognizedJob(
         queued.id,
         completed,
-        `${job.originalName || '扫描 PDF'} · 已跳过第 1 页`,
+        `${job.originalName || 'Scanned PDF'} · Page 1 skipped`,
         controller,
         token,
       );
       if (generation.current === token) {
         showRecognitionResult(
-          { url: jobOriginalUrl(queued.id), name: job.originalName || '原始 PDF', pdf: true, jobId: queued.id },
+          {
+            url: jobOriginalUrl(queued.id),
+            get name() {
+              return job.originalName || t('Original PDF');
+            },
+            pdf: true,
+            jobId: queued.id,
+          },
           completed.warnings,
-          '已载入从第 2 页开始的识别结果。完整原 PDF 保留，请在识谱校对中检查原稿。',
+          t('Loaded the scan from page 2 onward. The full PDF is available in the review panel.'),
         );
       }
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
         setNotice({
           kind: 'error',
-          text: `跳过封面重试失败：${recognitionErrorMessage(e instanceof Error ? e.message : String(e), desktop)}`,
+          text: t('Could not retry without the cover: {message}', {
+            message: recognitionErrorMessage(e instanceof Error ? e.message : String(e), desktop),
+          }),
         });
       }
     } finally {
@@ -308,11 +344,11 @@ export function useScoreOpening({
     }
   }
 
-  /** 从本机谱库打开；本页或发件箱中有未保存的更改时优先打开那个版本。 */
+  /** Prefer unsaved edits in this tab or its outbox over a saved library entry. */
   async function openSavedDocument(id: string) {
     saveCurrent();
     const { controller, token } = beginRequest();
-    setBusy('正在打开已保存的谱…');
+    setBusy(() => t('Opening the saved score…'));
     setNotice(null);
     try {
       await ensureDocuments();
@@ -323,7 +359,7 @@ export function useScoreOpening({
         saved = pending;
       } else {
         const remote = await getSavedDocument(id, controller.signal);
-        if (!remote) throw new Error('本机谱库中已找不到这份乐谱。');
+        if (!remote) throw new Error(t('This score is no longer in the local library.'));
         saved = remote;
         if (typeof remote.updatedAt === 'number') {
           librarySaver.current?.setKnownVersion(id, remote.updatedAt);
@@ -351,27 +387,35 @@ export function useScoreOpening({
       }
       activate(parsed, saved.source, saved.id, saved.jobId, false, saved.session, saved.opened);
       setOriginal(null);
-      if (saved.jobId) await restoreOriginal(saved.jobId, saved.source, token, controller.signal);
+      if (saved.jobId)
+        await restoreOriginal(saved.jobId, () => displaySource(saved.source, saved.jobId), token, controller.signal);
     } catch (error) {
       if (!controller.signal.aborted && generation.current === token) {
-        setNotice({ kind: 'error', text: error instanceof Error ? error.message : '已存乐谱打开失败。' });
+        setNotice({
+          kind: 'error',
+          text: error instanceof Error ? error.message : t('Could not open the saved score.'),
+        });
       }
     } finally {
       if (generation.current === token) setBusy('');
     }
   }
 
-  /** 从浏览器最近历史打开。 */
+  /** Restore a score from browser history. */
   async function openRecent(item: RecentDocument) {
     const { controller, token } = beginRequest();
     setNotice(null);
-    setBusy('正在恢复本地乐谱…');
+    setBusy(() => t('Restoring the local score…'));
     try {
       await openXml(item.xml, 'recent.musicxml', item.source, token, item.id, item.jobId);
-      if (item.jobId) await restoreOriginal(item.jobId, item.source, token, controller.signal);
+      if (item.jobId)
+        await restoreOriginal(item.jobId, () => displaySource(item.source, item.jobId), token, controller.signal);
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
-        setNotice({ kind: 'error', text: `无法恢复乐谱：${e instanceof Error ? e.message : String(e)}` });
+        setNotice({
+          kind: 'error',
+          text: t('Could not restore the score: {message}', { message: e instanceof Error ? e.message : String(e) }),
+        });
       }
     } finally {
       if (generation.current === token) setBusy('');
@@ -379,10 +423,10 @@ export function useScoreOpening({
   }
 
   /**
-   * 为已打开的识别结果找回原稿（服务器扫描档案）和识别提示。
-   * 原稿已删除、过期或类型不受支持时只提示，不影响练习。
+   * Restore the archived original and its recognition warnings after opening the score.
+   * A missing, expired or unsupported original must not prevent practice.
    */
-  async function restoreOriginal(jobId: string, name: string, token: number, signal: AbortSignal) {
+  async function restoreOriginal(jobId: string, originalName: () => string, token: number, signal: AbortSignal) {
     if (!validJobId(jobId) || deletedJobs.current.has(jobId)) return;
     const url = jobOriginalUrl(jobId);
     try {
@@ -391,7 +435,9 @@ export function useScoreOpening({
         if (generation.current === token) {
           setNotice({
             kind: 'info',
-            text: '乐谱已打开，但原稿已删除、过期或不可读取。已保存的校正版仍可练习和导出。',
+            text: t(
+              'The score is open, but the original is missing, expired or unreadable. You can still practice and export your saved corrections.',
+            ),
           });
         }
         return;
@@ -401,21 +447,30 @@ export function useScoreOpening({
       if (generation.current === token && metadata?.warnings) setRecognitionWarnings(metadata.warnings);
       if (!/^image\/(png|jpeg)/i.test(mime) && !/^application\/pdf/i.test(mime)) return;
       if (generation.current === token && !deletedJobs.current.has(jobId)) {
-        setOriginal({ url, name, pdf: /^application\/pdf/i.test(mime), jobId });
+        setOriginal({
+          url,
+          get name() {
+            return originalName();
+          },
+          pdf: /^application\/pdf/i.test(mime),
+          jobId,
+        });
       }
     } catch (e) {
       if (!signal.aborted && generation.current === token) {
         setNotice({
           kind: 'info',
-          text: `乐谱已打开，原稿暂时不可读取：${e instanceof Error ? e.message : String(e)}`,
+          text: t('The score is open, but the original could not be read: {message}', {
+            message: e instanceof Error ? e.message : String(e),
+          }),
         });
       }
     }
   }
 
   /**
-   * 打开一次扫描：谱库中已有对应校正版时打开校正版，其次是浏览器历史中的校正版，
-   * 最后才读取服务器上的原始识别结果。打开后展开识谱校对。
+   * Open the library correction first, then a correction from browser history, and only
+   * then the original scan result from the server. Open the review panel when ready.
    */
   async function openScan(job: ScanJob) {
     if (!validJobId(job.id) || job.status !== 'done') return;
@@ -432,23 +487,28 @@ export function useScoreOpening({
       return;
     }
     const { controller, token } = beginRequest();
-    setBusy('正在打开扫描档案…');
+    setBusy(() => t('Opening the archived scan…'));
     setNotice(null);
     try {
       const { data } = await fetchJobScore(job.id, controller.signal);
       await openXml(
         data,
         'scan.musicxml',
-        `本地识别 · ${job.originalName || '历史扫描'}`,
+        `Local scan · ${job.originalName || 'Archived scan'}`,
         token,
         `job:${job.id}`,
         job.id,
       );
-      await restoreOriginal(job.id, job.originalName || '历史扫描', token, controller.signal);
+      await restoreOriginal(job.id, () => scanDisplayName(job.originalName), token, controller.signal);
       if (generation.current === token) openTools('review');
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
-        setNotice({ kind: 'error', text: `扫描档案打开失败：${e instanceof Error ? e.message : String(e)}` });
+        setNotice({
+          kind: 'error',
+          text: t('Could not open the archived scan: {message}', {
+            message: e instanceof Error ? e.message : String(e),
+          }),
+        });
       }
     } finally {
       if (generation.current === token) setBusy('');

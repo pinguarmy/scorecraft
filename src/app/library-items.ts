@@ -1,4 +1,5 @@
-// “我的乐谱”列表：合并浏览器最近缓存、本机谱库、待保存快照和已完成的扫描。
+// My scores combines browser history, the local library, pending saves and completed scans.
+import { t } from '../i18n/catalogs/app';
 import type { ScanJob } from '../api/scorecraft';
 import type { LibrarySaveState, SavedDocumentMetadata } from '../practice/library';
 import type { RecentDocument } from '../practice/session';
@@ -16,19 +17,56 @@ export type LibraryItem = {
 };
 
 export const libraryItemStateLabels: Record<LibraryItemState, string> = {
-  saved: '已保存',
-  saving: '保存中',
-  unsaved: '未保存',
-  cached: '最近缓存',
-  scan: '扫描已完成',
+  get saved() {
+    return t('Saved');
+  },
+  get saving() {
+    return t('Saving');
+  },
+  get unsaved() {
+    return t('Not saved');
+  },
+  get cached() {
+    return t('Recently cached');
+  },
+  get scan() {
+    return t('Scan complete');
+  },
 };
 
-/** 列表中显示的曲名；空白曲名显示为“未命名乐谱”，按钮的可访问名称也用它。 */
-export const libraryItemTitle = (title: string | undefined) => title?.trim() || '未命名乐谱';
+/** The fallback is also the accessible name for the open button. */
+export const libraryItemTitle = (title: string | undefined) => title?.trim() || t('Untitled score');
+
+const samples = ['Original sample · CC0', 'Repeat study sample · CC0'] as const;
+const scanLabel = 'Local scan · {name}';
+const skipLabel = '{name} · Page 1 skipped';
+const storedAs = (value: string, key: string) => value === key || value === t(key, undefined, 'zh-CN');
+
+export function scanDisplayName(name?: string): string {
+  return !name || storedAs(name, 'Archived scan') ? t('Archived scan') : name;
+}
+
+/** New sources use English in storage. Read both editions without rewriting saved scores or filenames. */
+export function displaySource(source: string, jobId?: string): string {
+  for (const sample of samples) if (storedAs(source, sample)) return t(sample);
+  if (!jobId) return source;
+  for (const language of ['en', 'zh-CN'] as const) {
+    const prefix = t(scanLabel, { name: '' }, language);
+    if (!source.startsWith(prefix)) continue;
+    const rawName = source.slice(prefix.length);
+    const suffix = t(skipLabel, { name: '' }, language);
+    const skipped = rawName.endsWith(suffix);
+    const filename = skipped ? rawName.slice(0, -suffix.length) : rawName;
+    const name = storedAs(filename, 'Scanned PDF') ? t('Scanned PDF') : scanDisplayName(filename);
+    return t(scanLabel, { name: skipped ? t(skipLabel, { name }) : name });
+  }
+  return source;
+}
 
 /**
- * 后来的来源覆盖先前的同名条目：最近缓存 → 本机谱库 → 本页保存状态（需有快照）。
- * 已完成的扫描只在没有对应文档时单独列出。结果按打开时间从新到旧排序。
+ * For the same ID, a library entry takes precedence over browser history, and a live
+ * snapshot over both. List completed scans only if no document represents them.
+ * Sort by most recently opened. Resolve fallback titles when read, even on memoized items.
  */
 export function buildLibraryItems(
   recent: readonly RecentDocument[],
@@ -41,7 +79,9 @@ export function buildLibraryItems(
   for (const doc of recent) {
     items.set(doc.id, {
       id: doc.id,
-      title: libraryItemTitle(doc.title),
+      get title() {
+        return libraryItemTitle(doc.title);
+      },
       opened: doc.opened,
       jobId: doc.jobId,
       state: 'cached',
@@ -52,7 +92,9 @@ export function buildLibraryItems(
     items.set(doc.id, {
       ...items.get(doc.id),
       id: doc.id,
-      title: libraryItemTitle(doc.title),
+      get title() {
+        return libraryItemTitle(doc.title);
+      },
       opened: doc.opened,
       jobId: doc.jobId,
       state: 'saved',
@@ -64,7 +106,9 @@ export function buildLibraryItems(
     items.set(id, {
       ...items.get(id),
       id,
-      title: libraryItemTitle(doc.title),
+      get title() {
+        return libraryItemTitle(doc.title);
+      },
       opened: doc.opened,
       jobId: doc.jobId,
       state: state.status === 'saved' ? 'saved' : state.status === 'saving' ? 'saving' : 'unsaved',
@@ -80,7 +124,9 @@ export function buildLibraryItems(
     const id = 'job:' + job.id;
     items.set(id, {
       id,
-      title: job.originalName || '历史扫描',
+      get title() {
+        return scanDisplayName(job.originalName);
+      },
       opened: new Date(job.createdAt).getTime(),
       jobId: job.id,
       state: 'scan',

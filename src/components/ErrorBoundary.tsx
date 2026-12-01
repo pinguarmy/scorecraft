@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/library-ui';
 import React from 'react';
 
 type Props = { children: React.ReactNode };
@@ -15,7 +16,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
-    console.error('谱间 渲染出错：', error, info.componentStack);
+    console.error('ScoreCraft render error:', error, info.componentStack);
   }
 
   componentDidMount() {
@@ -35,24 +36,26 @@ export default class ErrorBoundary extends React.Component<Props, State> {
     return (
       <main className="error-boundary">
         <div className="error-boundary-card" role="alert">
-          <div className="eyebrow">出了点问题</div>
+          <div className="eyebrow">{t('Something went wrong')}</div>
           <h1 ref={this.headingRef} tabIndex={-1}>
-            页面遇到了问题
+            {t('This page couldn’t open')}
           </h1>
-          <p>谱间在显示页面时出错了，这一屏没能画出来。</p>
+          <p>{t('ScoreCraft couldn’t display this screen.')}</p>
           <p>
-            已经保存的乐谱都在本机谱库里，不会因此丢失。还没来得及保存的更改，会先备份在这个浏览器中，重新载入后可以接着用；只有极少数情况下，最后一步操作可能没有备份上。
+            {t(
+              'Your saved scores are safe in the local library. This browser backs up pending changes so you can continue after reloading. If the backup hadn’t finished, your last edit may be missing.',
+            )}
           </p>
           <div className="error-boundary-actions">
             <button type="button" className="button primary" onClick={() => window.location.reload()}>
-              重新载入页面
+              {t('Reload page')}
             </button>
             <button type="button" className="button quiet" onClick={() => this.setState({ error: null })}>
-              再试一次
+              {t('Try again')}
             </button>
           </div>
           <details className="error-boundary-details">
-            <summary>错误信息（反馈问题时可附上）</summary>
+            <summary>{t('Error details (include these in a bug report)')}</summary>
             <pre>{detail}</pre>
           </details>
         </div>

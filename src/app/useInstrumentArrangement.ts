@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/app';
 import { useMemo, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { Score, ScorePlayer } from '../music';
@@ -20,8 +21,8 @@ type Options = {
 };
 
 /**
- * “声音”分区：整首配器预设、全部换成某一音色、逐个声部换音色。
- * 新映射立即交给播放器并写入会话，不打断播放位置与其他练习设置。
+ * Sound controls: apply an arrangement preset, set one instrument for all parts, or change individual parts.
+ * Apply the mapping to the player and save it to the session without changing position or other practice settings.
  */
 export function useInstrumentArrangement({
   score,
@@ -65,10 +66,18 @@ export function useInstrumentArrangement({
     if (!ARRANGEMENTS.some((item) => item.id === value)) return;
     try {
       const next = getArrangementMap(score, value as ArrangementPreset);
-      applyInstrumentMap(next, '整首配器已更新，按播放继续。速度、播放位置、只听、静音和循环设置保留。');
+      applyInstrumentMap(
+        next,
+        t(
+          'Arrangement updated for the full score. Press Play to continue with the same tempo, position, solo, mute and loop settings.',
+        ),
+      );
       setArrangementPreset(value);
     } catch (e) {
-      setNotice({ kind: 'error', text: `配器更新失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not update the arrangement: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }
 
@@ -76,10 +85,16 @@ export function useInstrumentArrangement({
     if (!score || !isInstrumentId(value)) return;
     try {
       const next = allPartsInstrumentMap(score, value);
-      applyInstrumentMap(next, '全部声部音色已更新，按播放继续。其他练习设置保留。');
+      applyInstrumentMap(
+        next,
+        t('Updated the instruments for all parts. Press Play to continue with your other practice settings.'),
+      );
       setArrangementPreset('none');
     } catch (e) {
-      setNotice({ kind: 'error', text: `配器更新失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not update the arrangement: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }
 
@@ -91,11 +106,13 @@ export function useInstrumentArrangement({
     setArrangementPreset('none');
     applyInstrumentMap(
       { ...partInstruments, [partId]: value },
-      '音色已更换，按播放继续。播放位置、校正乐谱和其他声部设置保留。',
+      t(
+        'Instrument changed. Press Play to continue from the same position. Your score corrections and settings for other parts are unchanged.',
+      ),
     );
   }
 
-  /** 打开另一份谱时回到“当前配器”并收起逐个调整。 */
+  /** Opening another score restores the current arrangement and collapses the per-part controls. */
   function reset() {
     setArrangementPreset('none');
     setShowInstrumentDetails(false);

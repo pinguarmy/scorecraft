@@ -120,7 +120,7 @@ export function syncSourceCursor(
 /** OSMD draws unterminated octave shifts to the end of the score without
  * changing their source expressions. Flag the missing stop for review.
  */
-export function openOctaveShiftWarnings(sheet: MusicSheet): string[] {
+export function countOpenOctaveShifts(sheet: MusicSheet): number {
   let openShifts = 0;
   for (const measure of sheet.SourceMeasures) {
     for (const expressions of measure.StaffLinkedExpressions) {
@@ -130,7 +130,5 @@ export function openOctaveShiftWarnings(sheet: MusicSheet): string[] {
       }
     }
   }
-  return openShifts
-    ? [`乐谱有 ${openShifts} 处八度移位线缺少结束标记。谱面将线绘至谱尾，播放仍使用文件中的音高。请对照原稿核对。`]
-    : [];
+  return openShifts;
 }

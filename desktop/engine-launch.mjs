@@ -11,11 +11,11 @@ export function readBundledEngine(omrRoot, targetPlatform = process.platform) {
       relative.includes(':') ||
       relative.split('/').some((part) => !part || part === '..' || part === '.')
     ) {
-      throw new Error('识谱组件清单包含无效路径。');
+      throw new Error('The recognition engine manifest contains an invalid path.');
     }
     const filename = path.join(omrRoot, ...relative.split('/'));
     const st = statSync(filename);
-    if (!st.isFile() || !st.size) throw new Error(`识谱组件文件缺失：${relative}`);
+    if (!st.isFile() || !st.size) throw new Error(`Missing recognition engine file: ${relative}`);
     return filename;
   }
   const windows = targetPlatform === 'win32';
@@ -27,7 +27,7 @@ export function readBundledEngine(omrRoot, targetPlatform = process.platform) {
     !manifest.classpath.length ||
     !manifest.classpath.every((entry) => typeof entry === 'string' && entry.endsWith('.jar'))
   ) {
-    throw new Error('内置识谱引擎不完整或平台不匹配。');
+    throw new Error('The bundled recognition engine is incomplete or does not match this platform.');
   }
   const classpath = manifest.classpath.map(file);
   const tessdata = path.dirname(file('tessdata/eng.traineddata'));

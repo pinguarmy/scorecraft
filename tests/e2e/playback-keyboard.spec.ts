@@ -2,13 +2,13 @@ import { test, expect } from './helpers/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /先试一页示例/ }).click();
-  await expect(page.getByText('已保存到本机谱库', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Try a sample score/ }).click();
+  await expect(page.getByText('Saved to local library', { exact: true })).toBeVisible();
 });
 
 test('Space opens and closes focused disclosures without starting playback', async ({ page }) => {
-  const play = page.getByRole('button', { name: '播放', exact: true });
-  const exportSummary = page.locator('summary').filter({ hasText: '导出乐谱与音频' });
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  const exportSummary = page.locator('summary').filter({ hasText: 'Export score and audio' });
   const exportAction = page.getByRole('button', { name: /^MusicXML/ });
 
   await expect(exportAction).toBeHidden();
@@ -24,8 +24,8 @@ test('Space opens and closes focused disclosures without starting playback', asy
 });
 
 test('a held Space toggles playback only once and a new press pauses', async ({ page }) => {
-  const play = page.getByRole('button', { name: '播放', exact: true });
-  const pause = page.getByRole('button', { name: '暂停', exact: true });
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
   await page.getByRole('main').focus();
 
   await page.keyboard.down('Space');

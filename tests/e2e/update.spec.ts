@@ -7,7 +7,7 @@ import { ensureExportDetails, ensureReviewDetails, ensureNoteCorrection } from '
 const evidence = 'evidence/v0.2';
 async function importXml(page: Page, xml: string, filename: string) {
   await page
-    .getByLabel('导入乐谱文件')
+    .getByLabel('Import score file')
     .setInputFiles({ name: filename, mimeType: 'application/xml', buffer: Buffer.from(xml) });
   // Existing score SVG remains visible during async hashing/import. Wait for the
   // new document identity before changing its controls, not merely any old SVG.
@@ -15,7 +15,7 @@ async function importXml(page: Page, xml: string, filename: string) {
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
 }
 async function seekBySlider(page: Page, beat: number) {
-  const slider = page.getByLabel('播放位置', { exact: true });
+  const slider = page.getByLabel('Playback position', { exact: true });
   await slider.evaluate((element, value) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, String(value));
     element.dispatchEvent(new Event('input', { bubbles: true }));
@@ -38,15 +38,15 @@ test('two same-title scores retain separate practice positions, settings and cor
   const xmlB = xmlA.replace('<step>E</step><octave>4</octave>', '<step>F</step><octave>4</octave>');
   await importXml(page, xmlA, 'same-title-a.musicxml');
   const idA = await page.locator('.saved-document-list .active').locator('..').getAttribute('data-document-id');
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('76');
-  await page.getByRole('button', { name: '升高半音', exact: true }).click();
-  await page.getByRole('button', { name: '静音 Piano · 左手', exact: true }).click();
-  await page.getByRole('button', { name: /节拍器/ }).click();
-  await page.getByRole('spinbutton', { name: '循环起始小节' }).fill('3');
-  await page.getByRole('spinbutton', { name: '循环结束小节' }).fill('4');
-  await page.getByRole('button', { name: '循环这几小节' }).click();
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('76');
+  await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
+  await page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true }).click();
+  await page.getByRole('button', { name: /Metronome/ }).click();
+  await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
+  await page.getByRole('button', { name: 'Loop these measures' }).click();
   await seekBySlider(page, 9);
-  await expect(page.locator('.library-save-status')).toContainText('已保存到本机谱库');
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
   await expect
     .poll(
       async () =>
@@ -57,28 +57,28 @@ test('two same-title scores retain separate practice positions, settings and cor
   await page.reload();
   const scoreA = page.locator(`.saved-document-list li[data-document-id="${idA}"] button`);
   await scoreA.click();
-  await expect(page.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('76');
+  await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('76');
   await expect(page.locator('#transpose')).toContainText('+1');
-  await expect(page.getByRole('button', { name: '取消静音 Piano · 左手', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Unmute Piano · Left hand', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await expect(page.getByRole('button', { name: /节拍器/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: '循环这几小节' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByLabel('播放位置', { exact: true })).toHaveValue('9');
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Metronome/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('9');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
   await expect
-    .poll(async () => Number(await page.getByLabel('播放位置', { exact: true }).inputValue()))
+    .poll(async () => Number(await page.getByLabel('Playback position', { exact: true }).inputValue()))
     .toBeGreaterThan(9.1);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await seekBySlider(page, 9);
   await importXml(page, xmlB, 'same-title-b.musicxml');
   const idB = await page.locator('.saved-document-list .active').locator('..').getAttribute('data-document-id');
   expect(idB).not.toBe(idA);
   const scoreB = page.locator(`.saved-document-list li[data-document-id="${idB}"] button`);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('112');
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('112');
   await seekBySlider(page, 17);
   await expect
     .poll(
@@ -91,18 +91,18 @@ test('two same-title scores retain separate practice positions, settings and cor
   await expect(scoreA).toHaveCount(1);
   await expect(scoreB).toHaveCount(1);
   await scoreA.click();
-  await expect(page.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('76');
-  await expect(page.getByLabel('播放位置', { exact: true })).toHaveValue('9');
+  await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('76');
+  await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('9');
   // Opening A promotes it; B now occupies the other row and retains its own state.
   await scoreB.click();
-  await expect(page.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('112');
-  await expect(page.getByLabel('播放位置', { exact: true })).toHaveValue('17');
+  await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('112');
+  await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('17');
   await expect(page.locator('#transpose')).toContainText('0');
-  await expect(page.getByRole('button', { name: '循环这几小节' })).toHaveAttribute('aria-pressed', 'false');
-  await page.getByRole('button', { name: '编辑曲名', exact: true }).click();
-  await page.getByLabel('曲名', { exact: true }).fill('初光 · 我的练习版');
-  await page.getByLabel('作曲者', { exact: true }).fill('本地校订');
-  await page.getByRole('button', { name: '保存曲名与作者', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
+  await page.getByLabel('Score title', { exact: true }).fill('初光 · 我的练习版');
+  await page.getByLabel('Composer', { exact: true }).fill('本地校订');
+  await page.getByRole('button', { name: 'Save title and composer', exact: true }).click();
   await expect(page.locator('.score-heading h2')).toHaveText('初光 · 我的练习版');
   await ensureExportDetails(page);
   const pending = page.waitForEvent('download');
@@ -116,17 +116,17 @@ test('two same-title scores retain separate practice positions, settings and cor
   await expect(scoreB).toHaveCount(1);
   await page.screenshot({ path: `${evidence}/sessions.png`, fullPage: true });
   await page.locator('.library-management > summary').click();
-  await page.getByRole('button', { name: '清除本地历史', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear local history', exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('scorecraft.documents.v2') || '[]').length))
     .toBe(0);
   await expect(scoreA).toHaveCount(1);
   await expect(scoreB).toHaveCount(1);
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect
-    .poll(async () => Number(await page.getByLabel('播放位置', { exact: true }).inputValue()))
+    .poll(async () => Number(await page.getByLabel('Playback position', { exact: true }).inputValue()))
     .toBeGreaterThan(17.1);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.reload();
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('scorecraft.documents.v2') || '[]').length))
@@ -162,15 +162,15 @@ test('written repeat jumps the actual source cursor and exports follow the selec
   expect(original.playback?.expanded).toBeTruthy();
   const expanded = getPlaybackScore(original);
   await importXml(page, xml, 'repeat-study.musicxml');
-  const follow = page.getByRole('button', { name: '按谱面反复', exact: true });
+  const follow = page.getByRole('button', { name: 'Follow written repeats', exact: true });
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('240');
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   const positions: number[] = [];
   await expect
     .poll(
       async () => {
-        const value = Number(await page.getByLabel('播放位置', { exact: true }).inputValue());
+        const value = Number(await page.getByLabel('Playback position', { exact: true }).inputValue());
         positions.push(value);
         return positions.some((beat, i) => i > 0 && positions[i - 1] - beat > 1);
       },
@@ -178,17 +178,17 @@ test('written repeat jumps the actual source cursor and exports follow the selec
     )
     .toBeTruthy();
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
-  const secondPassPosition = Number(await page.getByLabel('播放位置', { exact: true }).inputValue());
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  const secondPassPosition = Number(await page.getByLabel('Playback position', { exact: true }).inputValue());
   expect(secondPassPosition).toBeGreaterThanOrEqual(4);
   expect(secondPassPosition).toBeLessThan(8);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('180');
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('180');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect
-    .poll(async () => Number(await page.getByLabel('播放位置', { exact: true }).inputValue()))
+    .poll(async () => Number(await page.getByLabel('Playback position', { exact: true }).inputValue()))
     .toBeGreaterThan(secondPassPosition + 0.1);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('240');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
   const waveLengths: number[] = [];
   for (const repeats of [true, false]) {
     if (!repeats) await follow.click();
@@ -202,14 +202,14 @@ test('written repeat jumps the actual source cursor and exports follow the selec
     waveLengths.push(wave.readUInt32LE(40));
   }
   expect(waveLengths[0]).toBeGreaterThan(waveLengths[1]);
-  await page.getByRole('button', { name: '停止并回到开头' }).click();
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('button', { name: 'Stop and return to the beginning' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   const straight: number[] = [];
   await expect
     .poll(
       async () => {
-        straight.push(Number(await page.getByLabel('播放位置', { exact: true }).inputValue()));
-        return await page.getByRole('button', { name: '播放', exact: true }).isVisible();
+        straight.push(Number(await page.getByLabel('Playback position', { exact: true }).inputValue()));
+        return await page.getByRole('button', { name: 'Play', exact: true }).isVisible();
       },
       { timeout: 15000, intervals: [90, 90, 100] },
     )
@@ -251,7 +251,7 @@ test('one new real scan reopens its original without rescanning and deletes only
     if (req.method() === 'POST' && req.url().endsWith('/api/recognize')) recognizeRequests++;
   });
   try {
-    await page.getByLabel('导入乐谱文件').setInputFiles('public/samples/first-light.png');
+    await page.getByLabel('Import score file').setInputFiles('public/samples/first-light.png');
     await expect(page.locator('.score-source')).toContainText('first-light.png', { timeout: 330_000 });
     const listed = await request.get('/api/jobs').then((r) => r.json());
     newId = listed.jobs.find((job: { id: string }) => !existing.has(job.id))?.id;
@@ -262,18 +262,18 @@ test('one new real scan reopens its original without rescanning and deletes only
     await page.locator('#note-select').selectOption({ index: 1 });
     const recognizedMidi = Number(await page.locator('#correct-pitch').inputValue());
     await page.locator('#correct-pitch').selectOption(String(recognizedMidi + 1));
-    await page.getByRole('button', { name: '应用音高校正' }).click();
-    await page.getByRole('button', { name: '编辑曲名', exact: true }).click();
-    await page.getByLabel('曲名', { exact: true }).fill('扫描校正版 · 保留');
-    await page.getByRole('button', { name: '保存曲名与作者', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply pitch correction' }).click();
+    await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
+    await page.getByLabel('Score title', { exact: true }).fill('扫描校正版 · 保留');
+    await page.getByRole('button', { name: 'Save title and composer', exact: true }).click();
     await page.reload();
-    await page.getByText('谱库管理与导入帮助', { exact: true }).click();
-    await page.getByRole('button', { name: '扫描档案', exact: true }).click();
-    await page.getByRole('button', { name: /刷新扫描档案/ }).click();
+    await page.getByText('Library settings and import help', { exact: true }).click();
+    await page.getByRole('button', { name: 'Scan archive', exact: true }).click();
+    await page.getByRole('button', { name: /Refresh scan archive/ }).click();
     const row = page.locator(`[data-job-id="${newId}"]`);
     await expect(row).toBeVisible();
-    await expect(page.getByRole('button', { name: /刷新扫描档案/ })).toBeEnabled();
-    await row.getByRole('button', { name: /打开/ }).click();
+    await expect(page.getByRole('button', { name: /Refresh scan archive/ })).toBeEnabled();
+    await row.getByRole('button', { name: /Open scan/ }).click();
     await expect(page.locator('.score-source')).toContainText('first-light.png');
     await expect(page.locator('.score-heading h2')).toHaveText('扫描校正版 · 保留');
     await ensureReviewDetails(page);
@@ -281,22 +281,22 @@ test('one new real scan reopens its original without rescanning and deletes only
     await page.locator('#note-select').selectOption({ index: 1 });
     await expect(page.locator('#correct-pitch')).toHaveValue(String(recognizedMidi + 1));
     const original = page.locator('.original-preview img');
-    if (!(await original.isVisible())) await page.getByText('查看原谱', { exact: false }).first().click();
+    if (!(await original.isVisible())) await page.getByText('View original score', { exact: false }).first().click();
     await expect(original).toBeVisible();
     await expect
       .poll(() => original.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
       .toBeTruthy();
     expect(recognizeRequests).toBe(1);
     await page.screenshot({ path: `${evidence}/scan-library.png`, fullPage: true });
-    await row.getByRole('button', { name: /删除/ }).click();
-    await page.getByRole('button', { name: /确认删除/ }).click();
+    await row.getByRole('button', { name: /Delete scan/ }).click();
+    await page.getByRole('button', { name: /Confirm scan deletion/ }).click();
     await expect(row).toHaveCount(0);
     for (const suffix of ['', '/original', '/score'])
       expect((await request.get(`/api/jobs/${newId}${suffix}`)).status()).toBe(404);
     const after = await request.get('/api/jobs').then((r) => r.json());
     expect([...existing].every((id) => after.jobs.some((job: { id: string }) => job.id === id))).toBeTruthy();
     // Corrected/loaded XML remains usable in this page even though raw scan files were removed.
-    await expect(page.getByRole('button', { name: '播放', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
     await page.reload();
     await page
       .locator('.saved-document-list button, .recent-list button')

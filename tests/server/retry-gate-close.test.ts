@@ -126,7 +126,7 @@ test('recognize: closing during health check returns 503 and cleans up directory
     const response = await uploadPromise;
     assert.equal(response.status, 503);
     const body = await response.json();
-    assert.equal(body.message, '服务正在关闭。');
+    assert.equal(body.message, 'The service is shutting down.');
     const entries = await readdir(f.dataDir);
     assert.deepEqual(entries, []);
   } finally {
@@ -151,7 +151,7 @@ test('recognize: closing during upload returns 503 and cleans up directory', asy
     const response = await uploadPromise;
     assert.equal(response.status, 503);
     const body = await response.json();
-    assert.equal(body.message, '服务正在关闭。');
+    assert.equal(body.message, 'The service is shutting down.');
     const entries = await readdir(f.dataDir);
     assert.deepEqual(entries, []);
   } finally {
@@ -182,7 +182,7 @@ test('recognize: closing during persist returns 503 and cleans up directory with
     const response = await uploadPromise;
     assert.equal(response.status, 503);
     const body = await response.json();
-    assert.equal(body.message, '服务正在关闭。');
+    assert.equal(body.message, 'The service is shutting down.');
     const entries = await readdir(f.dataDir);
     assert.deepEqual(entries, []);
     assert.equal(f.instance.idle(), true);
@@ -224,7 +224,7 @@ test('retry: closing during persist returns 503, cleans up new directory and kee
     const response = await retryPromise;
     assert.equal(response.status, 503);
     const body = await response.json();
-    assert.equal(body.message, '服务正在关闭。');
+    assert.equal(body.message, 'The service is shutting down.');
     const entries = await readdir(f.dataDir);
     assert.deepEqual(entries, [sourceId]);
   } finally {
@@ -274,7 +274,7 @@ test('retry: global bounded gate throttles different tasks concurrently and allo
     });
     assert.equal(task2Response.status, 429);
     const task2Body = await task2Response.json();
-    assert.match(task2Body.message, /本机任务已满/);
+    assert.match(task2Body.message, /local job queue is full/);
 
     gate.release();
     const task1Response = await task1Promise;
@@ -372,7 +372,7 @@ test('retry: oversized PDF (> maxUploadBytes) returns 400 and releases gate in f
     });
     assert.equal(resBig.status, 400);
     const bodyBig = await resBig.json();
-    assert.match(bodyBig.message, /跳过封面重试仅支持有效的多页 PDF/);
+    assert.match(bodyBig.message, /skipping the cover requires a valid multipage PDF/i);
 
     const resValid = await fetch(`${f.base}/api/jobs/${validId}/retry`, {
       method: 'POST',
@@ -406,7 +406,7 @@ test('retry: corrupt/missing archive returns 400 and releases gate in finally', 
       body: JSON.stringify({ skipFirstPage: true }),
     });
     assert.equal(resCorrupt.status, 400);
-    assert.match((await resCorrupt.json()).message, /无法安全读取原识别档案/);
+    assert.match((await resCorrupt.json()).message, /cannot safely read the page count from the recognition archive/i);
 
     const resValid = await fetch(`${f.base}/api/jobs/${validId}/retry`, {
       method: 'POST',
@@ -478,7 +478,7 @@ test('retry: existing/reuse path is also bounded by concurrency limit before fin
     });
     assert.equal(taskARetryWhileBlocked.status, 429);
     const body429 = await taskARetryWhileBlocked.json();
-    assert.match(body429.message, /本机任务已满/);
+    assert.match(body429.message, /local job queue is full/);
 
     // 4. Release task C's gate
     gate.release();

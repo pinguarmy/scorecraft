@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/app';
 import { useCallback, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import {
@@ -13,7 +14,7 @@ import { pitchName } from './score-helpers';
 import { editScoreMetadata, readInitialMeter, sourcePartName } from './score-xml';
 import type { ActiveDocument, SetNotice } from './types';
 
-/** activate(next, source, id, jobId, preserve) —— 见 App。校正都以 preserve=true 调用。 */
+/** App implements activate. Corrections pass preserve=true to keep the document and practice session. */
 export type Activate = (next: Score, from: string, id: string, jobId?: string, preserve?: boolean) => void;
 
 type Options = {
@@ -26,14 +27,14 @@ type Options = {
   currentMeasureIndex: number;
 };
 
-/** 撤销栈只保留最近 12 个版本。 */
+/** Keep the 12 most recent versions for undo. */
 const pushUndo = (items: string[], xml: string) => [...items.slice(-11), xml];
 
 /**
- * 识谱校对：曲名与作者、声部名称、未闭合八度线、拍号、单个音高，以及撤销。
+ * Edit the title, composer, part names, open octave lines, time signatures and individual pitches.
  *
- * 每次修改都基于 scoreRef 中的当前 MusicXML 生成新谱；异步解析完成时若乐谱已被替换，就放弃结果。
- * 新谱以 preserve=true 交给 activate，保留文档编号、练习设置和播放位置。
+ * Build each edit from the MusicXML in scoreRef. Discard the result if another score replaced it during parsing.
+ * Pass preserve=true to keep the document ID, practice settings and playback position.
  */
 export function useScoreCorrections({
   score,
@@ -73,7 +74,7 @@ export function useScoreCorrections({
     [allNotes, currentMeasureIndex],
   );
 
-  /** 切换乐谱时收起所有编辑表单；打开另一份谱（非 preserve）时再重置拍号表单、撤销栈和选中音符。 */
+  /** Close editors on every score change. Only a new document resets the meter, undo history and note selection. */
   function resetForScore(next: Score, preserve: boolean) {
     setEditingMetadata(false);
     setRenamingPartId(null);
@@ -89,7 +90,7 @@ export function useScoreCorrections({
     }
   }
 
-  /** “编辑曲名”按钮：以当前曲名和作者填充表单并切换显示。 */
+  /** Fill the editor with the current title and composer before toggling it. */
   function toggleMetadataEditor() {
     if (!score) return;
     setTitleDraft(score.title);
@@ -108,10 +109,15 @@ export function useScoreCorrections({
       activate(next, active.source, active.id, active.jobId, true);
       setNotice({
         kind: 'info',
-        text: '已保存曲名与作者，文档编号和练习设置不变。MusicXML 与 MIDI 导出会使用新曲名。',
+        text: t(
+          'Title and composer saved. MusicXML and MIDI exports will use the new title. Your document ID and practice settings are unchanged.',
+        ),
       });
     } catch (e) {
-      setNotice({ kind: 'error', text: `保存失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not save changes: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }
 
@@ -126,13 +132,18 @@ export function useScoreCorrections({
       meterBeats > 32 ||
       ![1, 2, 4, 8, 16, 32, 64].includes(meterBeatType)
     ) {
-      setNotice({ kind: 'error', text: '请选择有效起点小节、1 至 32 的整数分子和支持的拍号分母。' });
+      setNotice({
+        kind: 'error',
+        text: t(
+          'Choose a valid starting measure, a whole number from 1 to 32 for the top number, and a supported bottom number.',
+        ),
+      });
       return;
     }
     setConfirmMeter(true);
   }
 
-  /** 修改拍号表单任一字段时撤回待确认状态。 */
+  /** Changing any meter field cancels the pending confirmation. */
   function changeMeter(field: 'measure' | 'beats' | 'beatType', value: number) {
     if (field === 'measure') setMeterMeasure(value);
     else if (field === 'beats') setMeterBeats(value);
@@ -154,10 +165,16 @@ export function useScoreCorrections({
       activate(edited, active.source, active.id, active.jobId, true);
       setNotice({
         kind: 'info',
-        text: `已从第 ${meterMeasure} 小节校正拍号为 ${meterBeats}/${meterBeatType}，后续原有拍号变化保留。音符时值未自动修复，请对照原稿核对，可在音符校正中撤销。`,
+        text: t(
+          'Time signature changed to {beats}/{beatType} starting at measure {measure}. Later time signature changes are unchanged. Check note lengths against the original. You can undo this in note corrections.',
+          { measure: meterMeasure, beats: meterBeats, beatType: meterBeatType },
+        ),
       });
     } catch (e) {
-      setNotice({ kind: 'error', text: `拍号校正失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not change the time signature: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }
 
@@ -172,14 +189,19 @@ export function useScoreCorrections({
       activate(edited, active.source, active.id, active.jobId, true);
       setNotice({
         kind: 'info',
-        text: '已从浏览器校正版移除未闭合八度线，音高和原始扫描文件未改动。可在音符校正中撤销。',
+        text: t(
+          'Removed the open octave lines from the browser copy. The pitches and original scan are unchanged. You can undo this in note corrections.',
+        ),
       });
     } catch (e) {
-      setNotice({ kind: 'error', text: `移除失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not remove the octave lines: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }
 
-  /** “改名”按钮：再次点击同一声部时收起表单。草稿取源声部的原始名称。 */
+  /** Start with the original source part name. Clicking Rename again on the same part closes the editor. */
   function beginPartRename(partId: string) {
     const current = scoreRef.current;
     const part = current?.parts.find((item) => item.id === partId);
@@ -207,14 +229,19 @@ export function useScoreCorrections({
       activate(edited, active.source, active.id, active.jobId, true);
       setNotice({
         kind: 'info',
-        text: '已保存源声部名称，音符和练习设置未改。MusicXML 导出会保留新名称，同一源声部拆出的谱表会一起更新。',
+        text: t(
+          'Source part name saved. All staves from this part now use the new name, including in MusicXML exports. Notes and practice settings are unchanged.',
+        ),
       });
     } catch (e) {
-      setNotice({ kind: 'error', text: `改名失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not rename the part: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }
 
-  /** 选中音符（下拉框或点击谱面），并把“改为”预设为它的原音高。保持引用稳定，供 ScoreView 使用。 */
+  /** The dropdown and ScoreView share this stable callback. Start each edit at the selected note’s original pitch. */
   const selectNote = useCallback((id: string) => {
     setSelectedNoteId(id);
     const n = scoreRef.current?.parts.flatMap((p) => p.notes).find((note) => note.id === id);
@@ -232,10 +259,17 @@ export function useScoreCorrections({
       if (active) activate(corrected, source, active.id, active.jobId, true);
       setNotice({
         kind: 'info',
-        text: `已将第 ${selectedNote.measure} 小节的 ${pitchName(selectedNote.midi)} 改为 ${pitchName(editPitch)}。播放已暂停，保留练习位置。`,
+        text: t('Changed {oldPitch} to {newPitch} in measure {measure}. Playback paused at your practice position.', {
+          measure: selectedNote.measure,
+          oldPitch: pitchName(selectedNote.midi),
+          newPitch: pitchName(editPitch),
+        }),
       });
     } catch (e) {
-      setNotice({ kind: 'error', text: `校正失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not correct the note: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }
 
@@ -250,9 +284,12 @@ export function useScoreCorrections({
       if (active) activate(restored, source, active.id, active.jobId, true);
       setUndo((items) => items.slice(0, -1));
       setSelectedNoteId(null);
-      setNotice({ kind: 'info', text: '已撤销上一次乐谱修改。' });
+      setNotice({ kind: 'info', text: t('Undid the last score edit.') });
     } catch (e) {
-      setNotice({ kind: 'error', text: `撤销失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not undo the edit: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }
 

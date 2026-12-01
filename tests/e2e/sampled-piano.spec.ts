@@ -7,7 +7,7 @@ const out = 'evidence/v0.4';
 async function prepare(page: any) {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
-  await page.getByRole('button', { name: /先试一页示例/ }).click();
+  await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
 }
 test.beforeAll(async () => {
@@ -26,9 +26,9 @@ test('live playback and downloaded WAV use local stereo piano recordings, never 
     if (request.url().endsWith('.mp3')) sampleRequests.push(request.url());
   });
   await prepare(page);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('120');
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('120');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20000 });
   await expect
     .poll(async () =>
       page.evaluate(
@@ -45,11 +45,11 @@ test('live playback and downloaded WAV use local stereo piano recordings, never 
   expect(
     live.events.filter((e: any) => e.type === 'sample').every((e: any) => e.channels === 2 && e.duration > 1),
   ).toBeTruthy();
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
-  await page.getByRole('spinbutton', { name: '循环结束小节' }).fill('4');
-  await page.getByRole('spinbutton', { name: '循环起始小节' }).fill('3');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
+  await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
   await ensureExportDetails(page);
-  await page.getByLabel('音频与 MIDI 导出范围').selectOption('excerpt');
+  await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: /^WAV/ }).click();
   const downloaded = await pending;
@@ -111,17 +111,17 @@ test('sample failure is visible and retry works, cancelling slow load never star
     else await route.continue();
   });
   await prepare(page);
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.audio-status.error')).toBeVisible();
   expect(await page.evaluate(() => (window as any).__scorecraftAudio.events.length)).toBe(0);
   fail = false;
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible({ timeout: 20000 });
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.unroute('**/audio/piano/*.mp3');
   await page.reload();
   await page
-    .getByRole('button', { name: /^打开乐谱：First Light/ })
+    .getByRole('button', { name: /^Open score: First Light/ })
     .first()
     .click();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
@@ -133,19 +133,19 @@ test('sample failure is visible and retry works, cancelling slow load never star
     await gate;
     await route.continue();
   });
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '取消音色加载', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '取消加载', exact: true }).click();
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Cancel sound loading', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel loading', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   const completed = page.waitForResponse((response) => response.url().endsWith('/C8.mp3'));
   release();
   await completed;
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).__scorecraftAudio.events.length)).toBe(0);
   await page.unroute('**/audio/piano/*.mp3');
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible({ timeout: 20000 });
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await writeFile(
     `${out}/sample-errors-summary.json`,
     JSON.stringify(
@@ -164,11 +164,11 @@ test('sample failure is visible and retry works, cancelling slow load never star
 
 test('count-in remains clicks only, followed by sample sources and correct notation cursor', async ({ page }) => {
   await prepare(page);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('240');
-  await page.getByRole('button', { name: '播放前预备一小节', exact: true }).click();
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible({ timeout: 20000 });
-  await expect(page.getByLabel('播放位置', { exact: true })).toHaveValue('0');
+  await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
   await expect
     .poll(async () =>
       page.evaluate(() => (window as any).__scorecraftAudio.events.filter((e: any) => e.type === 'sample').length),
@@ -192,7 +192,7 @@ test('count-in remains clicks only, followed by sample sources and correct notat
   const sampleDelay = firstSample.scheduledAt - gridStart;
   expect(sampleDelay).toBeGreaterThanOrEqual(1 - 1e-7);
   expect(events.some((event) => event.type === 'triangle')).toBeFalsy();
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await writeFile(
     `${out}/sample-count-in-summary.json`,
     JSON.stringify(

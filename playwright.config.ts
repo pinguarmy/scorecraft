@@ -33,6 +33,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     ...devices['Desktop Chrome'],
+    locale: 'en-US',
     ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }),
     headless: true,
   },

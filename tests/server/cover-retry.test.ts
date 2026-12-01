@@ -85,7 +85,7 @@ test('explicit cover retry creates a separate labelled job, copies originals and
     assert.deepEqual(job.skippedPages, [1]);
     assert.equal(job.pageCount, 3);
     assert.equal(job.sourceJobId, ID);
-    assert(job.warnings.some((w: string) => /跳过/.test(w)));
+    assert(job.warnings.some((w: string) => /skipped page 1/i.test(w)));
     assert.equal(f.calls.length, 1);
     const selection = f.calls[0] as { skipFirstPage: boolean; pageCount: number; archive?: string };
     assert.equal(selection.skipFirstPage, true);
@@ -155,7 +155,7 @@ test('engine archive export passes exact bounded sheets and never transcribes sa
     assert(args.endsWith(path.join(output, 'recovery.omr') + '\n'));
     await assert.rejects(
       createAudiverisEngine({ root, bin }).recognize('', output, { skipFirstPage: true, pageCount: 1 }),
-      /页数/,
+      /page count/i,
     );
   } finally {
     assert(root.startsWith(path.join(os.tmpdir(), 'scorecraft-cover-cli-')));

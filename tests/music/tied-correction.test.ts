@@ -71,7 +71,7 @@ test('editing either end of a tied chord changes the whole selected pitch chain,
     );
     assert.equal(corrected.totalBeats, 8);
     assert.deepEqual(
-      corrected.warnings.filter((warning) => /延音线/.test(warning)),
+      corrected.warnings.filter((warning) => /\bties?\b/i.test(warning)),
       [],
     );
   }

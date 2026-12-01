@@ -13,12 +13,12 @@ test('playing across a native page boundary turns the page without seeking again
   const xml = `<?xml version="1.0"?><score-partwise><part-list><score-part id="P"><part-name>Follow control</part-name></score-part></part-list><part id="P">${measures}</part></score-partwise>`;
   await page.goto('/');
   await page
-    .getByLabel('导入乐谱文件')
+    .getByLabel('Import score file')
     .setInputFiles({ name: 'original-follow-control.musicxml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
   await expect(page.locator('.score-render-host svg').first()).toBeVisible();
-  await page.getByLabel('跟谱方式', { exact: true }).selectOption('page');
+  await page.getByLabel('Follow mode', { exact: true }).selectOption('page');
   await expect.poll(() => page.locator('.score-render-host svg').count()).toBeGreaterThan(1);
-  const position = page.getByLabel('播放位置', { exact: true });
+  const position = page.getByLabel('Playback position', { exact: true });
   let boundary = 0;
   for (let beat = 4; beat < 320; beat += 4) {
     await position.fill(String(beat));
@@ -32,7 +32,7 @@ test('playing across a native page boundary turns the page without seeking again
     }
   }
   expect(boundary).toBeGreaterThan(0);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('240');
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
   await position.fill(String(boundary - 1));
   await expect
     .poll(() =>
@@ -41,8 +41,8 @@ test('playing across a native page boundary turns the page without seeking again
         .evaluate((el) => Number(el.parentElement?.dataset.scorePage)),
     )
     .toBe(1);
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect
     .poll(() =>
       page
@@ -51,8 +51,8 @@ test('playing across a native page boundary turns the page without seeking again
     )
     .toBe(2);
   await expect.poll(() => page.locator('.score-render-host').evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
-  await page.getByRole('button', { name: '上一页乐谱', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('button', { name: 'Previous score page', exact: true }).click();
   await expect.poll(() => page.locator('.score-render-host').evaluate((el) => el.scrollLeft)).toBe(0);
   await page.screenshot({ path: `${out}/page-follow.png`, fullPage: false });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -60,7 +60,7 @@ test('playing across a native page boundary turns the page without seeking again
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     .toBe(true);
-  await expect(page.getByRole('button', { name: '下一页乐谱', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next score page', exact: true })).toBeVisible();
   await writeFile(
     `${out}/playing-follow-summary.json`,
     JSON.stringify(

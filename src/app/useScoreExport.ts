@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/app';
 import { useState } from 'react';
 import { exportMidi, scoreToWav, transposeXml } from '../music';
 import type { Score } from '../music';
@@ -5,7 +6,7 @@ import type { InstrumentId } from '../music/instruments';
 import { exportFileBase } from './score-helpers';
 import type { SetNotice } from './types';
 
-/** 通过临时链接触发浏览器下载。 */
+/** Trigger a browser download with a temporary link. */
 export function download(data: string | Uint8Array, mime: string, name: string) {
   const content = typeof data === 'string' ? data : new Uint8Array(data).buffer;
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
@@ -28,8 +29,8 @@ export type ExportSettings = {
 };
 
 /**
- * 导出 MusicXML（整首，含校正与移调）、MIDI 与 WAV。
- * 音频与 MIDI 可只导出“起始小节 — 结束小节”这一段，演奏一次、不展开反复。
+ * Export MusicXML (always the full corrected, transposed score), MIDI or WAV.
+ * Audio and MIDI excerpts play the selected measures once, without expanding repeats.
  */
 export function useScoreExport(score: Score | null, settings: ExportSettings, setNotice: SetNotice) {
   const [exportScope, setExportScope] = useState<'full' | 'excerpt'>('full');
@@ -40,7 +41,7 @@ export function useScoreExport(score: Score | null, settings: ExportSettings, se
     const { tempo, transpose, followRepeats, partInstruments, solo, muted, loopStart, loopEnd } = settings;
     setExporting(true);
     try {
-      // 先让“正在生成文件…”渲染出来，再开始可能较慢的合成。
+      // Let the progress message render before synthesis starts.
       await new Promise((resolve) => window.setTimeout(resolve, 0));
       const filename = exportFileBase(score.title);
       const excerpt = format !== 'xml' && exportScope === 'excerpt';
@@ -52,7 +53,7 @@ export function useScoreExport(score: Score | null, settings: ExportSettings, se
           loopEnd < loopStart ||
           loopEnd > score.measures.length)
       ) {
-        throw new Error('请选择有效的整数起止小节后再导出。');
+        throw new Error(t('Choose valid whole numbers for the first and last measures before exporting.'));
       }
       const options = {
         tempo,
@@ -62,7 +63,9 @@ export function useScoreExport(score: Score | null, settings: ExportSettings, se
         mutedParts: solo ? score.parts.filter((p) => p.id !== solo).map((p) => p.id) : muted,
         ...(excerpt ? { measureRange: { start: loopStart, end: loopEnd } } : {}),
       };
-      const audioFilename = excerpt ? `${filename}-小节-${loopStart}-${loopEnd}` : filename;
+      const audioFilename = excerpt
+        ? t('{filename}-measures-{start}-{end}', { filename, start: loopStart, end: loopEnd })
+        : filename;
       if (format === 'xml') {
         download(transposeXml(score.xml, transpose), 'application/vnd.recordare.musicxml+xml', `${filename}.musicxml`);
       }
@@ -72,17 +75,30 @@ export function useScoreExport(score: Score | null, settings: ExportSettings, se
         kind: 'info',
         text:
           format === 'xml'
-            ? '已导出整首 MusicXML，保留校正、移调和反复记号，不按所选小节截取。'
-            : `已生成 ${format.toUpperCase()} 文件。${excerpt ? `第 ${loopStart} 至 ${loopEnd} 小节演奏一次，不展开谱面反复。` : '整首使用当前谱面反复设置，不截取手动循环范围。'} 使用当前速度、移调、声部与所选音色，不含预备拍或节拍器。`,
+            ? t(
+                'Exported the full score as MusicXML, including corrections, transposition and repeat signs. The selected measure range does not apply.',
+              )
+            : excerpt
+              ? t(
+                  'Exported measures {start} to {end} as {format}, played once without repeats. The file uses your tempo, transposition, parts and instruments, without a count-in or metronome.',
+                  { start: loopStart, end: loopEnd, format: format.toUpperCase() },
+                )
+              : t(
+                  'Exported the full score as {format} with the current repeat settings, ignoring the practice loop. The file uses your tempo, transposition, parts and instruments, without a count-in or metronome.',
+                  { format: format.toUpperCase() },
+                ),
       });
     } catch (e) {
-      setNotice({ kind: 'error', text: `导出失败：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Export failed: {error}', { error: e instanceof Error ? e.message : String(e) }),
+      });
     } finally {
       setExporting(false);
     }
   }
 
-  /** 打开另一份谱时回到“整首”。 */
+  /** Reset to the full score when opening another document. */
   function reset() {
     setExportScope('full');
   }

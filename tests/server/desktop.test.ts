@@ -66,10 +66,10 @@ test('desktop protocol authenticates the loopback bridge and keeps writable stat
   }
   const linked = path.join(storageRoot, 'linked');
   await symlink(root, linked, process.platform === 'win32' ? 'junction' : 'dir');
-  await assert.rejects(createApp({ root, storageRoot, dataDir: linked, engine: disabledEngine }), /符号链接/);
+  await assert.rejects(createApp({ root, storageRoot, dataDir: linked, engine: disabledEngine }), /symbolic links/i);
   await assert.rejects(
     createApp({ root, storageRoot, dataDir: path.join(root, 'jobs'), engine: disabledEngine }),
-    /项目目录内/,
+    /inside the project directory/,
   );
 });
 
@@ -118,7 +118,7 @@ test('Windows runtime requires the fixed bundled launcher and keeps the verified
   const manifest = { java: 'java/bin/java.exe', classpath: ['app/audiveris.jar'] };
   for (const launcher of [undefined, 'java/bin/java.exe', '../scorecraft-omr.exe']) {
     await writeFile(path.join(root, 'engine.json'), JSON.stringify({ ...manifest, launcher }));
-    assert.throws(() => readBundledEngine(root, 'win32'), /不完整或平台不匹配/);
+    assert.throws(() => readBundledEngine(root, 'win32'), /incomplete or does not match this platform/i);
   }
   await writeFile(path.join(root, 'engine.json'), JSON.stringify({ ...manifest, launcher: 'bin/scorecraft-omr.exe' }));
   const engine = readBundledEngine(root, 'win32');
@@ -148,5 +148,5 @@ test('desktop cancellation rejects a live child without waiting for the normal r
     signal: abort.signal,
   });
   abort.abort();
-  await assert.rejects(request, /识别已取消/);
+  await assert.rejects(request, /recognition stopped because the app closed/i);
 });

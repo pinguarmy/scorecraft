@@ -14,14 +14,14 @@ test('a failed library read cannot turn an old import into a replacement for a s
   try {
     const first = await context.newPage();
     await first.goto('/');
-    await first.getByLabel('导入乐谱文件').setInputFiles(file);
-    await expect(first.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    await first.getByLabel('Import score file').setInputFiles(file);
+    await expect(first.locator('.library-save-status')).toContainText('Saved to local library');
     await ensureReviewDetails(first);
     await ensureNoteCorrection(first);
     await first.locator('#note-select').selectOption({ index: 1 });
     await first.locator('#correct-pitch').selectOption('62');
-    await first.getByRole('button', { name: '应用音高校正', exact: true }).click();
-    await expect(first.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    await first.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
+    await expect(first.locator('.library-save-status')).toContainText('Saved to local library');
     const list = await first.request.get('/api/library').then((r) => r.json());
     const metadata = list.documents.find((d: any) => d.title === title);
     const endpoint = `/api/library/${encodeURIComponent(metadata.id)}`;
@@ -32,9 +32,9 @@ test('a failed library read cannot turn an old import into a replacement for a s
     // This check targets the server-read path, not same-browser outbox recovery.
     const page = await freshContext.newPage();
     await page.goto('/');
-    await page.getByRole('button', { name: /先试一页示例/ }).click();
+    await page.getByRole('button', { name: /Try a sample score/ }).click();
     await expect(page.locator('.score-heading h2')).toHaveText('First Light · 初光');
-    await expect(page.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
     let targetReads = 0;
     let targetWrites = 0;
     await page.route('**/api/library/**', async (route) => {
@@ -56,16 +56,16 @@ test('a failed library read cannot turn an old import into a replacement for a s
         await route.continue();
       }
     });
-    await page.getByLabel('导入乐谱文件').setInputFiles(file);
-    await expect(page.getByRole('alert')).toContainText('未打开这份谱');
+    await page.getByLabel('Import score file').setInputFiles(file);
+    await expect(page.getByRole('alert')).toContainText('Left the score unopened to protect your saved corrections.');
     expect(targetReads).toBe(1);
     await expect(page.locator('.score-heading h2')).toHaveText('First Light · 初光');
-    await expect(page.getByRole('button', { name: '重试保存', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Retry save', exact: true })).toHaveCount(0);
     const unchanged = await page.request.get(endpoint).then((r) => r.json());
     expect(unchanged.xml).toBe(before.xml);
     expect(targetWrites).toBe(0);
     await page.unroute('**/api/library/**');
-    await page.getByLabel('导入乐谱文件').setInputFiles(file);
+    await page.getByLabel('Import score file').setInputFiles(file);
     await expect(page.locator('.score-heading h2')).toHaveText(title);
     await ensureReviewDetails(page);
     await ensureNoteCorrection(page);

@@ -6,7 +6,7 @@ This guide applies to the ScoreCraft 0.7.0 desktop candidate. It separates check
 
 Do not publish a desktop binary by itself. Publish the binary and all applicable corresponding-source assets on the same release page, with clear labels and no additional charge. Keep those assets available for as long as the corresponding binary is offered.
 
-A local `--mode public` result means that the staged payload passed the project's strict candidate checks. It does not prove that the release assets have been uploaded, that upstream availability will continue, or that a lawyer has approved the distribution.
+A local `--mode public` result checks notices and source directions in the staged payload. It does not verify code signing, notarization, publication of the source assets or legal compliance. Both v0.7.0 Mac apps fail strict signature verification and lack Apple notarization. Do not install those DMGs. The [desktop guide](DESKTOP.md#verify-the-package) lists the checks for a future stable release.
 
 ## What the binary contains
 

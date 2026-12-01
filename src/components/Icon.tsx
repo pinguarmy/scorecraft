@@ -66,7 +66,7 @@ const paths: Record<string, ReactNode> = {
   ),
 };
 
-/** 线条图标集；未知名称显示音符图标。 */
+/** Unknown names fall back to the music note icon. */
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   return (
     <svg

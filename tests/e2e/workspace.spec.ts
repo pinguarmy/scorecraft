@@ -11,16 +11,16 @@ test('real notation, digital audio, practice controls, correction, exports and l
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '从一页谱开始' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: /先试一页示例/ }).click();
+  await expect(page.getByRole('heading', { name: 'Start with a score' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-heading h2')).toHaveText(/First Light/);
   const demoId = await page.locator('.saved-document-list .active').locator('..').getAttribute('data-document-id');
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: '静音 Piano · 右手', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '静音 Piano · 左手', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mute Piano · Right hand', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect
     .poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms()), { timeout: 8000 })
     .toBeGreaterThan(0.001);
@@ -28,24 +28,24 @@ test('real notation, digital audio, practice controls, correction, exports and l
     rms: (window as any).__scorecraftAudioRms(),
     oscillatorStarts: (window as any).__scorecraftAudio.oscillatorStarts,
   }));
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('72');
-  await expect(page.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('72');
-  await page.getByRole('button', { name: '升高半音', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('72');
+  await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('72');
+  await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await expect(page.locator('#transpose')).toContainText('+1');
-  const mute = page.getByRole('button', { name: '静音 Piano · 左手', exact: true });
+  const mute = page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true });
   await mute.click();
-  await expect(page.getByRole('button', { name: '取消静音 Piano · 左手', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Unmute Piano · Left hand', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await page.getByRole('button', { name: /节拍器/ }).click();
-  await expect(page.getByRole('button', { name: /节拍器/ })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('spinbutton', { name: '循环起始小节' }).fill('2');
-  await page.getByRole('spinbutton', { name: '循环结束小节' }).fill('3');
-  await page.getByRole('button', { name: '循环这几小节' }).click();
-  await expect(page.getByRole('button', { name: '循环这几小节' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: '停止并回到开头' }).click();
+  await page.getByRole('button', { name: /Metronome/ }).click();
+  await expect(page.getByRole('button', { name: /Metronome/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
+  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Stop and return to the beginning' }).click();
   // Correct a specific note, then undo once and reapply, inspecting real XML on export.
   await ensureReviewDetails(page);
   await ensureNoteCorrection(page);
@@ -55,13 +55,13 @@ test('real notation, digital audio, practice controls, correction, exports and l
   await select.selectOption(firstId!);
   const originalMidi = Number(await page.locator('#correct-pitch').inputValue());
   await page.locator('#correct-pitch').selectOption(String(originalMidi + 2));
-  await page.getByRole('button', { name: '应用音高校正' }).click();
-  await expect(page.getByRole('status').filter({ hasText: '已将第' })).toBeVisible();
-  await page.getByRole('button', { name: /撤销校正/ }).click();
-  await expect(page.getByRole('status').filter({ hasText: '已撤销' })).toBeVisible();
+  await page.getByRole('button', { name: 'Apply pitch correction' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /Changed .+ to .+ in measure \d+\./ })).toBeVisible();
+  await page.getByRole('button', { name: /Undo correction/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Undid the last score edit.' })).toBeVisible();
   await select.selectOption(firstId!);
   await page.locator('#correct-pitch').selectOption(String(originalMidi + 2));
-  await page.getByRole('button', { name: '应用音高校正' }).click();
+  await page.getByRole('button', { name: 'Apply pitch correction' }).click();
   await mkdir('evidence/browser-exports', { recursive: true });
   const exports: { filename: string; bytes: number; header: string }[] = [];
   for (const format of ['MusicXML', 'MIDI', 'WAV']) {
@@ -84,9 +84,9 @@ test('real notation, digital audio, practice controls, correction, exports and l
     }
     exports.push({ filename: destination, bytes: bytes.length, header: bytes.subarray(0, 12).toString() });
   }
-  await page.getByRole('button', { name: '循环这几小节' }).click();
-  await page.getByRole('button', { name: '下一小节', exact: true }).click();
-  await expect(page.locator('.paper-footer')).toContainText('第 2 / 8 小节');
+  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await page.getByRole('button', { name: 'Next measure', exact: true }).click();
+  await expect(page.locator('.paper-footer')).toContainText('Measure 2 of 8');
   await page.screenshot({ path: 'evidence/desktop.png', fullPage: true });
   await page.reload();
   const demoBtn = page.locator(`.saved-document-list li[data-document-id="${demoId}"] button`);
@@ -105,17 +105,17 @@ test('real notation, digital audio, practice controls, correction, exports and l
   });
   // Samples are local HTTP assets, not an offline service-worker cache. Load
   // them once after a full reload, then verify playback with no network.
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.context().setOffline(true);
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.context().setOffline(false);
   expect(unexpectedRemoteRequests).toEqual([]);
   // Invalid files do not silently replace the current score with a demo.
-  await page.getByLabel('导入乐谱文件').setInputFiles({
+  await page.getByLabel('Import score file').setInputFiles({
     name: 'broken.musicxml',
     mimeType: 'application/xml',
     buffer: Buffer.from('<score-partwise><part>'),
@@ -142,7 +142,7 @@ test('real notation, digital audio, practice controls, correction, exports and l
 
 test('imports both MusicXML and compressed MXL without an OMR engine', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('导入乐谱文件').setInputFiles('public/samples/first-light.musicxml');
+  await page.getByLabel('Import score file').setInputFiles('public/samples/first-light.musicxml');
   await expect(page.locator('.score-heading h2')).toHaveText(/First Light/);
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   const xml = await readFile('public/samples/repeat-study.musicxml', 'utf8');
@@ -152,7 +152,7 @@ test('imports both MusicXML and compressed MXL without an OMR engine', async ({ 
     ),
     'score.musicxml': strToU8(xml),
   });
-  await page.getByLabel('导入乐谱文件').setInputFiles({
+  await page.getByLabel('Import score file').setInputFiles({
     name: 'repeat-study.mxl',
     mimeType: 'application/vnd.recordare.musicxml',
     buffer: Buffer.from(mxl),
@@ -170,9 +170,9 @@ test('a genuine PDF upload completes through the visible OMR workflow', async ({
     'Audiveris engine not available on this server; skipping genuine OMR PDF upload',
   );
   await page.goto('/');
-  await page.getByLabel('导入乐谱文件').setInputFiles('public/samples/first-light.pdf');
-  await expect(page.locator('.score-source')).toContainText('本地识别 · first-light.pdf', { timeout: 330_000 });
+  await page.getByLabel('Import score file').setInputFiles('public/samples/first-light.pdf');
+  await expect(page.locator('.score-source')).toContainText('Local scan · first-light.pdf', { timeout: 330_000 });
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: '识别结果已载入' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Scan results are ready.' })).toBeVisible();
   await page.screenshot({ path: 'evidence/recognized-pdf-desktop.png', fullPage: true });
 });

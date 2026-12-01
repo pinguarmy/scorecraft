@@ -16,10 +16,10 @@ const saved = (id: string, title: string): SavedDocumentMetadata => ({
   xmlBytes: 10,
 });
 
-test('libraryItemTitle falls back to 未命名乐谱 for blank titles only', () => {
-  assert.equal(libraryItemTitle(''), '未命名乐谱');
-  assert.equal(libraryItemTitle('   '), '未命名乐谱');
-  assert.equal(libraryItemTitle(undefined), '未命名乐谱');
+test('libraryItemTitle falls back to Untitled score for blank titles only', () => {
+  assert.equal(libraryItemTitle(''), 'Untitled score');
+  assert.equal(libraryItemTitle('   '), 'Untitled score');
+  assert.equal(libraryItemTitle(undefined), 'Untitled score');
   assert.equal(libraryItemTitle('晨光'), '晨光');
 });
 
@@ -28,8 +28,8 @@ test('library items never carry an empty title, so the open button has an access
   const states: Record<string, LibrarySaveState> = { c: { id: 'c', status: 'error', error: 'x' } };
   const items = buildLibraryItems([recent('a', '')], [saved('b', ' ')], states, new Map([['c', snapshot]]), []);
   assert.deepEqual(items.map((item) => [item.id, item.title]).sort(), [
-    ['a', '未命名乐谱'],
-    ['b', '未命名乐谱'],
-    ['c', '未命名乐谱'],
+    ['a', 'Untitled score'],
+    ['b', 'Untitled score'],
+    ['c', 'Untitled score'],
   ]);
 });

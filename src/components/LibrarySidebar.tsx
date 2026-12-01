@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/library-ui';
 import type { KeyboardEvent, RefObject } from 'react';
 import type { Health, ScanJob } from '../api/scorecraft';
 import { libraryItemStateLabels } from '../app/library-items';
@@ -11,7 +12,7 @@ type Props = {
   hasScore: boolean;
   expanded: boolean;
   onToggleExpanded: () => void;
-  /** 窄屏工具面板打开时设为 inert。 */
+  /** Disable the library while the narrow-screen tools dialog is open. */
   inert: boolean;
   importButtonRef: RefObject<HTMLButtonElement | null>;
   onChooseFile: () => void;
@@ -33,7 +34,7 @@ type Props = {
   onRefreshHealth: () => void;
 };
 
-/** 左侧“谱库与导入”：导入入口、我的乐谱、示例、谱库管理（扫描档案、识别服务、许可证）。 */
+/** Local library, import controls, demos, and library settings. */
 export function LibrarySidebar(props: Props) {
   const { hasScore, expanded, documents, activeDocumentId, scans } = props;
   const desktop = isDesktopApp();
@@ -47,45 +48,46 @@ export function LibrarySidebar(props: Props) {
   return (
     <aside
       className={`library ${hasScore ? 'has-active-score' : ''} ${expanded ? 'expanded' : ''}`}
-      aria-label="谱库与导入"
+      aria-label={t('Library and import')}
       inert={props.inert ? true : undefined}
     >
       <button className="mobile-library-toggle" aria-expanded={!hasScore || expanded} onClick={props.onToggleExpanded}>
-        我的乐谱与导入 {expanded ? '−' : '＋'}
+        {t('My scores and import')} <span aria-hidden="true">{expanded ? '−' : '+'}</span>
       </button>
       <div className="library-content">
         <div className="section-heading">
-          <span className="eyebrow">YOUR MUSIC DESK</span>
-          <span className="edition">01 / 谱库</span>
+          <span className="eyebrow">{t('YOUR MUSIC DESK')}</span>
+          <span className="edition">{t('01 / Library')}</span>
         </div>
-        <h1>从一页谱开始</h1>
+        <h1>{t('Start with a score')}</h1>
         <p className="library-intro">
-          打开乐谱，听一遍。
+          {t('Open a score and listen.')}
           <br />
-          把难的那一小节，慢慢练熟。
+          {t('Then slow down and practice the tricky measure.')}
         </p>
         <button ref={props.importButtonRef} className="button primary import-button" onClick={props.onChooseFile}>
           <Icon name="upload" />
-          导入乐谱<span>＋</span>
+          {t('Import score')}
+          <span aria-hidden="true">+</span>
         </button>
         <p className="file-hint">
-          MusicXML / MXL 直接打开
+          {t('MusicXML and MXL open directly')}
           <br />
-          PDF / 图片交给本地 Audiveris
+          {t('Audiveris reads PDFs and images on this device')}
         </p>
         <div className="import-drop" role="button" tabIndex={0} onClick={props.onChooseFile} onKeyDown={openOnKey}>
           <Icon name="file" size={24} />
-          <span>也可以把文件拖到这里</span>
-          <small>每次导入一份乐谱</small>
+          <span>{t('Or drop a file here')}</span>
+          <small>{t('One score at a time')}</small>
         </div>
         <div className="library-rule" />
         <section className="my-library">
           <div className="section-heading">
-            <h2>我的乐谱</h2>
+            <h2>{t('My scores')}</h2>
             <span className="small-count">{documents.length}</span>
           </div>
-          <button className="text-button" aria-label="刷新我的乐谱" onClick={props.onRefreshLibrary}>
-            刷新乐谱 ↻
+          <button className="text-button" aria-label={t('Refresh my scores')} onClick={props.onRefreshLibrary}>
+            {t('Refresh scores ↻')}
           </button>
           {props.libraryError && (
             <p className="scan-error" role="status">
@@ -97,7 +99,7 @@ export function LibrarySidebar(props: Props) {
               <li key={item.id} data-document-id={item.id}>
                 <button
                   className={activeDocumentId === item.id ? 'recent-item active' : 'recent-item'}
-                  aria-label={`打开乐谱：${item.title}`}
+                  aria-label={t('Open score: {title}', { title: item.title })}
                   onClick={() => props.onOpenDocument(item)}
                 >
                   <Icon name="file" />
@@ -105,37 +107,44 @@ export function LibrarySidebar(props: Props) {
                     <strong>{item.title}</strong>
                     <small>
                       {libraryItemStateLabels[item.state]}
-                      {item.jobId && scans.scanJobs.some((job) => job.id === item.jobId) ? ' · 含扫描档案' : ''}
+                      {item.jobId && scans.scanJobs.some((job) => job.id === item.jobId)
+                        ? ` · ${t('Includes archived scan')}`
+                        : ''}
                     </small>
                   </span>
-                  {item.state === 'unsaved' && <span className="unsaved-badge">未保存</span>}
+                  {item.state === 'unsaved' && <span className="unsaved-badge">{t('Unsaved')}</span>}
                 </button>
               </li>
             ))}
           </ul>
           {!documents.length && (
-            <p className="recent-empty">{props.sessionReady ? '打开的乐谱会统一留在这里。' : '正在恢复本机谱库…'}</p>
+            <p className="recent-empty">
+              {props.sessionReady ? t('Scores you open will appear here.') : t('Restoring your local library…')}
+            </p>
           )}
         </section>
         <button className="demo-link" onClick={() => props.onLoadDemo()}>
           <span className="demo-note">♫</span>
           <span>
-            <strong>先试一页示例</strong>
-            <small>First Light · 原创钢琴小品 / CC0</small>
+            <strong>{t('Try a sample score')}</strong>
+            <small>{t('First Light · Original piano piece / CC0')}</small>
           </span>
           <span>↗</span>
         </button>
         <button className="repeat-demo-link text-button" onClick={() => props.onLoadDemo(true)}>
-          试试反复练习示例 ↗
+          {t('Try the repeat practice sample ↗')}
         </button>
         <details className="library-management">
-          <summary>谱库管理与导入帮助</summary>
+          <summary>{t('Library settings and import help')}</summary>
           <p className="micro-copy">
-            乐谱保存在本机谱库；扫描原稿另按 {scans.scanRetention} 天保留。最近缓存不是完整备份。
+            {t(
+              'Scores stay in your local library. The scan archive keeps originals for {days} days. Recent history is not a full backup.',
+              { days: scans.scanRetention },
+            )}
           </p>
           {props.hasRecent && (
             <button className="text-button clear-history" onClick={props.onClearHistory}>
-              清除本地历史
+              {t('Clear local history')}
             </button>
           )}
           <ScanArchive
@@ -151,13 +160,17 @@ export function LibrarySidebar(props: Props) {
             onRefresh={props.onRefreshHealth}
           />
           <div className="library-foot">
-            不上传云端 · 无需账号
+            {t('No cloud uploads · No account needed')}
             <br />
-            <span>LOCAL-FIRST, NOTE BY NOTE.</span>
+            <span>{t('LOCAL-FIRST, NOTE BY NOTE.')}</span>
           </div>
           <details className="about-panel">
-            <summary>关于谱间 · AGPL-3.0 开源</summary>
-            <p>ScoreCraft 以 AGPL-3.0-or-later 许可提供，不提供任何担保。识别和播放结果需要人工核对。</p>
+            <summary>{t('About ScoreCraft · AGPL-3.0')}</summary>
+            <p>
+              {t(
+                'ScoreCraft is licensed under AGPL-3.0-or-later, without warranty. Check recognition and playback against the original score.',
+              )}
+            </p>
             <p>
               <a
                 href="/api/license"
@@ -165,17 +178,18 @@ export function LibrarySidebar(props: Props) {
                 rel={desktop ? undefined : 'noreferrer'}
                 download={desktop ? 'ScoreCraft-LICENSE.txt' : undefined}
               >
-                {desktop ? '下载完整许可证' : '阅读完整许可证 ↗'}
+                {desktop ? t('Download the full license') : t('Read the full license ↗')}
               </a>
               <br />
               <a href="/api/source" download>
-                下载本实例源码
+                {t('Download the source for this version')}
               </a>
             </p>
             <p>
-              乐谱和练习设置自动保存在本机谱库，保存失败会提示重试。浏览器最近历史仅缓存 4 份、每份最多 35
-              万字符，不是完整备份。清除最近历史不删除已保存的谱。扫描文件只交给本机 Audiveris，原始图片和 PDF
-              由扫描档案另保留 {scans.scanRetention} 天。重新打开不会自动播放。
+              {t(
+                'Scores and practice settings save automatically to your local library. If a save fails, you can retry. Recent history keeps up to four scores of up to 350,000 characters each in this browser. Clearing history leaves saved scores in the library. Only Audiveris on this device receives scanned files. The archive keeps original images and PDFs for {days} days. Reopening a score does not start playback.',
+                { days: scans.scanRetention },
+              )}
             </p>
           </details>
         </details>
@@ -186,7 +200,7 @@ export function LibrarySidebar(props: Props) {
 
 type EnginePanelProps = { health: Health | null; healthError: boolean; desktop: boolean; onRefresh: () => void };
 
-/** 本机 Audiveris 识别服务的状态；安装命令只提供给浏览器源码运行版。 */
+/** Only source installations need the setup command; desktop builds bundle Audiveris. */
 function EnginePanel({ health, healthError, desktop, onRefresh }: EnginePanelProps) {
   const copy = enginePanelCopy({ health, healthError, desktop });
   return (
@@ -194,15 +208,15 @@ function EnginePanel({ health, healthError, desktop, onRefresh }: EnginePanelPro
       <div className="engine-heading">
         <span className={`status-dot ${health?.engine.available ? 'ready' : ''}`} />
         <strong>{copy.title}</strong>
-        <button className="text-button" onClick={onRefresh} aria-label="重新检查识别服务">
+        <button className="text-button" onClick={onRefresh} aria-label={t('Check the recognition service again')}>
           ↻
         </button>
       </div>
       <p>{copy.description}</p>
       {copy.showSetup && health && (
         <details>
-          <summary>如何启用扫描识别</summary>
-          <p>{health.engine.detail || '运行 npm run setup:omr，完成后重启本地服务。'}</p>
+          <summary>{t('How to enable scan recognition')}</summary>
+          <p>{health.engine.detail || t('Run npm run setup:omr, then restart the local service.')}</p>
           <code>npm run setup:omr</code>
         </details>
       )}

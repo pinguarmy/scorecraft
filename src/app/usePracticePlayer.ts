@@ -5,26 +5,26 @@ import type { Score } from '../music';
 import type { PracticeSession } from '../practice/session';
 import type { createLibrarySaver } from '../practice/library';
 import type { SetNotice } from './types';
+import { t } from '../i18n/catalogs/app';
+import { getLocale, type Locale } from '../i18n/runtime';
 
 type Options = {
-  /** 切换乐谱期间为 true：播放器回调此时不写会话、不保存、不显示“预备拍已取消”。 */
+  /** Suppress saves and count-in cancellation notices while changing scores. */
   switchingRef: RefObject<boolean>;
   sessionRef: RefObject<PracticeSession | null>;
-  /** 总是指向最新一次渲染的 saveCurrent。 */
+  /** Always points to the latest saveCurrent callback. */
   saveRef: RefObject<() => void>;
   librarySaver: RefObject<ReturnType<typeof createLibrarySaver> | null>;
-  /** 打开乐谱的请求；卸载时一并中止。 */
+  /** Abort the active open request on unmount. */
   request: RefObject<AbortController | null>;
   scoreRef: RefObject<Score | null>;
   setNotice: SetNotice;
 };
 
 /**
- * 播放器实例及其回调状态：是否在播、音色加载、播放位置、预备拍。
- *
- * 回调里用 playingRef / countingRef / countEndedRef 读取最新值，
- * 以判断停止是否发生在预备拍中（或刚结束、尚未出声时），从而提示“预备拍已取消”。
- * 播放中每 5 秒保存一次位置；暂停、页面隐藏或关闭时立即保存并刷新保存队列。
+ * Track playback, instrument loading, position and count-in. Refs let callbacks distinguish
+ * a pause from cancelling a count-in before the first note. Save every five seconds during
+ * playback and flush on pause, page hide or close.
  */
 export function usePracticePlayer({
   switchingRef,
@@ -37,7 +37,8 @@ export function usePracticePlayer({
 }: Options) {
   const [playing, setPlaying] = useState(false);
   const [audioState, setAudioState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [audioMessage, setAudioMessage] = useState('');
+  const [audioDetail, setAudioDetail] = useState<{ locale: Locale; text: string } | null>(null);
+  const audioMessage = audioDetail?.locale === getLocale() ? audioDetail.text : '';
   const [position, setPosition] = useState(0);
   const [countInRemaining, setCountInRemaining] = useState<number | null>(null);
   const [countInCancelled, setCountInCancelled] = useState(false);
@@ -51,7 +52,7 @@ export function usePracticePlayer({
     const p = new ScorePlayer({
       onAudioState: (state, message) => {
         setAudioState(state);
-        setAudioMessage(message || '');
+        setAudioDetail(message ? { text: message, locale: getLocale() } : null);
       },
       onPosition: (beat) => {
         if (!countingRef.current && playingRef.current) countEndedRef.current = false;
@@ -117,7 +118,7 @@ export function usePracticePlayer({
     };
   }, []);
 
-  /** 切换乐谱时清除预备拍状态（与播放器的 stop 回调配合）。 */
+  /** Reset the count-in when switching scores, alongside the player's stop callback. */
   function resetCountIn() {
     countingRef.current = false;
     countEndedRef.current = false;
@@ -136,7 +137,10 @@ export function usePracticePlayer({
       if (playing || audioState === 'loading') player.current?.pause();
       else await player.current?.play();
     } catch (e) {
-      setNotice({ kind: 'error', text: `无法播放：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Could not play the score: {message}', { message: e instanceof Error ? e.message : String(e) }),
+      });
     }
   }, [playing, audioState]);
 

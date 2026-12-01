@@ -1,3 +1,5 @@
+import { t } from '../i18n/catalogs/music';
+import { apiFetch } from '../api/scorecraft';
 import { isValidDocId, type PracticeSession, type RecentDocument } from './session';
 
 export type SavedDocumentMetadata = {
@@ -25,20 +27,20 @@ export type LibrarySaveState = {
 };
 const MAX_XML_BYTES = 8 * 1024 * 1024;
 const endpoint = (id: string) => {
-  if (!isValidDocId(id) || id !== id.trim()) throw new Error('乐谱编号无效。');
+  if (!isValidDocId(id) || id !== id.trim()) throw new Error(t('Invalid score ID.'));
   return `/api/library/${encodeURIComponent(id)}`;
 };
 
 export class LibraryConflictError extends Error {
   status = 409;
-  constructor(message = '乐谱版本冲突：已被其他窗口更新，未覆盖较新版本。') {
+  constructor(message = t('Another window updated this score. The newer version was not overwritten.')) {
     super(message);
     this.name = 'LibraryConflictError';
   }
 }
 
 async function failure(response: Response): Promise<Error> {
-  let message = `本机谱库请求失败（HTTP ${response.status}）。`;
+  let message = t('Local library request failed (HTTP {status}).', { status: response.status });
   try {
     const body = await response.json();
     if (typeof body?.message === 'string') message = body.message;
@@ -54,7 +56,7 @@ async function checked(response: Response) {
 }
 function checkXml(xml: unknown): asserts xml is string {
   if (typeof xml !== 'string' || !xml.length || new TextEncoder().encode(xml).byteLength > MAX_XML_BYTES)
-    throw new Error('乐谱内容为空或超过本机谱库 8 MiB 上限。');
+    throw new Error(t('The score is empty or exceeds the local library limit of 8 MiB.'));
 }
 
 // Native IndexedDB Outbox Persistence for pending changes
@@ -78,9 +80,9 @@ function openOutboxDB(): Promise<IDBDatabase> {
   const idb = getIndexedDB();
   if (!idb) {
     if (typeof window === 'undefined') {
-      return Promise.reject(new Error('IndexedDB 在非浏览器环境中未提供'));
+      return Promise.reject(new Error(t('IndexedDB is unavailable outside the browser')));
     }
-    return Promise.reject(new Error('浏览器未启用或不支持 IndexedDB'));
+    return Promise.reject(new Error(t('IndexedDB is disabled or unsupported in this browser')));
   }
   return new Promise((resolve, reject) => {
     try {
@@ -92,9 +94,9 @@ function openOutboxDB(): Promise<IDBDatabase> {
         }
       };
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error('打开本地离线存储失败'));
+      request.onerror = () => reject(request.error || new Error(t('Could not open offline storage')));
     } catch (err) {
-      reject(err instanceof Error ? err : new Error('打开本地离线存储失败'));
+      reject(err instanceof Error ? err : new Error(t('Could not open offline storage')));
     }
   });
 }
@@ -121,8 +123,8 @@ export async function putOutboxEntry(entry: OutboxEntry): Promise<void> {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(OUTBOX_STORE_NAME, 'readwrite');
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error || new Error('写入本地离线快照失败'));
-        tx.onabort = () => reject(tx.error || new Error('写入本地离线快照被中止'));
+        tx.onerror = () => reject(tx.error || new Error(t('Could not write the offline snapshot')));
+        tx.onabort = () => reject(tx.error || new Error(t('Writing the offline snapshot was interrupted')));
         tx.objectStore(OUTBOX_STORE_NAME).put(entry);
       });
     } finally {
@@ -131,7 +133,7 @@ export async function putOutboxEntry(entry: OutboxEntry): Promise<void> {
   });
 }
 
-/** 修订号只在单个窗口内递增；成功保存时同时核对快照，避免删掉另一窗口的冲突修改。 */
+/** Revisions are local to a window. Compare snapshots before clearing another window's edits. */
 export async function deleteOutboxEntry(
   id: string,
   revision?: number,
@@ -160,14 +162,14 @@ export async function deleteOutboxEntry(
               deleted = true;
             }
           };
-          getReq.onerror = () => reject(getReq.error || new Error('读取本地快照失败'));
+          getReq.onerror = () => reject(getReq.error || new Error(t('Could not read the local snapshot')));
         } else {
           store.delete(id);
           deleted = true;
         }
         tx.oncomplete = () => resolve(deleted);
-        tx.onerror = () => reject(tx.error || new Error('清理本地快照失败'));
-        tx.onabort = () => reject(tx.error || new Error('清理本地快照被中止'));
+        tx.onerror = () => reject(tx.error || new Error(t('Could not remove the local snapshot')));
+        tx.onabort = () => reject(tx.error || new Error(t('Removing the local snapshot was interrupted')));
       });
     } finally {
       db.close();
@@ -185,7 +187,7 @@ export async function getOutboxEntry(id: string): Promise<OutboxEntry | null> {
         const tx = db.transaction(OUTBOX_STORE_NAME, 'readonly');
         const req = tx.objectStore(OUTBOX_STORE_NAME).get(id);
         req.onsuccess = () => resolve((req.result as OutboxEntry) || null);
-        req.onerror = () => reject(req.error || new Error('读取本地快照失败'));
+        req.onerror = () => reject(req.error || new Error(t('Could not read the local snapshot')));
       });
     } finally {
       db.close();
@@ -202,7 +204,7 @@ export async function listOutboxEntries(): Promise<OutboxEntry[]> {
       const tx = db.transaction(OUTBOX_STORE_NAME, 'readonly');
       const req = tx.objectStore(OUTBOX_STORE_NAME).getAll();
       req.onsuccess = () => resolve((req.result as OutboxEntry[]) || []);
-      req.onerror = () => reject(req.error || new Error('列出本地快照失败'));
+      req.onerror = () => reject(req.error || new Error(t('Could not list local snapshots')));
     });
   } finally {
     db.close();
@@ -229,16 +231,16 @@ export async function listOutboxDocuments(): Promise<RecentDocument[]> {
 }
 
 export async function listSavedDocuments(signal?: AbortSignal): Promise<SavedDocumentMetadata[]> {
-  const data = await checked(await fetch('/api/library', { signal }));
-  if (!Array.isArray(data.documents)) throw new Error('本机谱库列表格式无效。');
+  const data = await checked(await apiFetch('/api/library', { signal }));
+  if (!Array.isArray(data.documents)) throw new Error(t('Invalid local library list.'));
   return data.documents.map((item: SavedDocumentMetadata) => {
     if (!item || !isValidDocId(item.id) || typeof item.title !== 'string' || !Number.isFinite(item.updatedAt))
-      throw new Error('本机谱库条目格式无效。');
+      throw new Error(t('Invalid local library entry.'));
     return item;
   });
 }
 export async function getSavedDocument(id: string, signal?: AbortSignal): Promise<RemoteSavedDocument | null> {
-  const response = await fetch(endpoint(id), { signal });
+  const response = await apiFetch(endpoint(id), { signal });
   if (response.status === 404) return null;
   const item = await checked(response);
   if (
@@ -248,7 +250,7 @@ export async function getSavedDocument(id: string, signal?: AbortSignal): Promis
     typeof item.source !== 'string' ||
     !Number.isFinite(item.opened)
   )
-    throw new Error('已保存乐谱格式无效。');
+    throw new Error(t('Invalid saved score.'));
   checkXml(item.xml);
   // Session is deliberately untrusted until App has parsed the score and knows its actual bounds.
   return item as RemoteSavedDocument;
@@ -262,7 +264,7 @@ export async function saveSavedDocument(
   checkXml(document.xml);
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (ifMatch !== undefined) headers['If-Match'] = `"${ifMatch}"`;
-  const response = await fetch(`${endpoint(document.id)}${createOnly ? '?createOnly=1' : ''}`, {
+  const response = await apiFetch(`${endpoint(document.id)}${createOnly ? '?createOnly=1' : ''}`, {
     method: 'PUT',
     headers,
     body: JSON.stringify(document),
@@ -281,7 +283,7 @@ export async function patchSavedSession(
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (ifMatch !== undefined) headers['If-Match'] = `"${ifMatch}"`;
   return checked(
-    await fetch(`${endpoint(id)}/session`, {
+    await apiFetch(`${endpoint(id)}/session`, {
       method: 'PATCH',
       headers,
       body: JSON.stringify({ session, opened }),
@@ -349,13 +351,15 @@ export function createLibrarySaver(
       entry.outboxError = undefined;
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
-      entry.outboxError = `本地离线备份失败（${error.message}），请及时导出 MusicXML。`;
+      entry.outboxError = t('Offline backup failed ({detail}). Export a MusicXML copy now.', { detail: error.message });
       onOutboxError?.(id, error);
       if (entry.failed || entry.conflict) {
         onState({
           id,
           status: entry.conflict ? 'conflict' : 'error',
-          error: entry.conflict ? '乐谱版本冲突：已被其他窗口更新，未覆盖较新版本。' : '保存到本机谱库失败。',
+          error: entry.conflict
+            ? t('Another window updated this score. The newer version was not overwritten.')
+            : t('Could not save to the local library.'),
           outboxError: entry.outboxError,
         });
       }
@@ -375,7 +379,9 @@ export function createLibrarySaver(
           if (entry.revision === currentRevision && !entry.pending) {
             try {
               await deleteOutboxEntry(id, currentRevision, document);
-            } catch {}
+            } catch {
+              // The library copy is saved even if its offline snapshot cannot be removed.
+            }
           }
           if (!entry.pending) onState({ id, status: 'saved', receipt: entry.receipt, outboxError: entry.outboxError });
           continue;
@@ -399,7 +405,9 @@ export function createLibrarySaver(
           if (entry.revision === currentRevision && !entry.pending) {
             try {
               await deleteOutboxEntry(id, currentRevision, document);
-            } catch {}
+            } catch {
+              // The library copy is saved even if its offline snapshot cannot be removed.
+            }
           }
 
           if (!entry.pending) onState({ id, status: 'saved', receipt: entry.receipt, outboxError: entry.outboxError });
@@ -413,7 +421,7 @@ export function createLibrarySaver(
             onState({
               id,
               status: 'error',
-              error: error instanceof Error ? error.message : '保存到本机谱库失败。',
+              error: error instanceof Error ? error.message : t('Could not save to the local library.'),
               outboxError: entry.outboxError,
             });
           }
