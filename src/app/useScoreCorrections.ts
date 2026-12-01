@@ -112,7 +112,7 @@ export function useScoreCorrections({
       setNotice({
         kind: 'info',
         text: t(
-          'Title and composer saved. MusicXML and MIDI exports will use the new title. Your document ID and practice settings are unchanged.',
+          'Title and composer updated. MusicXML and MIDI exports will use the new title. Your document ID and practice settings are unchanged.',
         ),
       });
     } catch (e) {

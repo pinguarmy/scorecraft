@@ -133,6 +133,13 @@ export function useScoreOpening({
     if (!stillCurrent()) return;
     const pending = await findPendingSnapshot(id);
     if (!stillCurrent()) return;
+    if (pending === null) {
+      throw new Error(
+        t(
+          'Could not check browser drafts. To protect unsaved changes, open a saved copy from My scores or restore browser storage and reload.',
+        ),
+      );
+    }
     try {
       if (!pending) {
         remote = await getSavedDocument(id, controller.signal);
@@ -380,7 +387,9 @@ export function useScoreOpening({
       const parsed = await readScore(saved.xml, 'saved.musicxml');
       if (!stillCurrent()) return;
       if (pending?.knownUpdatedAt !== undefined) librarySaver.current?.setKnownVersion(id, pending.knownUpdatedAt);
-      if (!pending) {
+      if (pending === null) {
+        library.markPreview(id);
+      } else if (!pending) {
         libraryStates.current.delete(id);
         librarySaver.current?.setSaved(
           {

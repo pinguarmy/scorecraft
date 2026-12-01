@@ -104,6 +104,10 @@ export const t = createTranslator({
   'Check the local service.': '请检查本机服务。',
   'Saving…': '正在保存…',
   'Matches the local library copy': '与本机谱库中的版本一致',
+  'Browser drafts are unavailable. You can still open saved copies to practice. Restore browser storage and reload to recover drafts.':
+    '无法读取浏览器草稿。你仍可打开已保存的乐谱练习。恢复浏览器存储后，重新加载页面即可找回草稿。',
+  'Saved copy only. Changes you make here will not be saved to the library.':
+    '当前打开的是已保存的版本。本页的更改不会保存到谱库。',
   'Overwrite saved copy': '覆盖保存',
   'Retry save': '重试保存',
   'This score is too large for recent history. Check the local library status above to see if it was saved. The scan archive keeps originals for {days} days.':

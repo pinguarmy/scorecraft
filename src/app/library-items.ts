@@ -107,6 +107,7 @@ export function buildLibraryItems(
     });
   }
   for (const [id, state] of Object.entries(saveStates)) {
+    if (state.status === 'preview') continue;
     const doc = snapshots.get(id);
     if (!doc) continue;
     items.set(id, {

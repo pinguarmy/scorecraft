@@ -88,14 +88,16 @@ export const t = createTranslator({
   'Opening the archived scan…': '正在打开扫描档案…',
   'Could not open the archived scan: {message}': '扫描档案打开失败：{message}',
   'Your unsaved changes from the last session are still available.': '上次未保存的更改已保留。',
-  'The local library is unavailable. Your browser history is still available.': '本机谱库暂不可用，浏览器历史仍保留。',
+  'Could not check browser drafts. To protect unsaved changes, open a saved copy from My scores or restore browser storage and reload.':
+    '无法检查浏览器草稿。为保护未保存的更改，请从「我的乐谱」打开已保存的版本，或恢复浏览器存储后重新加载。',
+  'Could not copy recent scores to the local library: {message}': '无法将近期乐谱复制到本机谱库：{message}',
   'Browser storage is full. You can still practice this score. Export it as MusicXML to keep a copy.':
     '浏览器存储空间不足。这份乐谱仍可练习，请导出 MusicXML 保存。',
-  'Recent history cleared. Your saved scores and archived scans are unchanged. This score will still save to the local library.':
-    '已清除最近打开历史。已保存的谱和服务器扫描档案均未删除，本页仍会保存到本机谱库。',
+  'Recent history cleared. Your saved scores and archived scans are unchanged.':
+    '已清除最近打开历史。已保存的谱和扫描档案均未删除。',
   'The local library is unavailable.': '本机谱库暂不可用。',
-  'Title and composer saved. MusicXML and MIDI exports will use the new title. Your document ID and practice settings are unchanged.':
-    '已保存曲名与作者，文档编号和练习设置不变。MusicXML 与 MIDI 导出会使用新曲名。',
+  'Title and composer updated. MusicXML and MIDI exports will use the new title. Your document ID and practice settings are unchanged.':
+    '已更新曲名与作者，文档编号和练习设置不变。MusicXML 与 MIDI 导出会使用新曲名。',
   'Could not save changes: {error}': '保存失败：{error}',
   'Choose a valid starting measure, a whole number from 1 to 32 for the top number, and a supported bottom number.':
     '请选择有效起点小节、1 至 32 的整数分子和支持的拍号分母。',
