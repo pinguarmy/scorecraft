@@ -19,9 +19,13 @@
 ```sh
 npm run desktop:stage:mac
 npm run desktop:package:mac
-# Windows x64 便携版
+# Intel Mac：两个命令均加 -- x64
+# Windows x64 安装程序和便携版
 npm run desktop:stage:win
-npm run desktop:package:win
+npm run desktop:package:win:installer
+# Ubuntu x64：在 Linux 上构建 .deb
+npm run desktop:stage:linux
+npm run desktop:package:linux
 ```
 
 准备命令下载并校验固定版本的上游发行件。打包命令生成前端、桌面主进程和当前版本的应用源码 ZIP，再装入对应平台的 JVM、引擎、英文模型、演奏采样和示例。生成的文件应位于 `desktop-release/`。发行包、下载缓存、谱库、配置和扫描原件不得添加到 Git。

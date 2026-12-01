@@ -6,7 +6,16 @@
 
 桌面发行包自带播放器、录音采样、Audiveris 和它需要的 Java 与英文识别模型。不需要另外装 Node、Java 或 Chrome。打开应用后，点「先试一页示例」，或者把自己的乐谱拖进左侧谱库。识谱在本机运行，不需要登录或联网。
 
-Mac 选择与芯片匹配的 `.dmg`，打开并把 ScoreCraft 拖进「应用程序」。Windows x64 的便携版请先**完整解压** ZIP，再双击其中的 `ScoreCraft.exe`；不要单独移走 EXE。`scorecraft-source.zip` 是给开发者的源码，不是桌面版。构建和发行说明见[桌面版指南](<docs/DESKTOP.md>)。
+在[下载页](https://github.com/pinguarmy/scorecraft/releases/latest)找与你的系统和处理器匹配的文件：
+
+| 电脑 | 选哪个文件 | 怎么打开 |
+| --- | --- | --- |
+| Mac（M 系列） | `mac-arm64.dmg` 结尾 | 打开镜像，把 ScoreCraft 拖进「应用程序」 |
+| Mac（Intel） | `mac-x64.dmg` 结尾 | 同上 |
+| Windows（Intel / AMD 64 位） | `win-x64-setup.exe` 结尾 | 双击安装；也可以选便携 ZIP，完整解压后打开 `ScoreCraft.exe` |
+| Ubuntu 桌面（Intel / AMD 64 位） | `linux-amd64.deb` 结尾 | 用系统软件安装器打开，然后从应用菜单启动 |
+
+`scorecraft-source.zip` 是源码，不是桌面应用。安装、备份与维护者构建说明见[桌面版指南](<docs/DESKTOP.md>)。
 
 ## 先跑起来
 

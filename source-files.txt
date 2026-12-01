@@ -123,6 +123,7 @@ scripts/desktop/jai-omission.mjs
 scripts/desktop/java-distribution-source.mjs
 scripts/desktop/java-distribution.mjs
 scripts/desktop/package.mjs
+scripts/desktop/release-checksums.mjs
 scripts/desktop/smoke-checksums.mjs
 scripts/desktop/smoke.mjs
 scripts/desktop/stage-linux-omr.mjs
