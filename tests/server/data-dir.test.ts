@@ -68,7 +68,10 @@ test('a libraryDir outside the project directory is refused', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'scorecraft-data-dir-'));
   const outside = await mkdtemp(path.join(os.tmpdir(), 'scorecraft-data-outside-'));
   try {
-    await assert.rejects(createApp({ root, engine, libraryDir: path.join(outside, 'library') }), /项目目录内/);
+    await assert.rejects(
+      createApp({ root, engine, libraryDir: path.join(outside, 'library') }),
+      /inside the project directory/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });

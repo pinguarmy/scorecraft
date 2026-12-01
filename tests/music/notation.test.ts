@@ -18,8 +18,8 @@ test('authored TAB with explicit pitch plays normal source notes and discloses t
     score.parts[0].notes.map((note) => [note.midi, note.beat, note.duration]),
     [[67, 0, 1]],
   );
-  assert.ok(score.warnings.some((warning) => warning.includes('吉他技巧')));
-  assert.ok(!score.warnings.some((warning) => warning.includes('未提供明确音高')));
+  assert.ok(score.warnings.some((warning) => warning.includes('Bends, slides, hammer-ons, pull-offs and harmonics')));
+  assert.ok(!score.warnings.some((warning) => warning.includes('without a pitch')));
   assert.match(score.xml, /<fret>3<\/fret>/);
   assert.match(score.xml, /<bend-alter>2<\/bend-alter>/);
 });
@@ -31,7 +31,11 @@ test('authored position-only TAB skips missing pitches with explicit warning, ne
   const score = await readScore(xml);
   assert.equal(score.parts[0].notes.length, 0);
   assert.equal(score.totalBeats, 4);
-  assert.ok(score.warnings.some((warning) => warning.includes('六线谱') && warning.includes('不会根据调弦推测')));
+  assert.ok(
+    score.warnings.some(
+      (warning) => warning.includes('tablature') && warning.includes('does not infer pitch from tuning'),
+    ),
+  );
   assert.match(score.xml, /<staff-tuning/);
   assert.match(score.xml, /<fret>3<\/fret>/);
 });
@@ -46,5 +50,5 @@ test('authored GM percussion import retains explicit drum mapping without TAB fa
     score.parts[0].notes.map((note) => [note.midi, note.percussion, note.duration]),
     [[36, 36, 1]],
   );
-  assert.ok(!score.warnings.some((warning) => warning.includes('六线谱') || warning.includes('吉他技巧')));
+  assert.ok(!score.warnings.some((warning) => warning.includes('tablature') || warning.includes('Bends, slides')));
 });

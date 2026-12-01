@@ -6,6 +6,7 @@ import { createApp } from '../server/app.js';
 import { createAudiverisEngine } from '../server/engine.js';
 import { prepareDataRoot } from '../server/job-files.js';
 import { bundledEngineOptions } from './engine-launch.mjs';
+import { nativeMessage } from './native-locale.mjs';
 import { APP_ORIGIN, SCHEME, createProtocolHandler, isAppBlobURL, isAppURL } from './runtime-protocol.mjs';
 
 protocol.registerSchemesAsPrivileged([
@@ -23,10 +24,14 @@ let shutdownComplete = false;
 let startup;
 let runtime;
 
+function showNativeError(key) {
+  dialog.showErrorBox('ScoreCraft', nativeMessage(key, app.isReady() ? app.getLocale() : undefined));
+}
+
 function configureUserData() {
   const override = process.env.SCORECRAFT_DESKTOP_USER_DATA;
   if (override !== undefined && !path.isAbsolute(override)) {
-    throw new Error('SCORECRAFT_DESKTOP_USER_DATA 必须是绝对路径。');
+    throw new Error('SCORECRAFT_DESKTOP_USER_DATA must be an absolute path.');
   }
   const userData = path.resolve(override ?? app.getPath('userData'));
   mkdirSync(userData, { recursive: true, mode: 0o700 });
@@ -49,7 +54,7 @@ function desktopEngine(userData) {
     });
   } catch {
     console.error('[desktop engine probe] bundled engine layout unavailable');
-    const detail = '内置识谱组件不完整。请重新安装 ScoreCraft。';
+    const detail = 'The bundled recognition engine is incomplete. Please reinstall ScoreCraft.';
     return {
       health: async () => ({ available: false, name: 'Audiveris', detail }),
       recognize: async () => {
@@ -150,7 +155,7 @@ function showWindow() {
   void win.loadURL(`${APP_ORIGIN}/`).catch((error) => {
     if (shuttingDown || win.isDestroyed()) return;
     console.error('Could not load ScoreCraft:', error);
-    dialog.showErrorBox('ScoreCraft', '无法打开乐谱工作台。请重新启动 ScoreCraft。');
+    showNativeError('openWorkspace');
     app.quit();
   });
 }
@@ -197,13 +202,13 @@ try {
       .catch((error) => {
         console.error('Could not start ScoreCraft:', error);
         if (!shuttingDown) {
-          dialog.showErrorBox('ScoreCraft', '无法启动本地乐谱工作台。请检查安装文件和本机数据目录。');
+          showNativeError('startWorkspace');
           app.quit();
         }
       });
   }
 } catch (error) {
   console.error('Could not configure ScoreCraft:', error);
-  dialog.showErrorBox('ScoreCraft', '无法打开本机数据目录。请检查目录权限。');
+  showNativeError('openData');
   app.exit(1);
 }

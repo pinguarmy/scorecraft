@@ -18,8 +18,8 @@ export type ConfigurablePlayer = Pick<
 >;
 
 /**
- * 切换乐谱时一次性把整份练习设置交给播放器，再定位到保存的位置。
- * 之后的单项变化由 usePracticeSettings 中的 effect 同步。
+ * Load all practice settings before seeking to the saved position. Subsequent changes
+ * are applied by usePracticeSettings.
  */
 export function configurePlayer(p: ConfigurablePlayer | null, next: Score, session: PracticeSession) {
   if (!p) return;

@@ -1,31 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
-/** 与 styles 中窄屏断点一致。 */
+/** Keep in sync with the narrow-screen breakpoint in the stylesheet. */
 const COMPACT_QUERY = '(max-width: 999px)';
 
-/** 此刻是否为窄屏布局。异步流程结束时要用它，而不是流程开始那次渲染里的 compactLayout。 */
+/** Async handlers need the current layout, not the layout from their first render. */
 export const isCompactLayout = () => window.matchMedia(COMPACT_QUERY).matches;
 
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], summary, [tabindex="0"]';
 
-/** practice：当前练习；tools：当前练习下方的声音、校对、导出（不展开任何一项）；其余为对应分区并展开。 */
+/** The tools target scrolls below practice without expanding any one section. */
 export type ToolsSection = 'practice' | 'tools' | 'review' | 'sound' | 'export';
 
-/** 窄屏面板（.inspector-settings）的 id，供触发按钮的 aria-controls 使用。 */
+/** The mobile panel's ID is also used by its trigger's aria-controls attribute. */
 export const TOOLS_PANEL_ID = 'practice-tools';
 
 /**
- * 窄屏布局下的“练习与工具”底部面板：
- * 跟踪断点、打开时锁定页面滚动并把焦点限制在面板内，关闭后焦点回到打开它的按钮。
- * 宽屏下 openTools 只负责展开对应分区并滚动过去。
+ * On narrow screens, lock page scrolling and keep focus inside the open tools panel,
+ * then return focus to its trigger. On wide screens, scroll to the requested section.
  */
 export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) {
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [compactLayout, setCompactLayout] = useState(isCompactLayout);
-  // openTools 常被长时间的异步流程（识别、打开扫描）在结束时调用，那时它来自较早的渲染；
-  // 面板是否打开从这个同步副本读取。
+  // Scan completion can call openTools from an earlier render. Read the current panel state.
   const openRef = useRef(false);
   openRef.current = mobileToolsOpen;
   const toolsRef = useRef<HTMLDivElement>(null);
@@ -47,7 +45,7 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
     const panel = toolsRef.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    // 可聚焦元素：可见，且不在已折叠的 <details> 里（折叠分区自身的 summary 除外）。
+    // A collapsed section exposes only its own summary to the focus trap.
     const focusable = () =>
       Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((element) => {
         if (!element.checkVisibility()) return false;
@@ -96,7 +94,7 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
     };
   }, [compactLayout, mobileToolsOpen]);
 
-  /** 打开（窄屏）或滚动到（宽屏）指定分区，并展开对应的 <details>。 */
+  /** Open the panel or scroll to the section, and expand its details. */
   function openTools(section: ToolsSection = 'practice') {
     const compact = isCompactLayout();
     if (!openRef.current) {
@@ -137,7 +135,7 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
     );
   }
 
-  /** 窄屏且面板打开时，面板外的区域设为 inert。 */
+  /** Content outside an open mobile panel is inert. */
   const sheetOpen = compactLayout && mobileToolsOpen;
 
   return {

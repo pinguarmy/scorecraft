@@ -4,14 +4,14 @@ import { createAuthoredScoreXml } from './helpers/workspace';
 
 async function openDemo(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: /先试一页示例/ }).click();
+  await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-heading h2')).toContainText('First Light');
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
 }
 
 test('tempo and loop fields keep what is typed and settle it on Enter or leaving the field', async ({ page }) => {
   await openDemo(page);
-  const tempo = page.getByRole('spinbutton', { name: '速度', exact: true });
+  const tempo = page.getByRole('spinbutton', { name: 'Tempo', exact: true });
   const paperMeta = page.locator('.paper-meta');
   await expect(tempo).toHaveValue('88');
 
@@ -38,18 +38,18 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   await tempo.press('Enter');
   await expect(tempo).toHaveValue('240');
   await expect(paperMeta).toContainText('240 BPM');
-  await expect(page.getByRole('alert').filter({ hasText: '已改为 240' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Changed to 240.' })).toBeVisible();
   await expect(tempo).toHaveAttribute('aria-invalid', 'true');
 
   // Cleared and left: the current value comes back.
   await tempo.fill('');
   await tempo.blur();
   await expect(tempo).toHaveValue('240');
-  await expect(page.getByRole('alert').filter({ hasText: '已恢复为 240' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Restored to 240.' })).toBeVisible();
 
   // Loop end below the start stays as typed until settled; it is not rewritten mid-typing.
-  const start = page.getByRole('spinbutton', { name: '循环起始小节' });
-  const end = page.getByRole('spinbutton', { name: '循环结束小节' });
+  const start = page.getByRole('spinbutton', { name: 'Loop start measure' });
+  const end = page.getByRole('spinbutton', { name: 'Loop end measure' });
   await start.fill('5');
   await expect(end).toHaveValue('5');
   await end.click();
@@ -58,13 +58,15 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   await expect(end).toHaveValue('1');
   await end.press('Enter');
   await expect(end).toHaveValue('5');
-  await expect(page.locator('#loop-range-error')).toContainText('结束小节：请输入 5 至 8 的整数，已改为 5。');
+  await expect(page.locator('#loop-range-error')).toHaveText(
+    'End measure: Enter a whole number from 5 to 8. Changed to 5.',
+  );
   await end.press('ControlOrMeta+a');
   await end.pressSequentially('7');
   await expect(end).toHaveValue('7');
   await expect(page.locator('#loop-range-error')).toHaveCount(0);
-  await page.getByRole('button', { name: '循环这几小节', exact: true }).click();
-  await expect(page.locator('.practice-state')).toContainText('循环 5 至 7 小节');
+  await page.getByRole('button', { name: 'Loop these measures', exact: true }).click();
+  await expect(page.locator('.practice-state')).toContainText('Loop measures 5 to 7');
 });
 
 test('scan retention text follows the period the server reports', async ({ page }) => {
@@ -77,25 +79,29 @@ test('scan retention text follows the period the server reports', async ({ page 
   );
   await page.goto('/');
   await page.locator('.library-management > summary').click();
-  await expect(page.locator('.library-management > p.micro-copy')).toContainText('扫描原稿另按 3 天保留');
+  await expect(page.locator('.library-management > p.micro-copy')).toContainText(
+    'The scan archive keeps originals for 3 days.',
+  );
   await page.locator('.about-panel > summary').click();
-  await expect(page.locator('.about-panel')).toContainText('由扫描档案另保留 3 天');
-  await expect(page.locator('.library')).not.toContainText('7 天');
+  await expect(page.locator('.about-panel')).toContainText('The archive keeps original images and PDFs for 3 days.');
+  await expect(page.locator('.library')).not.toContainText('7 days');
 
   const title = `Retention Large ${randomUUID()}`;
-  await page.getByLabel('导入乐谱文件').setInputFiles({
+  await page.getByLabel('Import score file').setInputFiles({
     name: `${title}.musicxml`,
     mimeType: 'application/xml',
     buffer: Buffer.from(createAuthoredScoreXml(title, { largePadding: true })),
   });
   await expect(page.locator('.score-heading h2')).toHaveText(title);
-  await expect(page.locator('.library-save-status small')).toContainText('原始扫描另按 3 天保留');
+  await expect(page.locator('.library-save-status small')).toContainText(
+    'The scan archive keeps originals for 3 days.',
+  );
 });
 
 test('a score reopened unchanged from the library does not claim to be saving', async ({ page }) => {
   await openDemo(page);
   const status = page.locator('.library-save-status > span');
-  await expect(status).toHaveText('已保存到本机谱库');
+  await expect(status).toHaveText('Saved to local library');
   const id = await page.locator('.saved-document-list li:has(.recent-item.active)').getAttribute('data-document-id');
   expect(id).toBeTruthy();
 
@@ -133,12 +139,12 @@ test('a score reopened unchanged from the library does not claim to be saving', 
   await page.locator(`li[data-document-id="${id}"] button`).click();
   await expect(page.locator('.score-heading h2')).toContainText('First Light');
   await page.waitForTimeout(500);
-  await expect(status).not.toHaveText('正在保存…');
-  await expect(status).toHaveText('与本机谱库中的版本一致');
+  await expect(status).not.toHaveText('Saving…');
+  await expect(status).toHaveText('Matches the local library copy');
   await page.evaluate(() => {
     (window as unknown as { releaseOutbox?: boolean }).releaseOutbox = true;
   });
-  await expect(status).toHaveText('已保存到本机谱库');
+  await expect(status).toHaveText('Saved to local library');
 });
 
 test('recognition that finishes after the window narrows opens the phone tools sheet', async ({ page }) => {
@@ -174,7 +180,7 @@ test('recognition that finishes after the window narrows opens the phone tools s
       body: JSON.stringify(
         finished
           ? { id: jobId, status: 'done', resultUrl: `/api/jobs/${jobId}/score`, warnings: [] }
-          : { id: jobId, status: 'running', message: '第 1 页' },
+          : { id: jobId, status: 'running', message: 'Page 1' },
       ),
     }),
   );
@@ -188,16 +194,16 @@ test('recognition that finishes after the window narrows opens the phone tools s
   const health = page.waitForResponse((response) => response.url().endsWith('/api/health'));
   await page.goto('/');
   await health;
-  await expect(page.locator('.engine-heading strong')).toHaveText('Audiveris 已就绪');
+  await expect(page.locator('.engine-heading strong')).toHaveText('Audiveris is ready');
 
-  await page.getByLabel('导入乐谱文件').setInputFiles({
+  await page.getByLabel('Import score file').setInputFiles({
     name: 'narrowed.png',
     mimeType: 'image/png',
     buffer: Buffer.from('mock image payload'),
   });
-  await expect(page.locator('.job-status')).toContainText('Audiveris 正在识别');
+  await expect(page.locator('.job-status')).toContainText('Audiveris is reading the score');
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('button', { name: '当前练习', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Current practice', exact: true })).toBeVisible();
   finished = true;
 
   await expect(page.locator('.score-heading h2')).toHaveText(title);
@@ -211,8 +217,8 @@ test('recognition that finishes after the window narrows opens the phone tools s
 test('the two dock buttons announce a dialog and open it where their labels say', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openDemo(page);
-  const practiceButton = page.getByRole('button', { name: '当前练习', exact: true });
-  const toolsButton = page.getByRole('button', { name: '工具', exact: true });
+  const practiceButton = page.getByRole('button', { name: 'Current practice', exact: true });
+  const toolsButton = page.getByRole('button', { name: 'Tools', exact: true });
   for (const button of [practiceButton, toolsButton]) {
     await expect(button).toHaveAttribute('aria-haspopup', 'dialog');
     await expect(button).toHaveAttribute('aria-controls', 'practice-tools');
@@ -222,7 +228,7 @@ test('the two dock buttons announce a dialog and open it where their labels say'
   await toolsButton.click();
   const sheet = page.locator('#practice-tools[role="dialog"]');
   await expect(sheet).toBeVisible();
-  // "工具" lands on the tool sections below the current practice, without choosing one of them.
+  // "Tools" lands on the tool sections below the current practice, without choosing one of them.
   await expect(sheet.locator('details.sound-settings > summary')).toBeInViewport();
   await expect(sheet.locator('details.review-settings')).not.toHaveAttribute('open', '');
   await expect(sheet.locator('details.sound-settings')).not.toHaveAttribute('open', '');
@@ -239,8 +245,8 @@ test('a field that was focused but not edited follows outside changes and never 
   page,
 }) => {
   await openDemo(page);
-  const tempo = page.getByRole('spinbutton', { name: '速度', exact: true });
-  const slider = page.getByLabel('调整速度');
+  const tempo = page.getByRole('spinbutton', { name: 'Tempo', exact: true });
+  const slider = page.getByLabel('Adjust tempo');
   const paperMeta = page.locator('.paper-meta');
   await expect(tempo).toHaveValue('88');
 
@@ -265,8 +271,8 @@ test('a field that was focused but not edited follows outside changes and never 
 
 test('a hint that appears on leaving a field does not swallow the click that caused it', async ({ page }) => {
   await openDemo(page);
-  const end = page.getByRole('spinbutton', { name: '循环结束小节' });
-  const loop = page.getByRole('button', { name: '循环这几小节' });
+  const end = page.getByRole('spinbutton', { name: 'Loop end measure' });
+  const loop = page.getByRole('button', { name: 'Loop these measures' });
   await expect(loop).toHaveAttribute('aria-pressed', 'false');
 
   // First Light has 8 measures, so 34 is corrected to 8 when the field loses focus. The hint is inserted
@@ -278,5 +284,5 @@ test('a hint that appears on leaving a field does not swallow the click that cau
 
   await expect(loop).toHaveAttribute('aria-pressed', 'true');
   await expect(end).toHaveValue('8');
-  await expect(page.locator('#loop-range-error')).toContainText('已改为 8');
+  await expect(page.locator('#loop-range-error')).toContainText('Changed to 8.');
 });

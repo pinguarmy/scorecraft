@@ -86,7 +86,7 @@ function midiMessages(bytes: Uint8Array) {
 test('registry matches exact IDs and local sample manifests with no pretend ensemble or synth fallback', async () => {
   assert.equal(DEFAULT_INSTRUMENT, 'piano-bright');
   assert.equal(INSTRUMENTS.length, 8);
-  assert.equal(INSTRUMENTS.find((item) => item.id === 'strings')?.label, '弦乐·小提琴');
+  assert.equal(INSTRUMENTS.find((item) => item.id === 'strings')?.label, 'Strings (violin)');
   const manifest = JSON.parse(await readFile('public/audio/instruments/source-manifest.json', 'utf8'));
   const context = ctx();
   for (const id of ['guitar-acoustic', 'guitar-electric', 'bass-electric', 'strings'] as const) {
@@ -169,7 +169,7 @@ test('explicit synth composite and electronic GM drums terminate children and sk
     scheduleInstrumentNote(audio, context.destination as unknown as AudioNode, drums, { midi: 60, velocity: 80 }, 0, 1),
     null,
   );
-  assert.match(getInstrumentWarnings(fixture(), { melody: 'drums' })[0], /不会自动/);
+  assert.match(getInstrumentWarnings(fixture(), { melody: 'drums' })[0], /does not turn melodies into drum patterns/);
 });
 
 test('sample load failures do not cross instruments, are retryable and unknown IDs reject', async () => {
@@ -179,12 +179,15 @@ test('sample load failures do not cross instruments, are retryable and unknown I
     globalThis.fetch = async () => {
       throw new Error('test unavailable');
     };
-    await assert.rejects(loadInstrumentBank(asAudio(context), 'guitar-acoustic'), /采样加载失败/);
+    await assert.rejects(
+      loadInstrumentBank(asAudio(context), 'guitar-acoustic'),
+      /Could not load samples for Acoustic guitar/,
+    );
   } finally {
     globalThis.fetch = oldFetch;
   }
   assert.equal((await loadInstrumentBank(asAudio(context), 'guitar-acoustic')).samples?.length, 13);
-  await assert.rejects(loadInstrumentBank(asAudio(context), 'unknown' as 'strings'), /未知/);
+  await assert.rejects(loadInstrumentBank(asAudio(context), 'unknown' as 'strings'), /Unknown instrument/);
 });
 
 test('MIDI selected programs and drum channel preserve simultaneous pitched and percussion notes', () => {
@@ -242,5 +245,5 @@ test('structured unpitched parsing uses per-instrument midi-unpitched rather tha
     parsed.parts[0].notes.map((note) => note.percussion),
     [36, 38],
   );
-  assert.ok(parsed.warnings.some((warning) => warning.includes('未猜测鼓件')));
+  assert.ok(parsed.warnings.some((warning) => warning.includes('no explicit midi-unpitched drum number')));
 });

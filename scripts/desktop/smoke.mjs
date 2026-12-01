@@ -63,6 +63,9 @@ function cleanEnvironment(userData) {
   return {
     ...env,
     PATH: userData,
+    LANG: 'en_US.UTF-8',
+    LC_ALL: 'en_US.UTF-8',
+    LANGUAGE: 'en_US:en',
     SCORECRAFT_DESKTOP_USER_DATA: userData,
     SCORECRAFT_DESKTOP_ENGINE_DIAGNOSTICS: '1',
   };
@@ -162,12 +165,12 @@ async function verifyPlayback(page, output) {
   page.on('response', (response) => responses.push({ url: response.url(), status: response.status() }));
   await page.addInitScript({ path: path.join(root, 'scripts/inspect-audio.mjs') });
   await page.reload({ timeout: startupTimeout });
-  await expect(page.getByRole('heading', { name: '从一页谱开始' })).toBeVisible();
-  await page.getByRole('button', { name: /先试一页示例/ }).click();
+  await expect(page.getByRole('heading', { name: 'Start with a score' })).toBeVisible();
+  await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-heading h2')).toHaveText(/First Light/);
   await expect(page.locator('.score-render-host svg').first()).toBeVisible();
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 30_000 });
   await expect
     .poll(() => page.evaluate(() => window.__scorecraftAudioRms()), { timeout: 15_000 })
     .toBeGreaterThan(0.001);
@@ -177,7 +180,7 @@ async function verifyPlayback(page, output) {
     live.every((event) => event.type === 'sample'),
     'demo must not fall back to synthesized notes',
   );
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   assert.ok(
     responses.some(({ url, status }) => url.startsWith(appUrl) && /\/assets\/[^/]+\.js$/.test(url) && status === 200),
   );
@@ -235,7 +238,7 @@ async function recognize(page, engine, filename) {
     (error) => ({ error }),
   );
   try {
-    await page.getByLabel('导入乐谱文件').setInputFiles(path.join(root, 'public/samples', filename));
+    await page.getByLabel('Import score file').setInputFiles(path.join(root, 'public/samples', filename));
     await expect
       .poll(
         async () => {
@@ -248,7 +251,7 @@ async function recognize(page, engine, filename) {
     const { jobs } = await getJSON(page, '/api/jobs');
     const job = jobs.find((job) => job.originalName === filename);
     assert.equal(job.status, 'done', `${filename}: ${JSON.stringify(job)}`);
-    await expect(page.locator('.score-source')).toHaveText(`本地识别 · ${filename}`);
+    await expect(page.locator('.score-source')).toHaveText(`Local scan · ${filename}`);
     await expect(page.locator('.score-render-host svg').first()).toBeVisible();
     const { data } = await getBytes(page, job.resultUrl);
     controller.abort();
@@ -336,6 +339,7 @@ async function run(executable, output, profile) {
   async function launch() {
     app = await electron.launch({
       executablePath: executable,
+      args: ['--lang=en-US'],
       cwd: profile,
       env: cleanEnvironment(profile),
       acceptDownloads: true,
@@ -358,7 +362,7 @@ async function run(executable, output, profile) {
       if (/^https?:/i.test(request.url())) errors.push(`Non-bundled HTTP request: ${request.url()}`);
     });
     await expect(page).toHaveURL(appUrl, { timeout: startupTimeout });
-    await expect(page.getByRole('heading', { name: '从一页谱开始' })).toBeVisible({ timeout: startupTimeout });
+    await expect(page.getByRole('heading', { name: 'Start with a score' })).toBeVisible({ timeout: startupTimeout });
     return { engine, page, errors };
   }
 
@@ -382,9 +386,9 @@ async function run(executable, output, profile) {
     assert.notEqual(scans['first-light.pdf'].id, scans['first-light.png'].id);
     const savedId = scans['first-light.png'].id;
     const title = 'Desktop smoke · restored PNG';
-    await page.getByRole('button', { name: '编辑曲名', exact: true }).click();
-    await page.getByLabel('曲名', { exact: true }).fill(title);
-    await page.getByRole('button', { name: '保存曲名与作者', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
+    await page.getByLabel('Score title', { exact: true }).fill(title);
+    await page.getByRole('button', { name: 'Save title and composer', exact: true }).click();
     await expect
       .poll(async () => (await getJSON(page, '/api/library')).documents.find((doc) => doc.jobId === savedId)?.title)
       .toBe(title);
@@ -394,9 +398,9 @@ async function run(executable, output, profile) {
     const second = await launch();
     const { jobs } = await getJSON(second.page, '/api/jobs');
     for (const { id } of Object.values(scans)) assert.ok(jobs.some((job) => job.id === id && job.status === 'done'));
-    await second.page.getByRole('button', { name: `打开乐谱：${title}`, exact: true }).click();
+    await second.page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
     await expect(second.page.locator('.score-heading h2')).toHaveText(title);
-    await expect(second.page.locator('.score-source')).toHaveText('本地识别 · first-light.png');
+    await expect(second.page.locator('.score-source')).toHaveText('Local scan · first-light.png');
     await expect(second.page.locator('.score-render-host svg').first()).toBeVisible();
     assert.deepEqual(second.errors, []);
     await second.page.screenshot({ path: path.join(output, 'restored-score.png') });

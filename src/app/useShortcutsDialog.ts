@@ -8,8 +8,8 @@ type Options = {
 };
 
 /**
- * 键盘快捷键对话框：打开时 Tab 在对话框内循环、Esc 关闭，关闭后焦点回到打开前的元素。
- * 从窄屏工具面板里打开时，先关闭面板，并把焦点归还目标设为“当前练习”按钮。
+ * Keep Tab inside the shortcuts dialog; Escape closes it and returns focus. If the mobile
+ * tools panel launched it, close that panel and return focus to the practice trigger.
  */
 export function useShortcutsDialog({ sheetOpen, setMobileToolsOpen, practiceTriggerRef }: Options) {
   const [showKeys, setShowKeys] = useState(false);
@@ -45,7 +45,7 @@ export function useShortcutsDialog({ sheetOpen, setMobileToolsOpen, practiceTrig
     };
   }, [showKeys]);
 
-  /** “?” 按钮与“键盘快捷键 ↗”链接：切换对话框。 */
+  /** Toggle the dialog from its button or link. */
   function toggleKeys() {
     if (!showKeys) {
       shortcutTrigger.current = sheetOpen ? practiceTriggerRef.current : (document.activeElement as HTMLElement | null);
@@ -54,7 +54,7 @@ export function useShortcutsDialog({ sheetOpen, setMobileToolsOpen, practiceTrig
     setShowKeys((v) => !v);
   }
 
-  /** 按 “?” 键打开对话框。 */
+  /** Open the dialog with the question-mark shortcut. */
   const openFromKeyboard = useCallback(() => {
     shortcutTrigger.current = document.activeElement as HTMLElement | null;
     setShowKeys(true);

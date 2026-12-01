@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/practice-ui';
 import type { RefObject } from 'react';
 import type { Score } from '../music';
 import { noteLabel, pitchName } from '../app/score-helpers';
@@ -17,7 +18,6 @@ type Props = {
   corrections: ScoreCorrections;
 };
 
-/** “识谱校对”：核对提示、未闭合八度线、拍号、声部名称、音高校正与撤销。 */
 export function ReviewPanel({
   reviewRef,
   score,
@@ -30,19 +30,24 @@ export function ReviewPanel({
   return (
     <details ref={reviewRef} id="review-settings" className="practice-disclosure review-settings">
       <summary>
-        识谱校对<small>{original ? '原稿 · 音符 · 拍号' : '音符 · 拍号 · 名称'}</small>
+        {t('Review score')}
+        <small>{original ? t('Original · Notes · Meter') : t('Notes · Meter · Names')}</small>
       </summary>
       <div className="review-intro">
-        <p>对照原稿核对音高、拍号与名称。试听顺畅不代表识别正确。</p>
+        <p>
+          {t(
+            'Check pitches, time signatures and names against the original. Even a score that sounds right can contain recognition errors.',
+          )}
+        </p>
         {original && (
           <button className="button quiet full-width" onClick={onShowOriginal}>
-            查看原稿对照
+            {t('Compare with original')}
           </button>
         )}
       </div>
       {score && reviewWarnings.length > 0 && (
         <section className="score-warnings">
-          <h3>这份谱的核对与播放提示 · {reviewWarnings.length} 项</h3>
+          <h3>{t('Review and playback notes ({count})', { count: reviewWarnings.length })}</h3>
           <ul>
             {reviewWarnings.map((warning, index) => (
               <li key={index}>{warning}</li>
@@ -62,13 +67,17 @@ export function ReviewPanel({
         history={corrections.history}
       />
       <details className="practice-disclosure capability-settings">
-        <summary>播放还原范围</summary>
+        <summary>{t('What playback supports')}</summary>
         <section className="inspector-section">
           <p className="inspector-copy">
-            支持基础音高、时值与声部练习。各声部可选择不同音色同时演奏，默认明亮钢琴。不模拟原谱的真实人声演唱。
+            {t(
+              'Practice individual parts or play them together to hear their pitches and rhythms. Each part can have its own instrument. The default is bright piano. Vocal parts play as instruments, not sung voices.',
+            )}
           </p>
           <p className="micro-copy">
-            复杂表达记号未完整还原，装饰音、奏法、渐强渐弱和踏板等以这份谱的播放提示为准。听起来流畅不代表识别无误。
+            {t(
+              'Playback may omit ornaments, articulations, gradual changes in volume or pedal markings. Check the playback notes for this score. Smooth playback does not rule out recognition errors.',
+            )}
           </p>
         </section>
       </details>
@@ -77,21 +86,31 @@ export function ReviewPanel({
 }
 
 function OctaveShiftCheck({ score, octaves }: { score: Score | null; octaves: ScoreCorrections['octaves'] }) {
-  if (!(octaves.openCount > 0)) return <p className="micro-copy">未发现未闭合八度线；仍需核对其他内容。</p>;
+  if (!(octaves.openCount > 0))
+    return <p className="micro-copy">{t('Every octave line has an end. Other markings still need checking.')}</p>;
   return (
     <>
-      <p className="micro-copy">发现 {octaves.openCount} 处未闭合八度线。排版兼容不表示这些线识别正确。</p>
+      <p className="micro-copy">
+        {t(
+          'Octave lines missing an end: {count}. They may look right on the page even if recognition missed a marking.',
+          { count: octaves.openCount },
+        )}
+      </p>
       <button className="button quiet full-width" disabled={!score} onClick={() => octaves.setConfirming(true)}>
-        移除未闭合八度线
+        {t('Remove unclosed octave lines')}
       </button>
       {octaves.confirming && (
-        <div className="scan-delete-confirm" role="group" aria-label="确认移除未闭合八度线">
-          <p>仅在对照原谱确认没有这些线后移除，可撤销，不改音高。只修改浏览器校正版，不修改原始扫描。</p>
+        <div className="scan-delete-confirm" role="group" aria-label={t('Confirm removal of unclosed octave lines')}>
+          <p>
+            {t(
+              'Remove these lines only if they are absent from the original. This changes the corrected copy in your browser, not the pitches or the original scan. You can undo it.',
+            )}
+          </p>
           <button className="text-button" onClick={() => void octaves.remove()}>
-            确认移除
+            {t('Confirm removal')}
           </button>
           <button className="text-button" onClick={() => octaves.setConfirming(false)}>
-            取消
+            {t('Cancel')}
           </button>
         </div>
       )}
@@ -108,14 +127,18 @@ function MeterCorrectionForm({ score, meter }: { score: Score | null; meter: Sco
         meter.request();
       }}
     >
-      <h3>拍号校正</h3>
-      <p className="micro-copy">请按原谱填写，从所选小节开始生效，保留后续已有拍号变化。</p>
+      <h3>{t('Time signature correction')}</h3>
+      <p className="micro-copy">
+        {t(
+          'Enter the time signature from the original. It takes effect at the selected measure. Later time signature changes stay in place.',
+        )}
+      </p>
       <div className="meter-fields">
         <label>
-          起点小节
+          {t('Starting measure')}
           <input
             type="number"
-            aria-label="拍号起点小节"
+            aria-label={t('Time signature starting measure')}
             min={1}
             max={score?.measures.length || 1}
             step={1}
@@ -125,10 +148,10 @@ function MeterCorrectionForm({ score, meter }: { score: Score | null; meter: Sco
           />
         </label>
         <label>
-          分子
+          {t('Numerator')}
           <input
             type="number"
-            aria-label="拍号分子"
+            aria-label={t('Time signature numerator')}
             min={1}
             max={32}
             step={1}
@@ -138,9 +161,9 @@ function MeterCorrectionForm({ score, meter }: { score: Score | null; meter: Sco
           />
         </label>
         <label>
-          分母
+          {t('Denominator')}
           <select
-            aria-label="拍号分母"
+            aria-label={t('Time signature denominator')}
             value={meter.beatType}
             disabled={!score}
             onChange={(e) => meter.change('beatType', Number(e.target.value))}
@@ -154,19 +177,21 @@ function MeterCorrectionForm({ score, meter }: { score: Score | null; meter: Sco
         </label>
       </div>
       <button type="submit" className="button quiet full-width" disabled={!score}>
-        校正拍号
+        {t('Correct time signature')}
       </button>
       {meter.confirming && (
-        <div className="scan-delete-confirm" role="group" aria-label="确认拍号校正">
+        <div className="scan-delete-confirm" role="group" aria-label={t('Confirm time signature correction')}>
           <p>
-            仅修改拍号和小节边界，不会自动修复音符时值；后续原有拍号变化保留，可撤销。将从第 {meter.measure} 小节改为{' '}
-            {meter.beats}/{meter.beatType}，应用到所有源声部。
+            {t(
+              'Apply {beats}/{beatType} to all source parts from measure {measure}? This changes the time signature and measure boundaries, but not note durations or later time signature changes. You can undo it.',
+              { beats: meter.beats, beatType: meter.beatType, measure: meter.measure },
+            )}
           </p>
           <button type="button" className="text-button" onClick={() => void meter.apply()}>
-            确认校正拍号
+            {t('Apply time signature')}
           </button>
           <button type="button" className="text-button" onClick={() => meter.setConfirming(false)}>
-            取消
+            {t('Cancel')}
           </button>
         </div>
       )}
@@ -177,7 +202,7 @@ function MeterCorrectionForm({ score, meter }: { score: Score | null; meter: Sco
 function PartNameEditor({ score, partNames }: { score: Score | null; partNames: ScoreCorrections['partNames'] }) {
   return (
     <section className="inspector-section part-names">
-      <h3>声部名称</h3>
+      <h3>{t('Part names')}</h3>
       {score?.parts
         .filter((part) => part.sourcePartId)
         .map((part) => (
@@ -186,10 +211,10 @@ function PartNameEditor({ score, partNames }: { score: Score | null; partNames: 
               <span>{part.name}</span>
               <button
                 className="text-button"
-                aria-label={`更改声部名称 ${part.name}`}
+                aria-label={t('Rename {name}', { name: part.name })}
                 onClick={() => partNames.begin(part.id)}
               >
-                改名
+                {t('Rename')}
               </button>
             </div>
             {partNames.renamingPartId === part.id && (
@@ -200,7 +225,7 @@ function PartNameEditor({ score, partNames }: { score: Score | null; partNames: 
                 }}
               >
                 <label>
-                  声部名称
+                  {t('Part name')}
                   <input
                     value={partNames.draft}
                     maxLength={120}
@@ -208,10 +233,10 @@ function PartNameEditor({ score, partNames }: { score: Score | null; partNames: 
                   />
                 </label>
                 <button className="button quiet" type="submit">
-                  保存声部名称
+                  {t('Save part name')}
                 </button>
                 <button className="text-button" type="button" onClick={() => partNames.setRenamingPartId(null)}>
-                  取消
+                  {t('Cancel')}
                 </button>
               </form>
             )}
@@ -232,10 +257,10 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history }: NoteCorr
   const { selectedNote, visibleNotes, editPitch } = notes;
   return (
     <section className="review-note-section">
-      <h3>音符校正</h3>
+      <h3>{t('Note correction')}</h3>
       <section className="inspector-section correction-section">
         <label className="field-label" htmlFor="note-select">
-          第 {currentMeasureIndex + 1} 小节的音符
+          {t('Notes in measure {measure}', { measure: currentMeasureIndex + 1 })}
         </label>
         <select
           id="note-select"
@@ -243,10 +268,10 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history }: NoteCorr
           disabled={!score}
           onChange={(e) => notes.selectNote(e.target.value)}
         >
-          <option value="">选择一个音符</option>
+          <option value="">{t('Select a note')}</option>
           {selectedNote && !visibleNotes.some((n) => n.id === selectedNote.id) && (
             <option value={selectedNote.id}>
-              第 {selectedNote.measure} 小节 · {noteLabel(score, selectedNote)}
+              {t('Measure {measure} · {note}', { measure: selectedNote.measure, note: noteLabel(score, selectedNote) })}
             </option>
           )}
           {visibleNotes.map((note) => (
@@ -258,14 +283,19 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history }: NoteCorr
         {selectedNote ? (
           <div className="note-editor">
             <div className="note-original">
-              <span>原音高</span>
+              <span>{t('Original pitch')}</span>
               <strong>{pitchName(selectedNote.midi)}</strong>
               <small>
-                时值 {selectedNote.duration} 拍 · MIDI {selectedNote.midi}
+                {t(
+                  selectedNote.duration === 1
+                    ? 'Duration: {duration} beat · MIDI {midi}'
+                    : 'Duration: {duration} beats · MIDI {midi}',
+                  { duration: selectedNote.duration, midi: selectedNote.midi },
+                )}
               </small>
             </div>
             <label className="field-label" htmlFor="correct-pitch">
-              改为 <span>{pitchName(editPitch)}</span>
+              {t('Change to')} <span>{pitchName(editPitch)}</span>
             </label>
             <select id="correct-pitch" value={editPitch} onChange={(e) => notes.setEditPitch(Number(e.target.value))}>
               {Array.from({ length: 128 }, (_, midi) => (
@@ -279,16 +309,16 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history }: NoteCorr
               onClick={() => void notes.correct()}
               disabled={selectedNote.midi === editPitch}
             >
-              应用音高校正
+              {t('Apply pitch correction')}
             </button>
           </div>
         ) : (
           <div className="note-placeholder">
             <Icon name="pen" size={24} />
             <span>
-              从上方列表精确选择音符。
+              {t('Choose a note from the list above.')}
               <br />
-              点击谱面可辅助定位。
+              {t('Click the score to help locate it.')}
             </span>
           </div>
         )}
@@ -298,9 +328,14 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history }: NoteCorr
           onClick={() => void history.undoCorrection()}
         >
           <Icon name="undo" size={14} />
-          撤销校正{history.undo.length ? ` · ${history.undo.length}` : ''}
+          {t('Undo correction')}
+          {history.undo.length ? ` · ${history.undo.length}` : ''}
         </button>
-        <p className="micro-copy">按原调校正，保留最近 12 次修改。暂不编辑节奏、连线或布局。</p>
+        <p className="micro-copy">
+          {t(
+            'Edit pitches in the original key. You can undo the last 12 changes. Rhythm, ties, slurs and layout can’t be edited here.',
+          )}
+        </p>
       </section>
     </section>
   );

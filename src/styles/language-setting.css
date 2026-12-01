@@ -1,0 +1,40 @@
+.language-setting {
+  display: inline-grid;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.language-setting select {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+}
+
+html:lang(en) .brand-name,
+html:lang(en) .masthead-note {
+  letter-spacing: normal;
+}
+
+@media (max-width: 570px) {
+  .masthead-actions > .local-badge {
+    display: none;
+  }
+  .masthead,
+  .masthead-actions {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 360px) {
+  .masthead {
+    padding-inline: 12px;
+  }
+  .brand {
+    gap: 6px;
+  }
+}

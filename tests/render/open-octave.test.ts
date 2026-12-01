@@ -18,10 +18,6 @@ for (const closed of [false, true]) {
     assert.equal(result.octaveDrawn, true);
     assert.deepEqual(result.octaveEndMeasures, [2]);
     assert.deepEqual(result.cursor, { sourceBeat: 4, measure: 2 });
-    if (closed) assert.deepEqual(result.warnings, []);
-    else {
-      assert.equal(result.warnings.length, 1);
-      assert.match(result.warnings[0], /八度移位线缺少结束标记/);
-    }
+    assert.equal(result.openOctaveShifts, closed ? 0 : 1);
   });
 }

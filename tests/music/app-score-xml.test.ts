@@ -52,7 +52,7 @@ test('editScoreMetadata edits existing elements in place and keeps unrelated met
   const doc = parse(result);
   assert.equal(doc.getElementsByTagName('work').length, 1);
   assert.equal(text(result, 'work-number'), '7');
-  assert.equal(text(result, 'work-title'), '未命名乐谱');
+  assert.equal(text(result, 'work-title'), 'Untitled score');
   const creators = Array.from(doc.getElementsByTagName('creator'));
   assert.deepEqual(
     creators.map((el) => [el.getAttribute('type'), el.textContent?.length]),
@@ -66,7 +66,10 @@ test('editScoreMetadata edits existing elements in place and keeps unrelated met
 
 test('editScoreMetadata rejects a document the parser marked as broken', () => {
   const broken: XmlDom = { ...dom, parse: () => dom.parse('<html><parsererror>bad</parsererror></html>') };
-  assert.throws(() => editScoreMetadata(bare, { title: 'a', composer: 'b' }, broken), /无法解析/);
+  assert.throws(
+    () => editScoreMetadata(bare, { title: 'a', composer: 'b' }, broken),
+    /Could not parse the original MusicXML/,
+  );
 });
 
 test('readInitialMeter reads the first time signature and falls back to 4/4 values', () => {
@@ -99,20 +102,20 @@ test('score helpers derive labels, measure position and practice summary', async
   assert.equal(measureIndexAt(score, second - 0.0005), 1);
   assert.equal(measureIndexAt(score, second - 0.01), 0);
   const note = score.parts[0].notes[1];
-  assert.match(noteLabel(score, note), /^D4 · .+ · 第 1 拍$/);
+  assert.equal(noteLabel(score, note), 'D4 · Part 1 · beat 1');
 
   const [p1, p2] = score.parts.map((part) => part.id);
   assert.deepEqual(effectiveMutedParts(score, p1, []), [p2]);
   assert.deepEqual(effectiveMutedParts(score, null, [p2]), [p2]);
   const base = { score, solo: null, muted: [], loop: false, loopStart: 1, loopEnd: 2, transpose: 0 };
-  assert.deepEqual(practiceSummary(base), { text: '全部声部 · 整首播放 · 原调', allPartsMuted: false });
+  assert.deepEqual(practiceSummary(base), { text: 'All parts · Full score · Original key', allPartsMuted: false });
   assert.equal(
     practiceSummary({ ...base, muted: [p2], loop: true, transpose: 2 }).text,
-    '已静音 1 部 · 循环 1 至 2 小节 · 移调 +2 半音',
+    'Muted: 1 · Loop measures 1 to 2 · Transposition (semitones): +2',
   );
   assert.equal(practiceSummary({ ...base, muted: [p1, p2] }).allPartsMuted, true);
   assert.equal(practiceSummary({ ...base, muted: [p1, p2], solo: p1 }).allPartsMuted, false);
-  assert.equal(practiceSummary({ ...base, score: null }).text, '全部声部 · 整首播放 · 原调');
+  assert.equal(practiceSummary({ ...base, score: null }).text, 'All parts · Full score · Original key');
 });
 
 test('tempo presets and export filenames', () => {

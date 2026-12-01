@@ -1,7 +1,9 @@
+import { t } from '../i18n/catalogs/library-ui';
+import { useLocale } from '../i18n/react';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { MouseEvent } from 'react';
 import { OpenSheetMusicDisplay, CursorType } from 'opensheetmusicdisplay';
-import { openOctaveShiftWarnings, syncSourceCursor, alignCursorToSvg } from './render-compat';
+import { countOpenOctaveShifts, syncSourceCursor, alignCursorToSvg } from './render-compat';
 import type { CanonicalMeasure } from './render-compat';
 import {
   arrangeScorePages,
@@ -13,6 +15,13 @@ import {
 import type { FollowMode } from './score-follow';
 
 const SCORE_CURSOR_OPTIONS = [{ type: CursorType.ThinLeft, color: '#bd4d35', alpha: 0.85, follow: false }];
+const INVALID_XML = 'The MusicXML file is not valid XML.';
+
+function labelScorePages(container: HTMLElement) {
+  for (const page of container.querySelectorAll<HTMLElement>(':scope > [data-score-page]')) {
+    page.setAttribute('aria-label', t('Score page {page}', { page: page.dataset.scorePage! }));
+  }
+}
 
 export type ScoreViewProps = {
   xml: string;
@@ -42,7 +51,8 @@ export default function ScoreView({
   const [loading, setLoading] = useState(false);
   const [renderRevision, setRenderRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [renderWarnings, setRenderWarnings] = useState<string[]>([]);
+  const [openOctaves, setOpenOctaves] = useState(0);
+  const locale = useLocale();
   const generationRef = useRef(0);
   const isMountedRef = useRef(true);
   const followState = useRef(freshFollowState());
@@ -108,7 +118,7 @@ export default function ScoreView({
     }
     setLoading(true);
     setError(null);
-    setRenderWarnings([]);
+    setOpenOctaves(0);
 
     const initAndRender = async () => {
       const container = containerRef.current;
@@ -138,7 +148,7 @@ export default function ScoreView({
         osmd.EngravingRules.CursorIgnoreRepetitions = true;
         // User input is XML, never a URL for OSMD to fetch.
         const document = new DOMParser().parseFromString(xml, 'application/xml');
-        if (document.getElementsByTagName('parsererror').length) throw new Error('MusicXML 不能解析为有效 XML。');
+        if (document.getElementsByTagName('parsererror').length) throw new Error(INVALID_XML);
         await osmd.load(document);
 
         // Check if obsolete
@@ -146,7 +156,7 @@ export default function ScoreView({
           return;
         }
 
-        setRenderWarnings(openOctaveShiftWarnings(osmd.Sheet));
+        setOpenOctaves(countOpenOctaveShifts(osmd.Sheet));
         osmd.render();
         const pages = arrangeScorePages(container, followMode);
         setPageCount(pages.length || 1);
@@ -167,13 +177,18 @@ export default function ScoreView({
         if (isMountedRef.current && generationRef.current === currentGeneration) {
           setLoading(false);
           const msg = err instanceof Error ? err.message : String(err);
-          setError(`五线谱排版失败：${msg}`);
+          setError(msg);
         }
       }
     };
 
     void initAndRender();
   }, [xml, followMode]);
+
+  // Update the OSMD page labels without rebuilding the notation or resetting the cursor.
+  useEffect(() => {
+    if (containerRef.current) labelScorePages(containerRef.current);
+  }, [locale, renderRevision]);
 
   // Position / cursor synchronization without reloading
   useEffect(() => {
@@ -212,6 +227,7 @@ export default function ScoreView({
           try {
             osmd.render();
             const pages = arrangeScorePages(container, latest.current.followMode);
+            labelScorePages(container);
             setPageCount(pages.length || 1);
             if (osmd.cursor) positionCursor();
           } catch {
@@ -227,7 +243,7 @@ export default function ScoreView({
       if (resizeTimer) window.clearTimeout(resizeTimer);
       observer.disconnect();
     };
-  }, []);
+  }, [positionCursor]);
 
   // Handle click on score: map click to measure / note beat for seeking
   const handleClick = useCallback(
@@ -291,24 +307,27 @@ export default function ScoreView({
     <div className="score-view" style={{ background: '#fffdf8' }}>
       {loading && (
         <div className="score-render-message" role="status">
-          正在排版五线谱…
+          {t('Laying out the score…')}
         </div>
       )}
-      {renderWarnings.length > 0 && (
-        <div className="notice" role="status" aria-label="乐谱排版兼容提示">
-          {renderWarnings.map((warning) => (
-            <p key={warning}>{warning}</p>
-          ))}
+      {openOctaves > 0 && (
+        <div className="notice" role="status" aria-label={t('Score layout warnings')}>
+          <p>
+            {t(
+              'Octave shifts without an end marker: {count}. The lines extend to the end of the score, but playback uses the pitches in the file. Check the original score.',
+              { count: openOctaves },
+            )}
+          </p>
         </div>
       )}
       {error && (
         <div className="score-render-error" role="alert">
-          {error}
+          {t('Could not render the score: {detail}', { detail: error === INVALID_XML ? t(INVALID_XML) : error })}
         </div>
       )}
       {followMode === 'page' && !error && (
         <nav
-          aria-label="乐谱翻页"
+          aria-label={t('Score page navigation')}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -320,7 +339,7 @@ export default function ScoreView({
         >
           <button
             type="button"
-            aria-label="上一页乐谱"
+            aria-label={t('Previous score page')}
             disabled={pageNumber <= 1}
             onClick={() => {
               const page = Math.max(1, pageNumber - 1);
@@ -328,14 +347,12 @@ export default function ScoreView({
               setPageNumber(page);
             }}
           >
-            ← 上一页
+            {t('← Previous page')}
           </button>
-          <span aria-live="polite">
-            第 {pageNumber} / {pageCount} 页
-          </span>
+          <span aria-live="polite">{t('Page {current} of {total}', { current: pageNumber, total: pageCount })}</span>
           <button
             type="button"
-            aria-label="下一页乐谱"
+            aria-label={t('Next score page')}
             disabled={pageNumber >= pageCount}
             onClick={() => {
               const page = Math.min(pageCount, pageNumber + 1);
@@ -343,14 +360,14 @@ export default function ScoreView({
               setPageNumber(page);
             }}
           >
-            下一页 →
+            {t('Next page →')}
           </button>
         </nav>
       )}
       <div
         ref={containerRef}
         className="score-render-host"
-        aria-label={followMode === 'page' ? '横向翻页乐谱' : '连续滚动乐谱'}
+        aria-label={followMode === 'page' ? t('Horizontal score pages') : t('Continuous scrolling score')}
         onScroll={(e) => {
           if (followMode !== 'page') return;
           const container = e.currentTarget;

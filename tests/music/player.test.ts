@@ -117,13 +117,13 @@ const score: Score = {
   parts: [
     {
       id: 'right',
-      name: '右手',
+      name: 'Right hand',
       instrument: 0,
       notes: [{ id: 'a', partId: 'right', measure: 1, beat: 0, duration: 4, midi: 69, velocity: 80 }],
     },
     {
       id: 'left',
-      name: '左手',
+      name: 'Left hand',
       instrument: 0,
       notes: [{ id: 'b', partId: 'left', measure: 1, beat: 0, duration: 4, midi: 57, velocity: 80 }],
     },

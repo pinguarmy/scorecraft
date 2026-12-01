@@ -1,3 +1,4 @@
+import { reply } from './messages.js';
 import { timingSafeEqual } from 'node:crypto';
 import type { RequestHandler } from 'express';
 
@@ -25,11 +26,11 @@ export function requestGuard(desktopProxyToken?: string): RequestHandler {
     try {
       host = new URL(`http://${req.headers.host ?? ''}`);
     } catch {
-      res.status(403).json({ message: '仅允许本机访问。' });
+      res.status(403).json({ message: reply(res, 'localOnly') });
       return;
     }
     if (!loopback(host.hostname)) {
-      res.status(403).json({ message: '仅允许本机访问。' });
+      res.status(403).json({ message: reply(res, 'localOnly') });
       return;
     }
     if (expected) {
@@ -58,11 +59,11 @@ export function requestGuard(desktopProxyToken?: string): RequestHandler {
           /* reject malformed origin */
         }
         if (!allowed) {
-          res.status(403).json({ message: '拒绝其他网站访问本机识谱服务。' });
+          res.status(403).json({ message: reply(res, 'otherSite') });
           return;
         }
       } else if (req.headers['sec-fetch-site'] === 'cross-site') {
-        res.status(403).json({ message: '拒绝跨站请求。' });
+        res.status(403).json({ message: reply(res, 'crossSite') });
         return;
       }
     }

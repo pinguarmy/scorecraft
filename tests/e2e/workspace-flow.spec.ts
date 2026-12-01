@@ -26,55 +26,55 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await page.goto('/');
 
     // 1. Import authored unique score
-    await page.getByLabel('导入乐谱文件').setInputFiles({
+    await page.getByLabel('Import score file').setInputFiles({
       name: `${title}.musicxml`,
       mimeType: 'application/xml',
       buffer: Buffer.from(xml),
     });
     await expect(page.locator('.score-heading h2')).toHaveText(title);
 
-    // 2. Left side: '我的乐谱' list deduplication & stable IDs
+    // 2. Left side: 'My scores' list deduplication & stable IDs
     const libraryList = page.locator('.saved-document-list');
     await expect(libraryList).toBeVisible();
     const docItems = libraryList.locator('li[data-document-id]');
     await expect(docItems.first()).toBeVisible();
 
     // Verify deduplication: exactly 1 li for this document
-    const matchingDocs = libraryList.locator(`li:has(button[aria-label="打开乐谱：${title}"])`);
+    const matchingDocs = libraryList.locator(`li:has(button[aria-label="Open score: ${title}"])`);
     await expect(matchingDocs).toHaveCount(1);
     const docId = await matchingDocs.getAttribute('data-document-id');
     expect(docId).toBeTruthy();
 
     // Verify button aria-label format
-    const openBtn = matchingDocs.getByRole('button', { name: `打开乐谱：${title}`, exact: true });
+    const openBtn = matchingDocs.getByRole('button', { name: `Open score: ${title}`, exact: true });
     await expect(openBtn).toBeVisible();
 
-    // 3. Secondary library management container exists with summary '谱库管理与导入帮助'
+    // 3. Secondary library management container exists with summary 'Library settings and import help'
     const libMgmt = page.locator('.library-management');
     await expect(libMgmt).toBeVisible();
-    await expect(libMgmt.locator(':scope > summary')).toContainText('谱库管理与导入帮助');
+    await expect(libMgmt.locator(':scope > summary')).toContainText('Library settings and import help');
 
     // 4. Right side: #current-practice contains high-frequency practice controls
     const practicePanel = page.locator('#current-practice.current-practice');
     await expect(practicePanel).toBeVisible();
 
     // Loop toggle and loop start/end
-    const loopToggle = practicePanel.getByRole('button', { name: '循环这几小节' });
+    const loopToggle = practicePanel.getByRole('button', { name: 'Loop these measures' });
     await expect(loopToggle).toBeVisible();
-    await expect(practicePanel.getByLabel('循环起始小节')).toBeVisible();
-    await expect(practicePanel.getByLabel('循环结束小节')).toBeVisible();
+    await expect(practicePanel.getByLabel('Loop start measure')).toBeVisible();
+    await expect(practicePanel.getByLabel('Loop end measure')).toBeVisible();
 
     // Quick 4-bar practice
-    const quick4Btn = practicePanel.getByRole('button', { name: /从当前小节练4小节|练当前4小节/ });
+    const quick4Btn = practicePanel.getByRole('button', { name: /Practice 4 measures from here/ });
     await expect(quick4Btn).toBeVisible();
     await quick4Btn.click();
-    await expect(practicePanel.getByLabel('循环起始小节')).toHaveValue('1');
-    await expect(practicePanel.getByLabel('循环结束小节')).toHaveValue('4');
+    await expect(practicePanel.getByLabel('Loop start measure')).toHaveValue('1');
+    await expect(practicePanel.getByLabel('Loop end measure')).toHaveValue('4');
     await expect(loopToggle).toHaveAttribute('aria-pressed', 'true');
 
     // Tempo presets: fixture defaults to 100 BPM base tempo -> 75% is 75 BPM, 100% recovers 100 BPM
     const tempo75 = practicePanel.getByRole('button', { name: /75%/ });
-    const tempo100 = practicePanel.getByRole('button', { name: '恢复基准速度', exact: true });
+    const tempo100 = practicePanel.getByRole('button', { name: 'Restore base tempo', exact: true });
     await expect(tempo75).toBeVisible();
     await expect(tempo100).toBeVisible();
     await tempo75.click();
@@ -86,21 +86,21 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(tempoInput).toHaveValue('100');
 
     // Transpose in #current-practice
-    const raiseBtn = practicePanel.getByRole('button', { name: '升高半音' });
+    const raiseBtn = practicePanel.getByRole('button', { name: 'Raise by one semitone' });
     await expect(raiseBtn).toBeVisible();
     await raiseBtn.click();
     await expect(practicePanel.locator('#transpose')).toContainText('+1');
 
     // Metronome & Count-in in #current-practice
-    const metronomeBtn = practicePanel.getByRole('button', { name: /节拍器/ });
+    const metronomeBtn = practicePanel.getByRole('button', { name: /Metronome/ });
     await expect(metronomeBtn).toBeVisible();
-    const countInToggle = practicePanel.getByRole('button', { name: '播放前预备一小节' });
+    const countInToggle = practicePanel.getByRole('button', { name: 'One-measure count-in' });
     await expect(countInToggle).toBeVisible();
 
     // Voice Solo & Mute directly visible in practice panel
-    await expect(practicePanel).toContainText('只听');
-    await expect(practicePanel).toContainText('静音');
-    const soloBtn = practicePanel.getByRole('button', { name: /独奏 Piano Right/ });
+    await expect(practicePanel).toContainText('Solo');
+    await expect(practicePanel).toContainText('Mute');
+    const soloBtn = practicePanel.getByRole('button', { name: /Solo Piano Right/ });
     await expect(soloBtn).toBeVisible();
     await soloBtn.click();
     await expect(soloBtn).toHaveAttribute('aria-pressed', 'true');
@@ -110,7 +110,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(soundDetails).toBeVisible();
     await expect(soundDetails).not.toHaveAttribute('open', '');
     await ensureSoundDetails(page);
-    await expect(soundDetails.getByLabel('整首配器', { exact: true })).toBeVisible();
+    await expect(soundDetails.getByLabel('Arrangement for the whole score', { exact: true })).toBeVisible();
 
     // 6. Review & Export details
     const reviewDetails = page.locator('details.review-settings');
@@ -121,8 +121,8 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(exportDetails).toBeVisible();
     await expect(exportDetails).not.toHaveAttribute('open', '');
 
-    // Score header '校对与原稿' entrance opens review-settings
-    const reviewHeaderBtn = page.getByRole('button', { name: /校对与原稿/ });
+    // Score header 'Review and original' entrance opens review-settings
+    const reviewHeaderBtn = page.getByRole('button', { name: /Review and original/ });
     await expect(reviewHeaderBtn).toBeVisible();
     await reviewHeaderBtn.click();
     await expect(reviewDetails).toHaveAttribute('open', '');
@@ -152,33 +152,33 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     });
 
     await page.goto('/');
-    await page.getByLabel('导入乐谱文件').setInputFiles({
+    await page.getByLabel('Import score file').setInputFiles({
       name: `${title}.musicxml`,
       mimeType: 'application/xml',
       buffer: Buffer.from(xml),
     });
 
     await expect(page.locator('.score-heading h2')).toHaveText(title);
-    await expect(page.locator('.library-save-status')).toContainText('保存失败');
+    await expect(page.locator('.library-save-status')).toContainText('Save failed');
 
     // Switch away to demo score
-    await page.getByRole('button', { name: /先试一页示例/ }).click();
+    await page.getByRole('button', { name: /Try a sample score/ }).click();
     await expect(page.locator('.score-heading h2')).toHaveText(/First Light/);
 
     // Verify unified list .saved-document-list shows failed snapshot with badge
     const failedItem = page.locator('.saved-document-list li').filter({ hasText: title });
     await expect(failedItem).toBeVisible();
-    await expect(failedItem.locator('.unsaved-badge')).toHaveText('未保存');
+    await expect(failedItem.locator('.unsaved-badge')).toHaveText('Unsaved');
 
     // Click to open failed score
     await page.unroute('**/api/library/**');
-    await failedItem.getByRole('button', { name: `打开乐谱：${title}`, exact: true }).click();
+    await failedItem.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
     await expect(page.locator('.score-heading h2')).toHaveText(title);
-    await expect(page.locator('.library-save-status')).toContainText('保存失败');
+    await expect(page.locator('.library-save-status')).toContainText('Save failed');
 
     // Retry and verify save
-    await page.getByRole('button', { name: '重试保存', exact: true }).click();
-    await expect(page.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    await page.getByRole('button', { name: 'Retry save', exact: true }).click();
+    await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
 
     // Verify on server
     const list = await page.request.get('/api/library').then((r) => r.json());
@@ -194,7 +194,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     const xml = createAuthoredScoreXml(title, { measures: 6 });
 
     await page.goto('/');
-    await page.getByLabel('导入乐谱文件').setInputFiles({
+    await page.getByLabel('Import score file').setInputFiles({
       name: `${title}.musicxml`,
       mimeType: 'application/xml',
       buffer: Buffer.from(xml),
@@ -214,8 +214,8 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     expect(dockBox!.y + dockBox!.height).toBeGreaterThanOrEqual(840);
 
     // Verify dock triggers are in viewport
-    const triggerPractice = dock.getByRole('button', { name: '当前练习', exact: true });
-    const triggerReview = dock.getByRole('button', { name: '工具', exact: true });
+    const triggerPractice = dock.getByRole('button', { name: 'Current practice', exact: true });
+    const triggerReview = dock.getByRole('button', { name: 'Tools', exact: true });
     await expect(triggerPractice).toBeInViewport();
     await expect(triggerReview).toBeInViewport();
 
@@ -230,9 +230,9 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await page.locator('#score-position').fill('4');
     const positionVal = await page.locator('#score-position').inputValue();
 
-    // 3. Open sheet via '当前练习'
+    // 3. Open sheet via 'Current practice'
     await triggerPractice.focus();
-    const dialog = await openMobileSheet(page, '当前练习');
+    const dialog = await openMobileSheet(page, 'Current practice');
     await expect(dialog).toBeVisible();
 
     // Verify backdrop is present and modal is non-penetrable (score-position ancestor has inert, focus cannot penetrate)
@@ -253,7 +253,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(practiceInDialog).toBeVisible();
 
     // Change transpose inside dialog
-    await practiceInDialog.getByRole('button', { name: '升高半音' }).click();
+    await practiceInDialog.getByRole('button', { name: 'Raise by one semitone' }).click();
     await expect(practiceInDialog.locator('#transpose')).toContainText('+1');
 
     // 4. Verify focus trap inside sheet with Tab
@@ -264,7 +264,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
       return dialogEl?.contains(active);
     });
     expect(insideActive).toBe(true);
-    const close = page.getByRole('button', { name: '关闭练习工具', exact: true });
+    const close = page.getByRole('button', { name: 'Close practice tools', exact: true });
     await close.focus();
     await page.keyboard.press('Shift+Tab');
     await expect(dialog.locator('.export-settings > summary')).toBeFocused();
@@ -281,9 +281,9 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     expect(await page.locator('#score-position').inputValue()).toBe(positionVal);
     await expect(page.locator('.practice-state')).toContainText('+1');
 
-    // 7. Open sheet via '工具'
+    // 7. Open sheet via 'Tools'
     await triggerReview.focus();
-    await openMobileSheet(page, '工具');
+    await openMobileSheet(page, 'Tools');
     await expect(dialog).toBeVisible();
 
     // Verify review and export can be reached in sheet
@@ -294,7 +294,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await ensureExportDetails(page);
     await expect(dialog.locator('details.export-settings')).toHaveAttribute('open', '');
 
-    // 8. Close sheet via close button '关闭练习工具' and verify focus returns to triggerReview
+    // 8. Close sheet via close button 'Close practice tools' and verify focus returns to triggerReview
     await closeMobileSheet(page, false);
     await expect(dialog).toBeHidden();
     await expect(triggerReview).toBeFocused();
@@ -385,10 +385,10 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     const healthResponse = page.waitForResponse((response) => response.url().endsWith('/api/health'));
     await page.goto('/');
     await healthResponse;
-    await expect(page.locator('.engine-heading strong')).toHaveText('Audiveris 已就绪');
+    await expect(page.locator('.engine-heading strong')).toHaveText('Audiveris is ready');
 
     // Upload dummy image to trigger mocked recognition
-    await page.getByLabel('导入乐谱文件').setInputFiles({
+    await page.getByLabel('Import score file').setInputFiles({
       name: 'mock-sheet.png',
       mimeType: 'image/png',
       buffer: Buffer.from('mock image payload'),
@@ -405,7 +405,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     // Verify original sheet comparison entrance
     const originalEntrance = page
       .locator('.review-intro button, .review-notice button')
-      .filter({ hasText: /查看原稿/ });
+      .filter({ hasText: /Compare with original/ });
     await expect(originalEntrance.first()).toBeVisible();
 
     // Recognition warnings remain available in the consolidated review section.

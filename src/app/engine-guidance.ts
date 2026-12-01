@@ -1,22 +1,27 @@
 import type { Health } from '../api/scorecraft';
+import { t } from '../i18n/catalogs/app';
 
-/** 桌面版使用稳定的自定义协议；浏览器开发版和源码运行版仍是 HTTP。 */
+/** The desktop app uses its own protocol; source builds use HTTP. */
 export function isDesktopApp(protocol = window.location.protocol) {
   return protocol === 'scorecraft:';
 }
 
-export const desktopEngineRecovery =
-  '桌面版已附带 Audiveris，无需单独安装。PDF / 图片识别暂不可用，请重启谱间后再试；MusicXML / MXL 仍可直接打开。';
+export const desktopEngineRecovery = () =>
+  t(
+    'Audiveris is included with ScoreCraft. Restart ScoreCraft to try scanning PDFs or images again. You can still open MusicXML and MXL files.',
+  );
 
-/** 导入扫描文件时的不可用说明；桌面版不展示源码运行版的终端安装步骤。 */
+/** Only source builds need terminal setup instructions. */
 export function recognitionUnavailableMessage(health: Health, desktop: boolean) {
-  if (desktop) return desktopEngineRecovery;
-  return `本地 Audiveris 尚未就绪。${health.engine.detail || '请在终端执行 npm run setup:omr，然后重新启动服务。'} MusicXML 文件仍可直接导入。`;
+  if (desktop) return desktopEngineRecovery();
+  return t('Audiveris is not ready. {detail} You can still open MusicXML files.', {
+    detail: health.engine.detail || t('Run npm run setup:omr in a terminal, then restart the service.'),
+  });
 }
 
-/** 健康检查后引擎仍可能退出或不可用；把迟到的安装错误换成桌面用户可执行的说明。 */
+/** The engine can stop after a health check. Give desktop users a recovery step they can take. */
 export function recognitionErrorMessage(message: string, desktop: boolean) {
-  return desktop && /(?:npm\s+run\s+setup:omr|AUDIVERIS_BIN)/.test(message) ? desktopEngineRecovery : message;
+  return desktop && /(?:npm\s+run\s+setup:omr|AUDIVERIS_BIN)/.test(message) ? desktopEngineRecovery() : message;
 }
 
 export function enginePanelCopy({
@@ -30,29 +35,41 @@ export function enginePanelCopy({
 }) {
   if (health?.engine.available) {
     return {
-      title: 'Audiveris 已就绪',
-      description: `图片与 PDF 在本机识别${health.engine.version ? ` · ${health.engine.version}` : ''}。识别后仍需人工核对。`,
+      title: t('Audiveris is ready'),
+      description: t(
+        'Audiveris{version} reads images and PDFs on this computer. Check the result against the original.',
+        { version: health.engine.version ? ` · ${health.engine.version}` : '' },
+      ),
       showSetup: false,
     };
   }
   if (desktop) {
     if (healthError) {
       return {
-        title: '识谱服务未连接',
-        description: '随附的识谱服务暂时未连接，请重启谱间后再试；MusicXML / MXL 仍可直接打开。',
+        title: t('Recognition service disconnected'),
+        description: t(
+          'Restart ScoreCraft to reconnect to its recognition service. You can still open MusicXML and MXL files.',
+        ),
         showSetup: false,
       };
     }
-    if (health) return { title: '识谱引擎暂不可用', description: desktopEngineRecovery, showSetup: false };
+    if (health)
+      return { title: t('Recognition engine unavailable'), description: desktopEngineRecovery(), showSetup: false };
     return {
-      title: '正在检查识谱引擎',
-      description: '正在检查随附的 Audiveris。MusicXML / MXL 可直接打开。',
+      title: t('Checking the recognition engine'),
+      description: t('Checking the included copy of Audiveris. You can open MusicXML and MXL files now.'),
       showSetup: false,
     };
   }
   return {
-    title: healthError ? '识别服务未连接' : health ? 'Audiveris 未安装' : '正在检查识别服务',
-    description: 'MusicXML 始终可用。扫描识别需要本地后端与 Audiveris，不会用示例代替结果。',
+    title: healthError
+      ? t('Recognition service offline')
+      : health
+        ? t('Audiveris is not installed')
+        : t('Checking the recognition service'),
+    description: t(
+      'You can always open MusicXML files. Scanning requires the local service and Audiveris. A sample score will never replace a scan result.',
+    ),
     showSetup: !!health,
   };
 }

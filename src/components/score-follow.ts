@@ -24,7 +24,6 @@ export function arrangeScorePages(container: HTMLElement, mode: FollowMode): HTM
   container.style.scrollbarWidth = mode === 'page' ? 'thin' : '';
   for (const [index, page] of pages.entries()) {
     page.dataset.scorePage = String(index + 1);
-    page.setAttribute('aria-label', `乐谱第 ${index + 1} 页`);
     page.style.flex = mode === 'page' ? '0 0 100%' : '';
     page.style.maxWidth = '100%';
     page.style.scrollSnapAlign = mode === 'page' ? 'start' : '';

@@ -1,3 +1,4 @@
+import { localizeMessage, message, type Locale } from './messages.js';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -37,12 +38,12 @@ export function skipsCover(job: Job): boolean {
   return job.skippedPages?.length === 1 && job.skippedPages[0] === 1;
 }
 
-function publicJob(job: Job) {
+function publicJob(job: Job, locale: Locale) {
   return {
     id: job.id,
     status: job.status,
     createdAt: job.createdAt,
-    originalName: displayName(job.originalName),
+    originalName: displayName(job.originalName, message('archivedScan', locale)),
     ...(job.autoSkippedCover === true ? { autoSkippedCover: true } : {}),
     ...(skipsCover(job)
       ? {
@@ -180,10 +181,10 @@ export class JobStore {
         }
         if (stored.status === 'queued' || stored.status === 'running') {
           stored.status = 'error';
-          stored.message = '服务已重启，识别任务中断。请重新导入。';
+          stored.message = message('interrupted');
           await this.persist(stored);
         }
-        stored.originalName = displayName(stored.originalName);
+        stored.originalName = displayName(stored.originalName, '') || undefined;
         if (!Number.isSafeInteger(stored.inputBytes) || stored.inputBytes! < 0) delete stored.inputBytes;
         this.jobs.set(stored.id, stored);
       } catch {
@@ -269,11 +270,13 @@ export class JobStore {
   }
 
   /** The client view of a job: no host paths, and an `originalUrl` while the original is still readable. */
-  async describe(job: Job) {
+  async describe(job: Job, locale: Locale = 'en') {
     const { root, canonicalRoot, maxUploadBytes } = this.options;
-    const visible = publicJob(job);
+    const visible = publicJob(job, locale);
     // Engine diagnostics can mention local filenames; expose messages, not host paths.
-    const redact = (value: string) => value.split(canonicalRoot).join('[本机项目]').split(root).join('[本机项目]');
+    const placeholder = message('localProject', locale);
+    const redact = (value: string) =>
+      localizeMessage(value, locale).split(canonicalRoot).join(placeholder).split(root).join(placeholder);
     if (visible.message) visible.message = redact(visible.message);
     if (visible.warnings) visible.warnings = visible.warnings.map(redact);
     if (this.deleting.has(job.id)) return visible;

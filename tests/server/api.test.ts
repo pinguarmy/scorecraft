@@ -92,7 +92,7 @@ test('HTTP queue, generated paths, persisted state, XML response and restart rec
     const file = path.join(output, 'score.musicxml');
     await writeFile(file, '<score-partwise/>');
     active--;
-    return { file, warnings: ['校对提示'] };
+    return { file, warnings: ['Review the score.'] };
   });
   const f = await fixture(engine);
   try {
@@ -118,7 +118,7 @@ test('HTTP queue, generated paths, persisted state, XML response and restart rec
     assert.equal(maximum, 1);
     for (let i = 0; i < jobs.length; i++) {
       assert.equal(jobs[i].status, 'done');
-      assert.deepEqual(jobs[i].warnings, ['校对提示']);
+      assert.deepEqual(jobs[i].warnings, ['Review the score.']);
       assert.equal(jobs[i].result, undefined);
       assert(Number.isFinite(Date.parse(jobs[i].createdAt)));
       const response = await fetch(`${f.base}${jobs[i].resultUrl}`);
@@ -282,7 +282,7 @@ test('startup marks interrupted jobs as errors and never serves a persisted exte
     const base = `http://127.0.0.1:${address.port}`;
     const job = await fetch(`${base}/api/jobs/${interrupted}`).then((response) => response.json());
     assert.equal(job.status, 'error');
-    assert.match(job.message, /重启/);
+    assert.match(job.message, /restart/i);
     assert.equal((await fetch(`${base}/api/jobs/${unsafe}/score`)).status, 500);
   } finally {
     restored?.close();
@@ -303,7 +303,7 @@ test('process execution uses literal arguments and kills timed-out subprocess', 
   assert.match(command.output, /literal; echo injected/);
   await assert.rejects(
     runProcess(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { timeoutMs: 100, cwd: process.cwd() }),
-    /超时/,
+    /timed out/i,
   );
   const engine = createAudiverisEngine({ root: process.cwd(), bin: '/nonexistent/audiveris', probeTimeoutMs: 100 });
   assert.equal((await engine.health()).available, false);

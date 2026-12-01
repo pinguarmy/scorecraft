@@ -7,7 +7,7 @@ import { ensureExportDetails } from './helpers/workspace';
 const out = process.env.SCORECRAFT_EVIDENCE_DIR || 'evidence/v0.3';
 async function openDemo(page: Page, repeat = false) {
   await page.goto('/');
-  await page.getByRole('button', { name: repeat ? /试试反复练习示例/ : /先试一页示例/ }).click();
+  await page.getByRole('button', { name: repeat ? /Try the repeat practice sample/ : /Try a sample score/ }).click();
   await expect(page.locator('.score-heading h2')).toContainText(repeat ? 'Returning Steps' : 'First Light');
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
 }
@@ -101,16 +101,16 @@ test.beforeAll(async () => {
 
 test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML', async ({ page }) => {
   await openDemo(page);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('120');
-  await page.getByRole('button', { name: '升高半音', exact: true }).click();
-  await page.getByRole('button', { name: '静音 Piano · 左手', exact: true }).click();
-  await page.getByRole('spinbutton', { name: '循环结束小节' }).fill('4');
-  await page.getByRole('spinbutton', { name: '循环起始小节' }).fill('3');
-  await expect(page.getByRole('button', { name: '循环这几小节' })).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('120');
+  await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
+  await page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
+  await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
+  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
   await ensureExportDetails(page);
-  await page.getByLabel('音频与 MIDI 导出范围').selectOption('excerpt');
+  await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const midiFile = await saveDownload(page, 'MIDI', 'excerpt.mid');
-  expect(midiFile.filename).toContain('小节-3-4');
+  expect(midiFile.filename).toContain('-measures-3-4');
   const midi = parseMidi(midiFile.bytes);
   expect(midi.ppq).toBe(480);
   expect(midi.tracks[0].tempo).toBeCloseTo(120, 3);
@@ -126,16 +126,16 @@ test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML
   expect(midi.tracks[2].noteOns).toHaveLength(0);
   expect(midi.tracks[2].endTick).toBe(3840);
   const excerpt = await saveDownload(page, 'WAV', 'excerpt.wav');
-  expect(excerpt.filename).toContain('小节-3-4');
+  expect(excerpt.filename).toContain('-measures-3-4');
   const excerptSeconds =
     excerpt.bytes.readUInt32LE(40) / 2 / excerpt.bytes.readUInt16LE(22) / excerpt.bytes.readUInt32LE(24);
   expect(excerptSeconds).toBeCloseTo(4.5, 3);
   const xml = await saveDownload(page, 'MusicXML', 'whole.musicxml');
   const parsed = await readScore(xml.bytes);
   expect(parsed.measures).toHaveLength(8);
-  await page.getByLabel('音频与 MIDI 导出范围').selectOption('full');
+  await page.getByLabel('Audio and MIDI export range').selectOption('full');
   const full = await saveDownload(page, 'WAV', 'full.wav');
-  expect(full.filename).not.toContain('小节-3-4');
+  expect(full.filename).not.toContain('-measures-3-4');
   const fullSeconds = full.bytes.readUInt32LE(40) / 2 / full.bytes.readUInt16LE(22) / full.bytes.readUInt32LE(24);
   expect(fullSeconds).toBeCloseTo(16.5, 3);
   await writeFile(
@@ -178,17 +178,17 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
     };
   });
   await openDemo(page);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('240');
-  const toggle = page.getByRole('button', { name: '播放前预备一小节', exact: true });
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  const toggle = page.getByRole('button', { name: 'One-measure count-in', exact: true });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
-  await page.getByRole('spinbutton', { name: '循环结束小节' }).fill('1');
-  await page.getByRole('button', { name: '循环这几小节' }).click();
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('1');
+  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
   const start = (await events(page))[0].scheduledAt;
   await clockAfter(page, start + 0.3);
-  await expect(page.getByLabel('播放位置', { exact: true })).toHaveValue('0');
+  await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
   const early = await events(page);
   expect(early.every((event) => event.type === 'square')).toBeTruthy();
   await expect
@@ -212,14 +212,14 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
   // The handoff runs on a browser timer; allow for a delayed main-thread tick.
   expect(firstMusicDelay).toBeLessThan(1.25);
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.reload();
   await page
-    .getByRole('button', { name: /^打开乐谱：First Light/ })
+    .getByRole('button', { name: /^Open score: First Light/ })
     .first()
     .click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(page.locator('.count-in-status.is-counting')).toBeHidden();
   await page.screenshot({
     path: `${out}/practice.png`,
@@ -249,15 +249,15 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
 test('exporting a repeated source range during count-in neither expands it nor modifies playback', async ({ page }) => {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await openDemo(page, true);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('60');
-  await page.getByRole('spinbutton', { name: '循环结束小节' }).fill('3');
-  await page.getByRole('spinbutton', { name: '循环起始小节' }).fill('2');
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('60');
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
+  await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await ensureExportDetails(page);
-  await page.getByLabel('音频与 MIDI 导出范围').selectOption('excerpt');
-  const follows = page.getByRole('button', { name: '按谱面反复', exact: true });
+  await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
+  const follows = page.getByRole('button', { name: 'Follow written repeats', exact: true });
   await expect(follows).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: '播放前预备一小节', exact: true }).click();
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
   const excerpt = await saveDownload(page, 'MIDI', 'repeat-excerpt-during-count.mid');
   const clipped = parseMidi(excerpt.bytes);
@@ -267,12 +267,12 @@ test('exporting a repeated source range during count-in neither expands it nor m
   ]);
   expect(clipped.tracks.every((track) => track.endTick === 3840)).toBeTruthy();
   await expect(follows).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: '循环这几小节' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
-  await expect(page.getByLabel('播放位置', { exact: true })).toHaveValue('0');
-  await page.getByRole('button', { name: '停止并回到开头' }).click();
+  await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
+  await page.getByRole('button', { name: 'Stop and return to the beginning' }).click();
   await ensureExportDetails(page);
-  await page.getByLabel('音频与 MIDI 导出范围').selectOption('full');
+  await page.getByLabel('Audio and MIDI export range').selectOption('full');
   const full = parseMidi((await saveDownload(page, 'MIDI', 'repeat-full.mid')).bytes);
   expect(full.tracks[1].noteOns.map((note) => note.pitch)).toEqual([60, 62, 64, 62, 64, 60]);
   expect(full.tracks[1].endTick).toBe(11520);
@@ -301,25 +301,26 @@ test('exporting a repeated source range during count-in neither expands it nor m
 test('pause stop and a real tempo edit cancel pending music beyond the old count-in deadline', async ({ page }) => {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await openDemo(page);
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('240');
-  await page.getByRole('button', { name: '播放前预备一小节', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
   const checks = [];
   for (const action of ['pause', 'stop', 'tempo']) {
     const before = (await events(page)).length;
-    await page.getByRole('button', { name: '播放', exact: true }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
     const started = await audioClock(page);
     await clockAfter(page, started + 0.15);
-    if (action === 'pause') await page.getByRole('button', { name: '暂停', exact: true }).click();
-    if (action === 'stop') await page.getByRole('button', { name: '停止并回到开头', exact: true }).click();
-    if (action === 'tempo') await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('200');
-    await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+    if (action === 'pause') await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    if (action === 'stop')
+      await page.getByRole('button', { name: 'Stop and return to the beginning', exact: true }).click();
+    if (action === 'tempo') await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('200');
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     await expect(page.locator('.count-in-status.is-counting')).toBeHidden();
-    await expect(page.locator('.count-in-status')).toContainText('预备拍已取消');
+    await expect(page.locator('.count-in-status')).toContainText('Count-in canceled');
     await clockAfter(page, started + 1.3);
     const after = (await events(page)).slice(before);
     expect(after.some((event) => event.type === 'sample')).toBeFalsy();
-    await expect(page.getByLabel('播放位置', { exact: true })).toHaveValue('0');
+    await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
     checks.push({ action, scheduled: after, noLateMusic: true });
   }
   await writeFile(

@@ -1,3 +1,4 @@
+import { localizeHealth, reply, responseLocale } from '../messages.js';
 import express from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -30,17 +31,17 @@ export function createRetryRouter(context: JobRouteContext) {
 
   router.post('/api/jobs/:id/retry', express.json({ limit: '1kb' }), async (req, res, next) => {
     if (queue.closed) {
-      res.status(503).json({ message: '服务正在关闭。' });
+      res.status(503).json({ message: reply(res, 'serviceClosing') });
       return;
     }
     const source = lookupJob(store, req, res);
     if (!source) return;
     if (!req.body || req.body.skipFirstPage !== true || Object.keys(req.body).some((key) => key !== 'skipFirstPage')) {
-      res.status(400).json({ message: '请明确确认 skipFirstPage:true，仅跳过第一页。' });
+      res.status(400).json({ message: reply(res, 'confirmSkip') });
       return;
     }
     if (!['error', 'done'].includes(source.status) || store.deleting.has(source.id)) {
-      res.status(409).json({ message: '请等待原任务结束后再重试。' });
+      res.status(409).json({ message: reply(res, 'waitForJob') });
       return;
     }
     let id: string | undefined;
@@ -64,7 +65,7 @@ export function createRetryRouter(context: JobRouteContext) {
     async function abortIfClosed(): Promise<boolean> {
       if (!queue.closed) return false;
       await cleanupRetry();
-      res.status(503).json({ message: '服务正在关闭。' });
+      res.status(503).json({ message: reply(res, 'serviceClosing') });
       return true;
     }
 
@@ -73,7 +74,7 @@ export function createRetryRouter(context: JobRouteContext) {
       if (await abortIfClosed()) return;
 
       if (queue.isFullForRetry()) {
-        res.status(429).json({ message: '本机任务已满，请稍后重试。' });
+        res.status(429).json({ message: reply(res, 'queueFull') });
         return;
       }
       queue.activeRetries.add(retryKey);
@@ -100,7 +101,7 @@ export function createRetryRouter(context: JobRouteContext) {
       const directory = await store.directory(source.id);
       const original = await openOriginal(canonicalRoot, directory);
       if (!original) {
-        res.status(404).json({ message: '完整原稿不存在，不能重试。' });
+        res.status(404).json({ message: reply(res, 'missingOriginal') });
         return;
       }
       const retryable = original.name.endsWith('.pdf') && original.size <= maxUploadBytes && original.size > 0;
@@ -113,7 +114,7 @@ export function createRetryRouter(context: JobRouteContext) {
       // Answer only after the handle is closed: the gate below is then released in the same tick as the
       // response, so a client that retries the moment it reads this 400 is not told the queue is full.
       if (!bytes) {
-        res.status(400).json({ message: '跳过封面重试仅支持有效的多页 PDF。' });
+        res.status(400).json({ message: reply(res, 'retryPdf') });
         return;
       }
       const archivePath = path.join(directory, 'output/input.omr');
@@ -135,9 +136,9 @@ export function createRetryRouter(context: JobRouteContext) {
         return;
       }
       if (hooks.onHealth) await hooks.onHealth();
-      const health = await engine.health();
+      const health = localizeHealth(await engine.health(), responseLocale(res));
       if (!health.available) {
-        res.status(503).json({ message: health.detail ?? '本机识谱引擎不可用。' });
+        res.status(503).json({ message: health.detail ?? reply(res, 'engineUnavailable') });
         return;
       }
       if (await abortIfClosed()) return;
@@ -174,7 +175,7 @@ export function createRetryRouter(context: JobRouteContext) {
       void queue.next();
     } catch (error) {
       if (isUnreadableSource(error)) {
-        res.status(400).json({ message: '无法安全读取原识别档案的页数。请移除封面后重新上传，原任务仍保留。' });
+        res.status(400).json({ message: reply(res, 'retryArchive') });
       } else {
         next(error);
       }

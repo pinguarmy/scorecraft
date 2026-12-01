@@ -16,6 +16,7 @@ desktop/assets/icon.png
 desktop/assets/icon.svg
 desktop/engine-launch.mjs
 desktop/main.mjs
+desktop/native-locale.mjs
 desktop/notices/Apache-2.0.txt
 desktop/notices/Audiveris-AGPL-3.0.txt
 desktop/notices/BSAF-copyright.txt
@@ -168,12 +169,14 @@ scripts/render-sample.mjs
 scripts/sample-pdf.mjs
 scripts/setup-audiveris.mjs
 server/app.ts
+server/engine-messages.ts
 server/engine.ts
 server/http-errors.ts
 server/index.ts
 server/job-files.ts
 server/job-store.ts
 server/library.ts
+server/messages.ts
 server/recognition-queue.ts
 server/request-guard.ts
 server/routes/context.ts
@@ -221,6 +224,13 @@ src/components/SoundSettings.tsx
 src/components/Transport.tsx
 src/components/render-compat.ts
 src/components/score-follow.ts
+src/i18n/catalogs/app.ts
+src/i18n/catalogs/library-ui.ts
+src/i18n/catalogs/music.ts
+src/i18n/catalogs/practice-ui.ts
+src/i18n/catalogs/shell.ts
+src/i18n/react.ts
+src/i18n/runtime.ts
 src/main.tsx
 src/music/arrangements.ts
 src/music/capabilities.ts
@@ -249,6 +259,7 @@ src/styles/08-reduced-motion-and-print.css
 src/styles/09-error-boundary.css
 src/styles/10-follow-ups.css
 src/styles/index.css
+src/styles/language-setting.css
 tests/browser.ts
 tests/e2e/cursor.spec.ts
 tests/e2e/engine-guidance.spec.ts
@@ -257,6 +268,7 @@ tests/e2e/follow-cover.spec.ts
 tests/e2e/follow-ups.spec.ts
 tests/e2e/helpers/test.ts
 tests/e2e/helpers/workspace.ts
+tests/e2e/language.spec.ts
 tests/e2e/library-read-failure.spec.ts
 tests/e2e/migration.spec.ts
 tests/e2e/multi-instruments.spec.ts
@@ -300,8 +312,10 @@ tests/practice/count-in.test.ts
 tests/practice/engine-guidance.test.ts
 tests/practice/instruments.test.ts
 tests/practice/library.test.ts
+tests/practice/locale.test.ts
 tests/practice/recovery.test.ts
 tests/practice/session.test.ts
+tests/practice/translation-catalogs.test.ts
 tests/practice/view-preferences.test.ts
 tests/render/README.md
 tests/render/cursor-appearance.test.ts
@@ -322,6 +336,7 @@ tests/server/dot-path.test.ts
 tests/server/engine-error.test.ts
 tests/server/error-status.test.ts
 tests/server/library.test.ts
+tests/server/localization.test.ts
 tests/server/original-formats.test.ts
 tests/server/retry-gate-close.test.ts
 tests/server/saved-library.test.ts

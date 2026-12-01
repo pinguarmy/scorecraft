@@ -7,7 +7,15 @@ export const SCHEME = 'scorecraft';
 export const APP_ORIGIN = `${SCHEME}://app`;
 
 // These are the only browser headers used by the app, its asset cache and PDF range reads.
-const FORWARDED_HEADERS = ['content-type', 'if-match', 'if-none-match', 'if-modified-since', 'range', 'if-range'];
+const FORWARDED_HEADERS = [
+  'accept-language',
+  'content-type',
+  'if-match',
+  'if-none-match',
+  'if-modified-since',
+  'range',
+  'if-range',
+];
 const CONNECTION_HEADERS = new Set(['connection', 'keep-alive', 'transfer-encoding']);
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
 

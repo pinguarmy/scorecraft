@@ -55,7 +55,7 @@ test('confirmed first nonmusic page automatically exports all remaining complete
     assert.deepEqual(result.skippedPages, [1]);
     assert.equal(result.pageCount, 3);
     assert(result.file.endsWith('/autocover/recovery.musicxml'));
-    assert(result.warnings.some((w) => /自动跳过/.test(w)));
+    assert(result.warnings.some((w) => /automatically skipped page 1/i.test(w)));
     const calls = (await readFile(path.join(f.root, 'calls.txt'), 'utf8')).trim().split('\n');
     assert.equal(calls.length, 2);
     assert.match(calls[0], /-transcribe/);
@@ -95,7 +95,13 @@ test('ordinary HTTP job publishes automatic skip metadata without error state or
       await mkdir(output, { recursive: true });
       const file = path.join(output, 'score.musicxml');
       await writeFile(file, '<score-partwise/>');
-      return { file, warnings: ['已自动跳过第 1 页'], skippedPages: [1], pageCount: 3, autoSkippedCover: true };
+      return {
+        file,
+        warnings: ['Automatically skipped page 1.'],
+        skippedPages: [1],
+        pageCount: 3,
+        autoSkippedCover: true,
+      };
     },
   };
   const instance = await createApp({ root, engine });

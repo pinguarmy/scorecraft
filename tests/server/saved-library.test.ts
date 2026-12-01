@@ -199,7 +199,7 @@ test('optimistic concurrency returns 409 for outdated PUT/PATCH and enforces mon
     });
     assert.equal(tab2Res.status, 409);
     const tab2Error = await tab2Res.json();
-    assert.match(tab2Error.message, /冲突/);
+    assert.match(tab2Error.message, /another window updated this score/i);
 
     // Tab 2 PATCH based on old v1 -> must also fail with 409
     const patchRes = await fetch(`${f.base}/api/library/${encodeURIComponent(doc.id)}/session`, {

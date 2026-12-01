@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/music';
 export type PracticeSession = {
   tempo: number;
   transpose: number;
@@ -223,7 +224,7 @@ function sanitizeDocumentWithId(raw: unknown, id: string): RecentDocument | null
   if (!isValidDocId(id)) return null;
 
   const session = sanitizeSession(item.session, deriveStorageBounds(item.session));
-  const title = typeof item.title === 'string' && item.title ? item.title : '未命名乐谱';
+  const title = typeof item.title === 'string' && item.title ? item.title : t('Untitled score');
   const composer = typeof item.composer === 'string' ? item.composer : '';
   const source = typeof item.source === 'string' ? item.source : '';
   const opened = typeof item.opened === 'number' && Number.isFinite(item.opened) ? item.opened : Date.now();
@@ -355,7 +356,7 @@ export async function loadDocuments(storage: StorageLike): Promise<RecentDocumen
       hashMap.set(raw.xml, id);
     }
 
-    const title = typeof raw.title === 'string' && raw.title ? raw.title : '未命名乐谱';
+    const title = typeof raw.title === 'string' && raw.title ? raw.title : t('Untitled score');
     const composer = '';
     const source = typeof raw.source === 'string' ? raw.source : '';
     const opened = typeof raw.opened === 'number' && Number.isFinite(raw.opened) ? raw.opened : Date.now();

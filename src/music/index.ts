@@ -1,9 +1,10 @@
+import { t } from '../i18n/catalogs/music';
 import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element, type Node } from '@xmldom/xmldom';
 import { unzipSync } from 'fflate';
 import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { buildRepeatPlayback } from './repeats';
 import { displayPartName } from './part-labels';
-import { scoreDetailWarnings } from './capabilities';
+import { scoreDetailWarningKeys } from './capabilities';
 export { displayPartName, translatePartName, updatePartNameXml } from './part-labels';
 export { PLAYBACK_CAPABILITY_SUMMARY } from './capabilities';
 export {
@@ -55,18 +56,19 @@ function quarterBeatsPerMeasure(attributes: XmlElement): number | undefined {
   return Number.isFinite(total) ? total : undefined;
 }
 function parseXml(xml: string): XmlDocument {
-  if (!xml.trim() || xml.length > MAX_XML) throw new Error('乐谱为空或超过 20 MB 限制。');
+  if (!xml.trim() || xml.length > MAX_XML) throw new Error(t('The score is empty or exceeds the 20 MB limit.'));
   // MusicXML's ordinary public DOCTYPE is safe; external entity declarations are not.
-  if (/<!ENTITY\s/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml)) throw new Error('不支持带自定义实体的 XML。');
+  if (/<!ENTITY\s/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml))
+    throw new Error(t('XML with custom entities is not supported.'));
   const clean = xml.replace(/<!DOCTYPE[^>]*>/gi, '');
   let doc: XmlDocument;
   try {
     doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(clean, 'application/xml');
   } catch {
-    throw new Error('MusicXML 格式无效，请检查文件是否完整。');
+    throw new Error(t('Invalid MusicXML. Check that the file is complete.'));
   }
   if (!doc.documentElement || doc.documentElement.tagName === 'parsererror')
-    throw new Error('MusicXML 格式无效，请检查文件是否完整。');
+    throw new Error(t('Invalid MusicXML. Check that the file is complete.'));
   return doc;
 }
 function decoded(bytes: Uint8Array): string {
@@ -77,13 +79,13 @@ function decoded(bytes: Uint8Array): string {
 function inputXml(input: string | ArrayBuffer | Uint8Array): string {
   if (typeof input === 'string') return input;
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  if (bytes.byteLength > MAX_XML) throw new Error('文件超过 20 MB 限制。');
+  if (bytes.byteLength > MAX_XML) throw new Error(t('The file exceeds the 20 MB limit.'));
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return decoded(bytes);
   let expanded = 0;
   const files = unzipSync(bytes, {
     filter: (entry) => {
       expanded += entry.originalSize;
-      if (expanded > MAX_XML) throw new Error('MXL 解压后超过 20 MB 限制。');
+      if (expanded > MAX_XML) throw new Error(t('The uncompressed MXL exceeds the 20 MB limit.'));
       return !entry.name.endsWith('/');
     },
   });
@@ -95,19 +97,20 @@ function inputXml(input: string | ArrayBuffer | Uint8Array): string {
   }
   if (!path)
     path = Object.keys(files).find((name) => /\.(musicxml|xml)$/i.test(name) && !name.startsWith('META-INF/')) || '';
-  if (!path || !files[path]) throw new Error('MXL 内没有找到 MusicXML 乐谱。');
+  if (!path || !files[path]) throw new Error(t('No MusicXML score found in the MXL file.'));
   return decoded(files[path]);
 }
 const pitchClasses: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 function pitchMidi(pitch: XmlElement): number {
   const step = text(first(pitch, 'step'));
-  if (!(step in pitchClasses)) throw new Error('乐谱包含无效音高。');
+  if (!(step in pitchClasses)) throw new Error(t('The score contains an invalid pitch.'));
   return (value(pitch, 'octave', 4) + 1) * 12 + pitchClasses[step] + value(pitch, 'alter');
 }
 export async function readScore(input: string | ArrayBuffer | Uint8Array, _filename?: string): Promise<Score> {
   const doc = parseXml(inputXml(input));
   const root = doc.documentElement!;
-  if (root.tagName !== 'score-partwise') throw new Error('仅支持 score-partwise MusicXML，请先转换此乐谱。');
+  if (root.tagName !== 'score-partwise')
+    throw new Error(t('Only score-partwise MusicXML is supported. Convert the score first.'));
   const warnings = new Set<string>();
   const warn = (message: string) => warnings.add(message);
   const partList = first(root, 'part-list');
@@ -140,17 +143,24 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
         }
       }
       if (extent > meter + 0.001)
-        warn('部分小节的音符时值超过拍号，已保留全部音符并按最长声部对齐，请对照原稿核对节奏。');
+        warn(
+          'Some measures exceed the time signature. All notes are kept and aligned to the longest part. Check the rhythm against the original.',
+        );
       return measure.getAttribute('implicit') === 'yes' && extent > 0 ? extent : Math.max(meter, extent);
     });
   });
   const measureCount = durations.reduce((count, part) => Math.max(count, part.length), 0);
   let canonicalStart = 0;
+  let measureLengthsDiffer = false;
   for (let index = 0; index < measureCount; index++) {
     const lengths = durations.map((part) => part[index]).filter((length): length is number => length !== undefined);
     const duration = lengths.reduce((longest, length) => Math.max(longest, length), 0);
-    if (lengths.length !== durations.length || lengths.some((length) => Math.abs(length - duration) > 0.001))
-      warn('识别小节时值不齐，已按各小节最长声部对齐，可能拉长原小节，请对照原稿核对。');
+    if (lengths.length !== durations.length || lengths.some((length) => Math.abs(length - duration) > 0.001)) {
+      measureLengthsDiffer = true;
+      warn(
+        'Measure lengths differ between parts. Aligning to the longest part may lengthen a measure. Check against the original.',
+      );
+    }
     measures.push({ number: index + 1, startBeat: canonicalStart, duration });
     canonicalStart += duration;
   }
@@ -196,9 +206,11 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             if (!initialTimeSeen) {
               initialBeats = meter;
               initialTimeSeen = true;
-            } else if (meter !== initialBeats) warn('乐谱包含拍号变化；小节范围已保留，节拍器按四分音符计拍。');
+            } else if (meter !== initialBeats)
+              warn('The time signature changes. Measure boundaries are preserved; the metronome counts quarter notes.');
           }
-          if (first(el, 'transpose')) warn('移调乐器目前按谱面音高播放，未应用乐器移调。');
+          if (first(el, 'transpose'))
+            warn('Transposing instruments play at written pitch; instrument transposition is not applied.');
         } else if (el.tagName === 'backup') cursor = Math.max(0, cursor - value(el, 'duration') / divisions);
         else if (el.tagName === 'forward') {
           cursor += value(el, 'duration') / divisions;
@@ -217,7 +229,8 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             if (!tempoSeen) {
               tempo = Math.min(400, Math.max(20, bpm));
               tempoSeen = true;
-            } else if (Math.abs(bpm - tempo) > 0.01) warn('速度变化尚未播放；全曲使用第一个速度标记。');
+            } else if (Math.abs(bpm - tempo) > 0.01)
+              warn('Tempo changes are not played. The first tempo marking applies throughout.');
           }
           const dynamicSound = all(el, 'sound').find(
             (element) =>
@@ -233,12 +246,12 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
           if (dynamicSound)
             velocity = Math.max(0, Math.min(127, Math.round(Number(dynamicSound.getAttribute('dynamics')) * 0.9)));
           else if (symbol) velocity = dynamics[symbol.tagName];
-          if (all(el, 'wedge').length) warn('渐强和渐弱暂未应用到播放。');
+          if (all(el, 'wedge').length) warn('Crescendos and diminuendos are not played.');
         } else if (el.tagName === 'note') {
           const noteId = `p${partIndex}-m${measureIndex}-n${noteIndex++}`;
           el.setAttribute('id', noteId);
           if (first(el, 'grace')) {
-            warn('装饰音暂未播放。');
+            warn('Grace notes are not played.');
             continue;
           }
           const chord = !!first(el, 'chord');
@@ -250,7 +263,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
           }
           extent = Math.max(extent, start + duration, cursor);
           if (first(el, 'cue')) {
-            warn('提示音符暂未播放。');
+            warn('Cue notes are not played.');
             continue;
           }
           const pitch = first(el, 'pitch');
@@ -258,11 +271,11 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
           const percussion = unpitched ? percussionFor(el) : undefined;
           if (first(el, 'rest') || duration <= 0) continue;
           if (!pitch && percussion === undefined) {
-            if (unpitched) warn('部分无固定音高音符缺少明确 midi-unpitched 鼓号，未猜测鼓件，相关音符未播放。');
+            if (unpitched) warn('Some unpitched notes have no explicit midi-unpitched drum number and will not play.');
             continue;
           }
           const midi = percussion ?? pitchMidi(pitch!);
-          if (midi % 1) warn('微分音播放已近似到最近的半音。');
+          if (midi % 1) warn('Microtones play at the nearest semitone.');
           const ties = [...children(el, 'tie'), ...all(el, 'tied')];
           const tieStart = ties.some((t) => t.getAttribute('type') === 'start');
           const tieStop = ties.some((t) => t.getAttribute('type') === 'stop');
@@ -287,7 +300,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             if (phrase && staccato) phrase.staccato = true;
             if (!tieStart) openTies.delete(tieKey);
           } else {
-            if (tieStop) warn('发现未配对的延音线，已按独立音符播放。');
+            if (tieStop) warn('An unmatched tie plays as a separate note.');
             const note: ScoreNote = {
               id: noteId,
               partId: staffCount > 1 ? `${id}-staff${text(first(el, 'staff'), '1')}` : id,
@@ -304,12 +317,12 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             if (tieStart) openTies.set(tieKey, note);
           }
           if (all(el, 'ornaments').length || all(el, 'articulations').length)
-            warn('装饰、奏法和踏板效果未完整应用到合成播放。');
+            warn('Playback only partially supports ornaments, articulations and pedal effects.');
         }
       }
       // All parts share the precomputed canonical measure start; overfull source notes remain intact.
     });
-    if (openTies.size) warn('发现未闭合的延音线，请检查原谱。');
+    if (openTies.size) warn('A tie has no end. Check the original score.');
     const openSlurs = new Map<string, (typeof slurEvents)[number]>();
     const ambiguous = new Set<string>();
     const intervals = new Map<string, { start: number; end: number }[]>();
@@ -323,12 +336,12 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
           const list = intervals.get(event.stream) || [];
           list.push({ start: prior.beat, end: event.beat });
           intervals.set(event.stream, list);
-        } else warn('部分连奏线未闭合或声部归属不明确，未推测连奏效果。');
+        } else warn('Some slurs are open or have no clear voice; playback ignores them.');
         openSlurs.delete(event.scope);
         ambiguous.delete(event.scope);
       }
     }
-    if (openSlurs.size) warn('部分连奏线未闭合或声部归属不明确，未推测连奏效果。');
+    if (openSlurs.size) warn('Some slurs are open or have no clear voice; playback ignores them.');
     const streams = new Map<string, ScoreNote[]>();
     for (const note of notes) {
       const stream = phraseNotes.get(note.id)!.stream;
@@ -362,52 +375,72 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
       }
     }
     const rawName = def ? text(first(def, 'part-name')) : '';
-    const name = displayPartName(rawName, partIndex);
     const instrumentName = def ? text(all(def, 'instrument-name')[0]) : '';
+    // Match source instrument names, independent of the selected interface language.
     const piano = /\bpiano\b|钢琴/i.test(`${rawName} ${instrumentName}`) || (!!instrumentEl && program <= 3);
     if (staffCount > 1)
       return Array.from({ length: staffCount }, (_, staff) => {
         const staffId = `${id}-staff${staff + 1}`;
-        const suffix = staffCount === 2 && piano ? (staff === 0 ? '右手' : '左手') : `谱表 ${staff + 1}`;
         return {
           id: staffId,
           sourcePartId: id,
-          name: `${name} · ${suffix}`,
+          get name() {
+            const suffix =
+              staffCount === 2 && piano
+                ? staff === 0
+                  ? t('Right hand')
+                  : t('Left hand')
+                : t('Staff {number}', { number: staff + 1 });
+            return `${displayPartName(rawName, partIndex)} · ${suffix}`;
+          },
           instrument: program,
           notes: notes.filter((note) => note.partId === staffId),
         };
       });
-    return [{ id, sourcePartId: id, name, instrument: program, notes }];
+    return [
+      {
+        id,
+        sourcePartId: id,
+        get name() {
+          return displayPartName(rawName, partIndex);
+        },
+        instrument: program,
+        notes,
+      },
+    ];
   });
-  if (!parts.length || !measures.length) throw new Error('MusicXML 没有可读取的声部或小节。');
-  for (const warning of scoreDetailWarnings(root, tempoSeen)) warn(warning);
-  if (all(root, 'pedal').length) warn('延音踏板暂未应用到合成播放。');
+  if (!parts.length || !measures.length) throw new Error(t('The MusicXML has no readable parts or measures.'));
+  for (const warning of scoreDetailWarningKeys(root, tempoSeen)) warn(warning);
+  if (all(root, 'pedal').length) warn('Playback does not apply sustain pedal markings.');
   const totalBeats = parts.reduce(
     (end, part) => part.notes.reduce((last, note) => Math.max(last, note.beat + note.duration), end),
     measures.reduce((end, measure) => Math.max(end, measure.startBeat + measure.duration), 0),
   );
   const repeatResult = buildRepeatPlayback(root, measures, totalBeats);
-  for (const warning of repeatResult.warnings) warn(warning);
   const playback =
-    warnings.has('识别小节时值不齐，已按各小节最长声部对齐，可能拉长原小节，请对照原稿核对。') &&
-    repeatResult.playback.expanded
+    measureLengthsDiffer && repeatResult.playback.expanded
       ? { segments: [{ sourceStart: 0, sourceEnd: totalBeats, playStart: 0 }], totalBeats, expanded: false }
       : repeatResult.playback;
   if (repeatResult.playback.expanded && !playback.expanded)
-    warn('声部时间线不一致，无法安全展开反复，已按源谱顺序直奏。');
+    warn('Part timelines differ. Playback follows the written order without repeats.');
+  const sourceTitle = text(all(root, 'work-title')[0], text(all(root, 'movement-title')[0]));
+  const sourceComposer = text(all(root, 'creator').find((el) => el.getAttribute('type') === 'composer'));
   return {
     playback,
-    title: text(all(root, 'work-title')[0], text(all(root, 'movement-title')[0], '未命名乐谱')),
-    composer: text(
-      all(root, 'creator').find((el) => el.getAttribute('type') === 'composer'),
-      '未知作曲者',
-    ),
+    get title() {
+      return sourceTitle || t('Untitled score');
+    },
+    get composer() {
+      return sourceComposer || t('Unknown composer');
+    },
     tempo,
     beatsPerMeasure: initialBeats,
     parts,
     measures,
     totalBeats,
-    warnings: [...warnings],
+    get warnings() {
+      return [...Array.from(warnings, (key) => t(key)), ...repeatResult.warnings];
+    },
     xml: serialize(doc),
   };
 }
@@ -452,7 +485,7 @@ function setPitch(pitch: XmlElement, midi: number, fifths?: number): void {
 }
 function validSemitones(semitones: number): number {
   if (!Number.isFinite(semitones) || !Number.isInteger(semitones) || Math.abs(semitones) > 48)
-    throw new Error('移调须为 -48 到 48 之间的整数半音。');
+    throw new Error(t('Transposition must be a whole number of semitones from -48 to 48.'));
   return semitones;
 }
 export function transposeXml(xml: string, semitones: number): string {
@@ -500,11 +533,12 @@ export function transposeXml(xml: string, semitones: number): string {
   return serialize(doc);
 }
 export function updateNoteXml(xml: string, noteId: string, midi: number): string {
-  if (!Number.isInteger(midi) || midi < 0 || midi > 127) throw new Error('音高须为 0 到 127 之间的 MIDI 整数。');
+  if (!Number.isInteger(midi) || midi < 0 || midi > 127)
+    throw new Error(t('Pitch must be a MIDI integer from 0 to 127.'));
   const doc = parseXml(xml);
   const note = all(doc.documentElement!, 'note').find((el) => el.getAttribute('id') === noteId);
   const pitch = note && first(note, 'pitch');
-  if (!pitch) throw new Error('找不到要修改的音符，请重新载入乐谱。');
+  if (!pitch) throw new Error(t('Note not found. Reload the score and try again.'));
   // Keep the connected tied chain at the same pitch after a correction.
   const oldMidi = pitchMidi(pitch);
   let ancestor: Node | null = note;

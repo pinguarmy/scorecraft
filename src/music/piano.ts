@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/music';
 /** Local Salamander Yamaha C5 recordings. Asset attribution lives in /audio/piano/README.md. */
 export type PianoBank = { samples: Array<{ midi: number; buffer: AudioBuffer }> };
 export const PIANO_RELEASE_SECONDS = 0.35;
@@ -59,7 +60,7 @@ export function loadPianoBank(context: BaseAudioContext): Promise<PianoBank> {
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const bytes = await response.arrayBuffer();
-            if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error('采样文件大小无效');
+            if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error(t('Invalid sample file size'));
             const buffer = await context.decodeAudioData(bytes);
             if (
               !buffer.length ||
@@ -68,12 +69,15 @@ export function loadPianoBank(context: BaseAudioContext): Promise<PianoBank> {
               buffer.numberOfChannels < 1 ||
               buffer.numberOfChannels > 2
             )
-              throw new Error('无法解码有效钢琴采样');
+              throw new Error(t('Could not decode a valid piano sample'));
             samples[index] = { midi: 21 + index * 3, buffer };
           } catch (error) {
             failed = true;
             throw new Error(
-              `本机钢琴采样加载失败（${KEYS[index]}）。请检查采样资源后重新播放。${error instanceof Error ? error.message : ''}`,
+              t('Could not load piano sample {key}. Check the sample files and try playing again. {detail}', {
+                key: KEYS[index],
+                detail: error instanceof Error ? error.message : '',
+              }),
               { cause: error },
             );
           }
@@ -101,9 +105,9 @@ export function schedulePianoNote(
   offsetSeconds = 0,
   options: { legato?: boolean } = {},
 ): AudioBufferSourceNode | null {
-  if (!bank.samples.length) throw new Error('钢琴采样库为空，无法播放。');
+  if (!bank.samples.length) throw new Error(t('The piano sample bank is empty. Playback cannot start.'));
   if (![midi, velocity, at, duration, offsetSeconds].every(Number.isFinite) || duration <= 0 || offsetSeconds < 0)
-    throw new Error('钢琴音符时间无效。');
+    throw new Error(t('Invalid piano note timing.'));
   const end = at + duration;
   const start = Math.max(context.currentTime, at);
   if (start >= end) return null;

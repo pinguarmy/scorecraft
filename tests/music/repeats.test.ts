@@ -37,7 +37,7 @@ test('multiple parts must agree exactly about written repeat topology', () => {
   ]) {
     const conflict = run([forward, backward()], [other]);
     assert.equal(conflict.playback.expanded, false);
-    assert.match(conflict.warnings[0], /声部/);
+    assert.match(conflict.warnings[0], /parts/i);
   }
 });
 

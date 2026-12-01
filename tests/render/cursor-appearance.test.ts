@@ -42,7 +42,8 @@ test('actual ScoreView retains thin red cursor on initial load, new document, an
       await page.waitForFunction((expected) => {
         const host = document.querySelector('.score-render-host');
         return (
-          host?.getAttribute('aria-label') === (expected === 'page' ? '横向翻页乐谱' : '连续滚动乐谱') &&
+          host?.getAttribute('aria-label') ===
+            (expected === 'page' ? 'Horizontal score pages' : 'Continuous scrolling score') &&
           host.getAttribute('data-source-measure') === '1' &&
           !document.querySelector('.score-render-message')
         );

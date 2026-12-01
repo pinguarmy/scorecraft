@@ -1,3 +1,4 @@
+import { localizeMessage, reply, responseLocale, message } from '../messages.js';
 import express from 'express';
 import { createReadStream } from 'node:fs';
 import { realpath, rm, stat } from 'node:fs/promises';
@@ -19,7 +20,7 @@ export function createJobsRouter(context: JobRouteContext) {
       const ordered = [...store.jobs.values()]
         .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id))
         .slice(0, maxStored);
-      const jobs = await Promise.all(ordered.map((job) => store.describe(job)));
+      const jobs = await Promise.all(ordered.map((job) => store.describe(job, responseLocale(res))));
       res.json({ jobs, retentionDays: RETENTION_DAYS, maxStoredJobs: maxStored });
     } catch (error) {
       next(error);
@@ -30,7 +31,7 @@ export function createJobsRouter(context: JobRouteContext) {
     const job = lookupJob(store, req, res);
     if (!job) return;
     try {
-      res.json(await store.describe(job));
+      res.json(await store.describe(job, responseLocale(res)));
     } catch (error) {
       next(error);
     }
@@ -40,7 +41,7 @@ export function createJobsRouter(context: JobRouteContext) {
     const job = lookupJob(store, req, res);
     if (!job) return;
     if (store.deleting.has(job.id)) {
-      res.status(409).json({ message: '任务正在删除，请稍后重试。' });
+      res.status(409).json({ message: reply(res, 'deletingRetry') });
       return;
     }
     // Keep deletion from racing an open original stream, including async path checks.
@@ -57,13 +58,13 @@ export function createJobsRouter(context: JobRouteContext) {
       const original = await openOriginal(canonicalRoot, directory);
       if (!original) {
         release();
-        res.status(404).json({ message: '原始扫描文件不存在，仍可打开已有识别结果。' });
+        res.status(404).json({ message: reply(res, 'noOriginal') });
         return;
       }
       if (original.size === 0 || original.size > maxUploadBytes) {
         await original.handle.close();
         release();
-        res.status(404).json({ message: '原始扫描文件大小无效。' });
+        res.status(404).json({ message: reply(res, 'invalidOriginalSize') });
         return;
       }
       if (res.destroyed) {
@@ -95,7 +96,7 @@ export function createJobsRouter(context: JobRouteContext) {
         .pipe(res);
     } catch {
       release();
-      res.status(404).json({ message: '原始扫描文件不存在或路径不安全。' });
+      res.status(404).json({ message: reply(res, 'unsafeOriginal') });
     }
   });
 
@@ -103,17 +104,17 @@ export function createJobsRouter(context: JobRouteContext) {
     const job = lookupJob(store, req, res);
     if (!job) return;
     if (job.status === 'queued' || job.status === 'running') {
-      res.status(409).json({ message: '正在排队或识别的任务不能删除，请等待识别结束。' });
+      res.status(409).json({ message: reply(res, 'activeJob') });
       return;
     }
     // A reader that has just finished is still pinned for a moment; wait briefly before calling it busy.
     await store.whenUnpinned(job.id, PIN_GRACE_MS);
     if (store.jobs.get(job.id) !== job) {
-      res.status(404).json({ message: '任务不存在。' });
+      res.status(404).json({ message: reply(res, 'noJob') });
       return;
     }
     if (store.deleting.has(job.id) || store.isPinned(job.id)) {
-      res.status(409).json({ message: '任务正在读取或删除，请稍后重试。' });
+      res.status(409).json({ message: reply(res, 'busyJob') });
       return;
     }
     store.deleting.add(job.id);
@@ -125,7 +126,7 @@ export function createJobsRouter(context: JobRouteContext) {
       store.jobs.delete(job.id);
       res.json({ deleted: true, id: job.id });
     } catch {
-      res.status(500).json({ message: '删除失败，任务记录已保留。请检查文件权限或任务目录是否被更改。' });
+      res.status(500).json({ message: reply(res, 'deleteFailed') });
     } finally {
       store.deleting.delete(job.id);
     }
@@ -135,21 +136,24 @@ export function createJobsRouter(context: JobRouteContext) {
     const job = lookupJob(store, req, res);
     if (!job) return;
     if (job.status !== 'done' || !job.result) {
-      res.status(409).json({ message: job.message ?? '识别尚未完成。' });
+      res
+        .status(409)
+        .json({ message: job.message ? localizeMessage(job.message, responseLocale(res)) : reply(res, 'incomplete') });
       return;
     }
     try {
       if (store.deleting.has(job.id)) {
-        res.status(409).json({ message: '任务正在删除。' });
+        res.status(409).json({ message: reply(res, 'deleting') });
         return;
       }
       const directory = await store.directory(job.id);
       const requested = path.resolve(directory, job.result);
       await assertPlainPath(canonicalRoot, requested);
       const file = await realpath(requested);
-      if (!file.startsWith(directory + path.sep) || !RESULT_EXTENSION.test(file)) throw new Error('输出路径无效。');
+      if (!file.startsWith(directory + path.sep) || !RESULT_EXTENSION.test(file))
+        throw new Error(message('outputPath'));
       const info = await stat(file);
-      if (!info.isFile() || info.size > MAX_RESULT_BYTES) throw new Error('输出文件无效。');
+      if (!info.isFile() || info.size > MAX_RESULT_BYTES) throw new Error(message('outputFile'));
       const compressed = path.extname(file).toLowerCase() === '.mxl';
       res.type(compressed ? 'application/vnd.recordare.musicxml' : 'application/vnd.recordare.musicxml+xml');
       res.setHeader('Content-Disposition', `inline; filename="score.${compressed ? 'mxl' : 'musicxml'}"`);

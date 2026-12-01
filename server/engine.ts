@@ -5,6 +5,8 @@ import { FlateErrorCode, unzipSync, strFromU8, type UnzipFileFilter } from 'ffla
 import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmldom';
 import path from 'node:path';
 import { assertPlainPath } from './job-files.js';
+import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
+export { localizeEngineMessage } from './engine-messages.js';
 
 export type EngineHealth = { available: boolean; name: 'Audiveris'; version?: string; detail?: string };
 export interface RecognitionEngine {
@@ -49,23 +51,23 @@ export async function inspectRecognitionArchive(
 ): Promise<{ pageCount: number; remainingComplete: boolean; firstInvalidWithoutPage?: boolean }> {
   const info = await lstat(file);
   if (!info.isFile() || info.isSymbolicLink() || info.size > 128 * 1024 * 1024)
-    throw new RecognitionArchiveError('识别档案无效。');
+    throw new RecognitionArchiveError(engineMessage('invalidArchive'));
   const zip = unzipArchive(
     new Uint8Array(await readFile(file)),
     (entry) => entry.name === 'book.xml' && entry.originalSize <= 2 * 1024 * 1024,
   );
-  if (!zip['book.xml']) throw new RecognitionArchiveError('识别档案缺少页数信息。');
+  if (!zip['book.xml']) throw new RecognitionArchiveError(engineMessage('missingPageCount'));
   const xml = strFromU8(zip['book.xml']);
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new RecognitionArchiveError('识别档案含不安全 XML。');
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new RecognitionArchiveError(engineMessage('unsafeXml'));
   let document: Document;
   try {
     document = new DOMParser().parseFromString(xml, 'text/xml');
   } catch (error) {
     if (!(error instanceof ParseError)) throw error;
-    throw new RecognitionArchiveError('识别档案 XML 无效。');
+    throw new RecognitionArchiveError(engineMessage('invalidXml'));
   }
   const root = document.documentElement;
-  if (!root) throw new RecognitionArchiveError('识别档案 XML 无效。');
+  if (!root) throw new RecognitionArchiveError(engineMessage('invalidXml'));
   const sheets = Array.from(root.childNodes).filter(
     (node): node is Element => node.nodeType === 1 && node.nodeName === 'sheet',
   );
@@ -74,7 +76,7 @@ export async function inspectRecognitionArchive(
     sheets.length > 500 ||
     sheets.some((sheet, index) => Number(sheet.getAttribute('number')) !== index + 1)
   )
-    throw new RecognitionArchiveError('识别档案页数无效或不足两页。');
+    throw new RecognitionArchiveError(engineMessage('invalidPageCount'));
   return {
     pageCount: sheets.length,
     remainingComplete: sheets
@@ -106,7 +108,7 @@ export type EngineOptions = {
   probeTimeoutMs?: number;
 };
 
-const PROCESS_CANCELLED = '应用关闭，识别已取消。原始文件仍保留。';
+const PROCESS_CANCELLED = engineMessage('cancelled');
 
 /** Arguments are never passed through a shell. Kill the whole JVM process group on timeout. */
 export function runProcess(
@@ -150,7 +152,7 @@ export function runProcess(
       }
     }
     const timer = setTimeout(
-      () => terminate(`Audiveris 超时，已终止进程。限时 ${Math.round(options.timeoutMs / 1000)} 秒。`),
+      () => terminate(engineMessage('timeout', Math.round(options.timeoutMs / 1000))),
       options.timeoutMs,
     );
     const abort = () => terminate(PROCESS_CANCELLED);
@@ -161,7 +163,7 @@ export function runProcess(
     options.signal?.addEventListener('abort', abort, { once: true });
     child.once('error', (error) => {
       cleanup();
-      reject(new Error(termination ?? `无法启动 Audiveris：${error.message}`));
+      reject(new Error(termination ?? engineMessage('spawn', error.message)));
     });
     child.once('close', (code) => {
       cleanup();
@@ -178,7 +180,7 @@ export async function findResult(output: string): Promise<string | undefined> {
   async function visit(directory: string, depth: number): Promise<void> {
     if (depth > 4) return;
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (++visited > 1000) throw new Error('Audiveris 输出文件过多。');
+      if (++visited > 1000) throw new Error(engineMessage('tooManyFiles'));
       const candidate = path.join(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) await visit(candidate, depth + 1);
@@ -203,25 +205,25 @@ export function describeAudiverisFailure(output: string, code: number): string {
     if (page && !pages.includes(Number(page))) pages.push(Number(page));
   }
   if (/No regularly spaced lines found/.test(output)) {
-    const location = pages.length ? `第 ${pages.join('、')} 页` : '部分页面';
-    return `${location}未找到规律的五线谱，可能是封面或空白页。请移除封面或仅上传乐谱页。此次没有导出完整识别结果，原始文件仍保留。`;
+    if (!pages.length) return engineMessage('noStaff');
+    return pages.length === 1
+      ? engineMessage('noStaffPage', pages[0])
+      : engineMessage('noStaffPages', pages.join(', '));
   }
-  if (/OutOfMemoryError|Java heap space|GC overhead limit/.test(output))
-    return '本机识谱引擎内存不足，未导出完整结果。请将长谱拆成较小的文件后重试，原始文件仍保留。';
+  if (/OutOfMemoryError|Java heap space|GC overhead limit/.test(output)) return engineMessage('memory');
   if (/Could not initialize TessBaseAPI|Failed loading language|Missing support for/.test(output))
-    return '文字识别模型未能正常工作。请运行 npm run doctor -- --ocr-smoke 检查；本次未导出完整识别结果。';
+    return engineMessage('ocrFailure');
   const root =
     lines.find((line) => /Caused by:/.test(line) && !/ExecutionException/.test(line)) ??
     lines.find((line) => /Error processing stub|Exception occurred/.test(line));
   const page = root?.match(/\[[^\]]*#(\d+)\]/)?.[1];
-  const location = page ? `第 ${page} 页的` : '';
   if (
     /NullPointerException|IllegalStateException|IllegalArgumentException|Error in reaching step PAGE|Error processing stub/.test(
       output,
     )
   )
-    return `Audiveris ${location}排版或节奏分析失败，未导出完整结果。这不代表图片一定不清晰；原始文件和详细诊断日志仍保留。`;
-  return `Audiveris 未能完成识别，退出码 ${code}。原始文件和详细诊断日志仍保留；请检查文件格式或稍后重试。`;
+    return page ? engineMessage('analysisPage', page) : engineMessage('analysis');
+  return engineMessage('recognitionFailed', code);
 }
 
 async function failureLog(outputDirectory: string, fallback: string): Promise<string> {
@@ -269,12 +271,12 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       if (path.isAbsolute(bin)) await access(bin, constants.X_OK);
       const result = await runProbe('-help');
       if (result.code !== 0 || !/Audiveris/i.test(result.output))
-        throw new Error(`batch 帮助未成功返回，退出码 ${result.code}`);
+        throw new Error(engineMessage('helpFailed', result.code));
       const languages = await runProbe('-batch');
       if (languages.code !== 0 || !/Installed OCR languages:[^\r\n]*\beng\b/.test(languages.output))
-        throw new Error('缺少可用的英文文字识别模型，请运行 npm run setup:omr -- --ocr-only。');
+        throw new Error(engineMessage('missingModel'));
       const versionResult = await runProbe('-version');
-      if (prefix.length && versionResult.code !== 0) throw new Error('内置识谱引擎未能返回版本。');
+      if (prefix.length && versionResult.code !== 0) throw new Error(engineMessage('missingVersion'));
       const version =
         versionResult.output.match(/Version:\s*v?(\d+\.\d+(?:\.\d+)?)/i)?.[1] ??
         versionResult.output.match(/Audiveris\s+(?:version\s+)?v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
@@ -282,9 +284,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         available: true,
         name: 'Audiveris',
         ...(version ? { version } : {}),
-        detail: prefix.length
-          ? '内置 Audiveris 可用；识别文件不会上传到外部服务。'
-          : '本机 Audiveris batch 可用；识别文件不会上传到外部服务。',
+        detail: engineMessage(prefix.length ? 'bundledReady' : 'localReady'),
       };
     } catch (error) {
       if (options.onProbeFailure && !signal?.aborted) {
@@ -310,7 +310,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
             : [
                 stage === 'executable'
                   ? 'inaccessible'
-                  : /超时/.test(reason)
+                  : reason.startsWith('Audiveris timed out')
                     ? 'timeout'
                     : lastResult
                       ? 'unexpected-output'
@@ -322,8 +322,8 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         available: false,
         name: 'Audiveris',
         detail: prefix.length
-          ? '内置识谱引擎未能启动。请重新安装 ScoreCraft。'
-          : `Audiveris 不可用。请运行 npm run setup:omr，再运行 npm run doctor；或设置 AUDIVERIS_BIN 为可执行文件。${error instanceof Error ? error.message : ''}`,
+          ? engineMessage('bundledUnavailable')
+          : [engineMessage('unavailable'), error instanceof Error ? error.message : ''].filter(Boolean).join(' '),
       };
     }
   }
@@ -346,7 +346,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       const args = ['-batch', '-constant', 'org.audiveris.omr.sig.inter.AbstractTimeInter.optionalTimes=6/4, 7/8, 6/2'];
       if (selection?.skipFirstPage) {
         if (!Number.isInteger(selection.pageCount) || selection.pageCount! < 2 || selection.pageCount! > 500)
-          throw new Error('无法确认原稿页数，不能安全跳过第一页。');
+          throw new Error(engineMessage('skipUnsafe'));
         args.push('-sheets', `2-${selection.pageCount}`);
       }
       let archiveInput: string | undefined;
@@ -392,10 +392,10 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
               pageCount: archiveState.pageCount,
               archive,
             });
-            const warning = `已自动跳过未检测到五线谱的第 1 页，仅导出已完成识别的第 2–${archiveState.pageCount} 页。完整原稿保留，请对照原稿确认第一页确为封面或空白页。`;
+            const warning = engineMessage('autoSkip', archiveState.pageCount);
             return {
               ...recovered,
-              warnings: [warning, ...recovered.warnings.filter((item) => !/已按你的选择跳过/.test(item))],
+              warnings: [warning, ...recovered.warnings.filter((item) => !isEngineSkipWarning(item))],
               skippedPages: [1],
               pageCount: archiveState.pageCount,
               autoSkippedCover: true,
@@ -405,24 +405,16 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         throw new Error(describeAudiverisFailure(diagnostic, result.code));
       }
       const file = await findResult(output);
-      if (!file)
-        throw new Error('Audiveris 未导出 MusicXML。请使用清晰、完整的印刷乐谱；手写谱和复杂版面可能无法识别。');
-      const warnings = ['光学识谱可能误读音高、节奏、拍号和声部。请对照原谱校对后练习。'];
-      if (selection?.skipFirstPage)
-        warnings.unshift(
-          `已按你的选择跳过原稿第 1 页，仅处理第 2–${selection.pageCount} 页。原稿完整保留；请确认第一页没有需要练习的乐谱。`,
-        );
+      if (!file) throw new Error(engineMessage('noExport'));
+      const warnings = [engineMessage('proofread')];
+      if (selection?.skipFirstPage) warnings.unshift(engineMessage('manualSkip', selection.pageCount!));
       const diagnostic = await failureLog(output, result.output);
       if (/Missing support for|Could not initialize TessBaseAPI|Failed loading language/.test(diagnostic))
-        warnings.push(
-          '文字识别模型未能正常工作，曲名、声部名、歌词和速度文字可能缺失。请运行 npm run doctor -- --ocr-smoke 检查。',
-        );
+        warnings.push(engineMessage('ocrWarning'));
       if (/Error visiting MetronomeInter|No beat unit in metronome line/.test(diagnostic))
-        warnings.push('引擎未能导出部分速度文字或节拍器记号，不能把识别结果中的速度视为原谱速度，请对照原稿设置。');
+        warnings.push(engineMessage('tempoWarning'));
       else if (/Error visiting|Error processing stub|NullPointerException/.test(diagnostic))
-        warnings.push(
-          '引擎在导出时报告了内部异常，部分谱面记号可能缺失。请逐页对照原稿，不要将此结果视为完整准确转录。',
-        );
+        warnings.push(engineMessage('exportWarning'));
       return { file, warnings };
     },
   };

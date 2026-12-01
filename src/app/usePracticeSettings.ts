@@ -14,10 +14,8 @@ type Options = {
 };
 
 /**
- * 每份谱各自保存的练习设置（速度、移调、节拍器、预备拍、声部、循环、跟谱）。
- *
- * 任何一项变化都写回 sessionRef 并保存；同时逐项同步给播放器。
- * 切换乐谱时由 applySession 一次性载入保存的设置（播放器那一侧由 configurePlayer 负责）。
+ * Save changes to this score's practice settings and apply them to the player.
+ * When opening a score, applySession restores the UI and configurePlayer restores the player.
  */
 export function usePracticeSettings({ score, player, sessionRef, saveRef }: Options) {
   const [followRepeats, setFollowRepeats] = useState(true);
@@ -100,7 +98,7 @@ export function usePracticeSettings({ score, player, sessionRef, saveRef }: Opti
     player.current?.setLoop(start, last ? last.startBeat + last.duration : score.totalBeats, loop);
   }, [score, loop, loopStart, loopEnd]);
 
-  /** 载入一份谱保存的设置（已经过 sanitizeSession）。 */
+  /** Restore practice settings after sanitizeSession has checked them. */
   function applySession(settings: PracticeSession, next: Score) {
     setTempo(settings.tempo);
     setTranspose(settings.transpose);
@@ -117,7 +115,7 @@ export function usePracticeSettings({ score, player, sessionRef, saveRef }: Opti
     setFollowEnabled(settings.followEnabled ?? true);
   }
 
-  /** “全部声部”：取消只听与静音。 */
+  /** Clear solo and mute to hear every part. */
   function hearAllParts() {
     setSolo(null);
     setMuted([]);

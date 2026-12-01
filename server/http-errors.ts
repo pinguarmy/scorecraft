@@ -1,3 +1,4 @@
+import { localizeMessage, reply, responseLocale, message } from './messages.js';
 import type { ErrorRequestHandler } from 'express';
 import multer from 'multer';
 
@@ -17,8 +18,8 @@ export class HttpError extends Error {
 
 /** Error text that is safe to show to the client: no control characters, bounded length. */
 export function safeMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : '识别失败。';
-  return message.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, 3000);
+  const value = error instanceof Error ? error.message : message('recognitionFailed');
+  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, 3000);
 }
 
 export function createErrorHandler(options: { maxUploadBytes: number }): ErrorRequestHandler {
@@ -27,13 +28,16 @@ export function createErrorHandler(options: { maxUploadBytes: number }): ErrorRe
       res.end();
       return;
     }
-    if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-      res.status(413).json({ message: `文件超过上限 ${Math.round(options.maxUploadBytes / 1024 / 1024)} MB。` });
+    if (error instanceof multer.MulterError) {
+      if (error.code === 'LIMIT_FILE_SIZE') {
+        res.status(413).json({ message: reply(res, 'uploadLimit', Math.round(options.maxUploadBytes / 1024 / 1024)) });
+      } else {
+        // Every upload accepts exactly one file part, and no other fields.
+        res.status(400).json({ message: reply(res, 'selectFile') });
+      }
       return;
     }
-    let status = 500;
-    if (error instanceof multer.MulterError) status = 400;
-    else if (error instanceof HttpError) status = error.status;
-    res.status(status).json({ message: safeMessage(error) });
+    const status = error instanceof HttpError ? error.status : 500;
+    res.status(status).json({ message: localizeMessage(safeMessage(error), responseLocale(res)) });
   };
 }

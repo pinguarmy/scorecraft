@@ -4,8 +4,8 @@ import path from 'node:path';
 import { ensureSoundDetails, ensureExportDetails } from './helpers/workspace';
 
 const output = 'evidence/v0.6';
-const right = '声部乐器 Piano · 右手';
-const left = '声部乐器 Piano · 左手';
+const right = 'Instrument for Piano · Right hand';
+const left = 'Instrument for Piano · Left hand';
 const observed = (page: Page) =>
   page.evaluate(
     () =>
@@ -31,14 +31,14 @@ async function demo(page: Page): Promise<string> {
   });
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
-  await page.getByRole('button', { name: /先试一页示例/ }).click();
+  await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   const activeItem = page.locator('.saved-document-list li:has(button.active)');
   await expect(activeItem).toBeVisible();
   const docId = await activeItem.getAttribute('data-document-id');
   expect(docId).toBeTruthy();
   await ensureSoundDetails(page);
-  await page.getByRole('button', { name: /^逐个调整音色/ }).click();
+  await page.getByRole('button', { name: /^Set instruments by part/ }).click();
   return docId!;
 }
 async function download(page: Page, kind: 'MIDI' | 'WAV', filename: string) {
@@ -141,9 +141,9 @@ test('two independently selected recorded instruments play together and export m
   );
   await page.getByLabel(right, { exact: true }).selectOption('guitar-acoustic');
   await page.getByLabel(left, { exact: true }).selectOption('bass-electric');
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('120');
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('120');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20000 });
   await expect
     .poll(async () => (await observed(page)).filter((event) => event.type === 'sample').length)
     .toBeGreaterThanOrEqual(2);
@@ -155,14 +155,12 @@ test('two independently selected recorded instruments play together and export m
   expect(Math.abs(onsets[0].scheduledAt - onsets[1].scheduledAt)).toBeLessThan(0.05);
   expect(live.filter((event) => event.type !== 'sample')).toEqual([]);
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.0001);
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const midi = midiEvents(await download(page, 'MIDI', 'guitar-bass.mid'));
   expect(midi.programs.map((event) => event.program)).toEqual(expect.arrayContaining([24, 33]));
   expect(midi.notes.filter((event) => event.tick === 0).length).toBeGreaterThanOrEqual(2);
-  const seg = page.locator('summary').filter({ hasText: /^分段练习/ });
-  if ((await seg.count()) > 0 && (await seg.locator('..').getAttribute('open')) === null) await seg.click();
-  await page.getByRole('spinbutton', { name: '循环结束小节' }).fill('2');
-  await page.getByLabel('音频与 MIDI 导出范围').selectOption('excerpt');
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('2');
+  await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const wav = wavInfo(await download(page, 'WAV', 'mixed-demo.wav'));
   expect(wav.channels).toBe(2);
   expect(wav.sampleRate).toBe(44100);
@@ -175,10 +173,10 @@ test('two independently selected recorded instruments play together and export m
   await page.reload();
   await page.locator(`.saved-document-list li[data-document-id="${docId}"] button`).click();
   await ensureSoundDetails(page);
-  await page.getByRole('button', { name: /^逐个调整音色/ }).click();
+  await page.getByRole('button', { name: /^Set instruments by part/ }).click();
   await expect(page.getByLabel(right, { exact: true })).toHaveValue('guitar-acoustic');
   await expect(page.getByLabel(left, { exact: true })).toHaveValue('bass-electric');
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await writeFile(
     `${output}/guitar-bass-summary.json`,
     JSON.stringify(
@@ -204,20 +202,20 @@ test('explicit synth selection pauses at the current position, produces oscillat
   await demo(page);
   await page.getByLabel(right, { exact: true }).selectOption('guitar-electric');
   await page.getByLabel(left, { exact: true }).selectOption('strings');
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20000 });
   await expect
-    .poll(async () => Number(await page.getByLabel('播放位置', { exact: true }).inputValue()))
+    .poll(async () => Number(await page.getByLabel('Playback position', { exact: true }).inputValue()))
     .toBeGreaterThan(0.2);
   await page.getByLabel(right, { exact: true }).selectOption('synth-pad');
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
-  const held = Number(await page.getByLabel('播放位置', { exact: true }).inputValue());
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  const held = Number(await page.getByLabel('Playback position', { exact: true }).inputValue());
   expect(held).toBeGreaterThan(0);
   await expect(page.getByLabel(left, { exact: true })).toHaveValue('strings');
-  await expect(page.locator('.notice').filter({ hasText: '音色已更换' })).toBeVisible();
+  await expect(page.locator('.notice').filter({ hasText: 'Instrument changed.' })).toBeVisible();
   const before = (await observed(page)).length;
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect
     .poll(async () =>
       (await observed(page)).slice(before).some((event) => event.type === 'triangle' || event.type === 'sine'),
@@ -225,7 +223,7 @@ test('explicit synth selection pauses at the current position, produces oscillat
     .toBeTruthy();
   const after = (await observed(page)).slice(before);
   expect(after.some((event) => event.type === 'sample')).toBeTruthy();
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const midi = midiEvents(await download(page, 'MIDI', 'synth-strings.mid'));
   expect(midi.programs.map((event) => event.program)).toEqual(expect.arrayContaining([89, 40]));
   await writeFile(
@@ -254,18 +252,18 @@ test('selected recording failure is visible, retries without fallback and slow l
   const docId = await demo(page);
   await page.getByLabel(right, { exact: true }).selectOption('guitar-acoustic');
   await page.getByLabel(left, { exact: true }).selectOption('synth-pad');
-  await page.getByRole('button', { name: '播放', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.audio-status.error')).toBeVisible();
   expect(await observed(page)).toEqual([]);
   fail = false;
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible({ timeout: 20000 });
-  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.unroute('**/audio/instruments/guitar-acoustic/*.mp3');
   await page.reload();
   await page.locator(`.saved-document-list li[data-document-id="${docId}"] button`).click();
   await ensureSoundDetails(page);
-  await page.getByRole('button', { name: /^逐个调整音色/ }).click();
+  await page.getByRole('button', { name: /^Set instruments by part/ }).click();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -274,15 +272,15 @@ test('selected recording failure is visible, retries without fallback and slow l
     await gate;
     await route.continue();
   });
-  await page.getByRole('button', { name: '播放', exact: true }).click();
-  await expect(page.getByRole('button', { name: /取消.*加载/ }).first()).toBeVisible();
-  await page.getByRole('button', { name: '取消加载', exact: true }).click();
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Cancel.*loading/ }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel loading', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   const loaded = page.waitForResponse((response) => response.url().endsWith('/guitar-acoustic/D5.mp3'));
   release();
   await loaded;
   expect(await observed(page)).toEqual([]);
-  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await writeFile(
     `${output}/instrument-errors-summary.json`,
     JSON.stringify(
@@ -306,7 +304,7 @@ test('authored GM kick snare and hat mix with sampled guitar and export on percu
 }) => {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
-  await page.getByLabel('导入乐谱文件').setInputFiles({
+  await page.getByLabel('Import score file').setInputFiles({
     name: 'original-percussion.musicxml',
     mimeType: 'application/xml',
     buffer: Buffer.from(percussionXml),
@@ -314,14 +312,14 @@ test('authored GM kick snare and hat mix with sampled guitar and export on percu
   await expect(page.locator('.score-source')).toHaveText('original-percussion.musicxml');
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   await ensureSoundDetails(page);
-  await page.getByRole('button', { name: /^逐个调整音色/ }).click();
-  const guitar = page.getByLabel(/声部乐器 Guitar/);
-  const drums = page.getByLabel(/声部乐器 Drums/);
+  await page.getByRole('button', { name: /^Set instruments by part/ }).click();
+  const guitar = page.getByLabel(/Instrument for Guitar/);
+  const drums = page.getByLabel(/Instrument for Drums/);
   await expect(guitar.locator('option[value="drums"]')).toHaveAttribute('disabled', '');
   await expect(drums.locator('option[value="drums"]')).not.toHaveAttribute('disabled', '');
   await guitar.selectOption('guitar-acoustic');
   await drums.selectOption('drums');
-  await page.getByRole('spinbutton', { name: '速度', exact: true }).fill('120');
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('120');
   const midi = midiEvents(await download(page, 'MIDI', 'guitar-drums.mid'));
   expect(midi.notes.filter((event) => event.channel === 9).map((event) => event.pitch)).toEqual([36, 38, 42]);
   expect(midi.notes.some((event) => event.channel !== 9 && event.pitch === 60)).toBeTruthy();

@@ -1,5 +1,5 @@
+import { t } from '../i18n/catalogs/practice-ui';
 import type { Score } from '../music';
-import { displayPartName } from '../music/part-labels';
 import type { MeasureJump } from '../app/useMeasureJump';
 import { useNumberField } from '../app/useNumberField';
 import type { PracticeSettings } from '../app/usePracticeSettings';
@@ -15,7 +15,6 @@ type Props = {
   onPracticeCurrentSegment: () => void;
 };
 
-/** “当前练习”：快捷速度、选段循环、移调、节拍器与预备拍、声部开关、跳到小节。 */
 export function CurrentPracticePanel({
   score,
   practice,
@@ -28,6 +27,7 @@ export function CurrentPracticePanel({
 }: Props) {
   const { loop, loopStart, loopEnd, transpose, metronome, countIn, muted, solo, followRepeats } = practice;
   const measureCount = score?.measures.length || 1;
+  const quickMeasureCount = quickLoopLength || 4;
   const startField = useNumberField({
     value: loopStart,
     min: 1,
@@ -46,21 +46,21 @@ export function CurrentPracticePanel({
     onCommit: practice.setLoopEnd,
   });
   const loopError = startField.error
-    ? `起始小节：${startField.error}`
+    ? t('Start measure: {error}', { error: startField.error })
     : endField.error
-      ? `结束小节：${endField.error}`
+      ? t('End measure: {error}', { error: endField.error })
       : '';
   return (
     <section id="current-practice" className="current-practice" aria-labelledby="current-practice-title" tabIndex={-1}>
       <div className="section-heading">
-        <h2 id="current-practice-title">当前练习</h2>
-        <span className="edition">选段 · 慢练</span>
+        <h2 id="current-practice-title">{t('Current practice')}</h2>
+        <span className="edition">{t('Passage practice')}</span>
       </div>
       <div className="tempo-presets">
-        <span>基准速度 {baseTempo} BPM</span>
+        <span>{t('Base tempo: {tempo} BPM', { tempo: baseTempo })}</span>
         <button
           className="button quiet"
-          aria-label="放慢至基准速度75%"
+          aria-label={t('Slow to 75% of base tempo')}
           title={`${slowTempo} BPM`}
           disabled={!score}
           onClick={() => practice.setTempo(slowTempo)}
@@ -69,14 +69,20 @@ export function CurrentPracticePanel({
         </button>
         <button
           className="button quiet"
-          aria-label="恢复基准速度"
+          aria-label={t('Restore base tempo')}
           title={`${fullTempo} BPM`}
           disabled={!score}
           onClick={() => practice.setTempo(fullTempo)}
         >
           100%
         </button>
-        <small title="识别未提供速度时使用默认值，并非原稿核实速度。">按谱内基准速度调整。</small>
+        <small
+          title={t(
+            'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.',
+          )}
+        >
+          {t('Percentages are relative to the base tempo.')}
+        </small>
       </div>
       <div className="segment-settings">
         <section className="inspector-section">
@@ -85,14 +91,16 @@ export function CurrentPracticePanel({
             disabled={!score}
             onClick={onPracticeCurrentSegment}
           >
-            从当前小节练{quickLoopLength || 4}小节
+            {quickMeasureCount === 1
+              ? t('Practice this measure')
+              : t('Practice {count} measures from here', { count: quickMeasureCount })}
           </button>
           <div className="loop-range">
             <label>
-              起始小节
+              {t('Start measure')}
               <input
                 type="number"
-                aria-label="循环起始小节"
+                aria-label={t('Loop start measure')}
                 min="1"
                 max={measureCount}
                 step="1"
@@ -101,12 +109,12 @@ export function CurrentPracticePanel({
                 disabled={!score}
               />
             </label>
-            <span>至</span>
+            <span>{t('to')}</span>
             <label>
-              结束小节
+              {t('End measure')}
               <input
                 type="number"
-                aria-label="循环结束小节"
+                aria-label={t('Loop end measure')}
                 min={loopStart}
                 max={measureCount}
                 step="1"
@@ -127,7 +135,7 @@ export function CurrentPracticePanel({
             aria-pressed={loop}
             onClick={() => practice.setLoop((v) => !v)}
           >
-            <span>循环这几小节</span>
+            <span>{t('Loop these measures')}</span>
             <span className="switch" />
           </button>
           {score?.playback?.expanded && (
@@ -137,10 +145,10 @@ export function CurrentPracticePanel({
                 aria-pressed={followRepeats}
                 onClick={() => practice.setFollowRepeats((v) => !v)}
               >
-                <span>按谱面反复</span>
+                <span>{t('Follow written repeats')}</span>
                 <span className="switch" />
               </button>
-              <p className="micro-copy">手动小节循环优先。关闭循环后按反复设置播放。</p>
+              <p className="micro-copy">{t('Turn off the measure loop to follow the repeat setting.')}</p>
             </>
           )}
         </section>
@@ -148,10 +156,10 @@ export function CurrentPracticePanel({
       <div className="transpose-settings">
         <section className="inspector-section">
           <div className="transpose-row">
-            <label htmlFor="transpose">升调与降调</label>
+            <label htmlFor="transpose">{t('Transpose')}</label>
             <div className="stepper">
               <button
-                aria-label="降低半音"
+                aria-label={t('Lower by one semitone')}
                 disabled={!score || transpose <= -12}
                 onClick={() => practice.setTranspose((v) => v - 1)}
               >
@@ -160,14 +168,14 @@ export function CurrentPracticePanel({
               <output id="transpose">
                 {transpose > 0 ? '+' : ''}
                 {transpose}
-                <small>半音</small>
+                <small> {t(Math.abs(transpose) === 1 ? 'semitone' : 'semitones')}</small>
               </output>
               <button
-                aria-label="升高半音"
+                aria-label={t('Raise by one semitone')}
                 disabled={!score || transpose >= 12}
                 onClick={() => practice.setTranspose((v) => v + 1)}
               >
-                ＋
+                {t('+')}
               </button>
             </div>
           </div>
@@ -179,42 +187,44 @@ export function CurrentPracticePanel({
           aria-pressed={metronome}
           disabled={!score}
           onClick={() => practice.setMetronome((v) => !v)}
-          title="节拍器 M"
+          title={t('Metronome (M)')}
         >
           <span className="metronome-symbol">♩</span>
-          <span>节拍器</span>
+          <span>{t('Metronome')}</span>
         </button>
         <div className="count-in-control">
           <button
             className={`toggle-row ${countIn ? 'enabled' : ''}`}
-            aria-label="播放前预备一小节"
+            aria-label={t('One-measure count-in')}
             aria-pressed={countIn}
             disabled={!score}
             onClick={() => practice.setCountIn((value) => !value)}
           >
-            <span>播放前预备一小节</span>
+            <span>{t('One-measure count-in')}</span>
             <span className="switch" />
           </button>
-          <p className="micro-copy">按四分音符计拍。预备拍仅用于播放，不写入导出。</p>
+          <p className="micro-copy">
+            {t('The count-in uses quarter-note beats. You hear it during playback only, not in exports.')}
+          </p>
         </div>
       </div>
       <section className="parts-section">
         <div className="section-heading">
-          <h3>听哪些声部</h3>
+          <h3>{t('Parts to hear')}</h3>
           <button className="text-button" disabled={!score || (!solo && !muted.length)} onClick={practice.hearAllParts}>
-            全部声部
+            {t('All parts')}
           </button>
         </div>
         <div className="parts-list">
           {score ? (
-            score.parts.map((part, index) => (
+            score.parts.map((part) => (
               <div className="part-row" key={part.id}>
                 <span className="part-name" title={part.name}>
-                  {displayPartName(part.name, index)}
+                  {part.name}
                 </span>
                 <button
                   className={`part-button ${muted.includes(part.id) ? 'selected' : ''}`}
-                  aria-label={`${muted.includes(part.id) ? '取消静音' : '静音'} ${part.name}`}
+                  aria-label={t(muted.includes(part.id) ? 'Unmute {name}' : 'Mute {name}', { name: part.name })}
                   aria-pressed={muted.includes(part.id)}
                   onClick={() =>
                     practice.setMuted((items) =>
@@ -222,20 +232,20 @@ export function CurrentPracticePanel({
                     )
                   }
                 >
-                  {muted.includes(part.id) ? '已静音' : '静音'}
+                  {muted.includes(part.id) ? t('Muted') : t('Mute')}
                 </button>
                 <button
                   className={`part-button solo ${solo === part.id ? 'selected' : ''}`}
-                  aria-label={`独奏 ${part.name}`}
+                  aria-label={t('Solo {name}', { name: part.name })}
                   aria-pressed={solo === part.id}
                   onClick={() => practice.setSolo(solo === part.id ? null : part.id)}
                 >
-                  只听
+                  {t('Solo')}
                 </button>
               </div>
             ))
           ) : (
-            <p className="micro-copy">载入乐谱后选择声部。</p>
+            <p className="micro-copy">{t('Load a score to choose parts.')}</p>
           )}
         </div>
       </section>
@@ -247,7 +257,7 @@ export function CurrentPracticePanel({
           jump.jumpToMeasure();
         }}
       >
-        <label htmlFor="jump-measure">跳到小节</label>
+        <label htmlFor="jump-measure">{t('Jump to measure')}</label>
         <input
           id="jump-measure"
           type="number"
@@ -267,7 +277,7 @@ export function CurrentPracticePanel({
           onChange={(event) => jump.changeJumpMeasure(event.target.value)}
         />
         <button className="button quiet" disabled={!score} type="submit">
-          跳转
+          {t('Go')}
         </button>
         {jump.jumpError && (
           <p id="jump-measure-error" role="alert">

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser, XMLSerializer, type Node } from '@xmldom/xmldom';
+import { setLocale } from '../../src/i18n/runtime';
 import { displayPartName, translatePartName, updatePartNameXml } from '../../src/music/part-labels';
 
 const source = `<?xml version="1.0" encoding="UTF-8"?>
@@ -22,13 +23,13 @@ test('empty and generic numbered source names use caller ordinal, never source n
     'Instrument #2',
     'Part-5',
   ])
-    assert.equal(displayPartName(name, 3), '声部4');
-  for (const index of [-1, 1.5, NaN, Infinity]) assert.throws(() => displayPartName('Voice', index), /序号/);
-  assert.equal(displayPartName('Voice1', 0), '声部1');
-  assert.equal(displayPartName('Voice1', 1), '声部2');
+    assert.equal(displayPartName(name, 3), 'Part 4');
+  for (const index of [-1, 1.5, NaN, Infinity]) assert.throws(() => displayPartName('Voice', index), /index/i);
+  assert.equal(displayPartName('Voice1', 0), 'Part 1');
+  assert.equal(displayPartName('Voice1', 1), 'Part 2');
 });
 
-test('only explicit dictionary voice terms translate and original spelling remains visible', () => {
+test('voice names retain their spelling in English and add a translation in Chinese', () => {
   const expected = [
     ['Soprano1', '女高音1（Soprano1）'],
     [' Alto 2 ', '女低音2（Alto 2）'],
@@ -36,11 +37,7 @@ test('only explicit dictionary voice terms translate and original spelling remai
     ['Baritone3', '男中音3（Baritone3）'],
     ['bass', '男低音（bass）'],
   ];
-  for (const [raw, label] of expected) {
-    assert.equal(displayPartName(raw, 0), label);
-    assert.equal(translatePartName(raw), label);
-  }
-  for (const raw of [
+  const otherNames = [
     'Piano',
     'Sop1',
     'Sop2',
@@ -55,8 +52,23 @@ test('only explicit dictionary voice terms translate and original spelling remai
     '女高音',
     'Upper staff',
     'Soprano I',
-  ])
-    assert.equal(displayPartName(raw, 0), raw);
+  ];
+  for (const [raw] of expected) {
+    assert.equal(displayPartName(raw, 0), raw.trim());
+    assert.equal(translatePartName(raw), raw.trim());
+  }
+  for (const raw of otherNames) assert.equal(displayPartName(raw, 0), raw);
+  try {
+    setLocale('zh-CN');
+    assert.equal(displayPartName('Voice1', 1), '声部2');
+    for (const [raw, label] of expected) {
+      assert.equal(displayPartName(raw, 0), label);
+      assert.equal(translatePartName(raw), label);
+    }
+    for (const raw of otherNames) assert.equal(displayPartName(raw, 0), raw);
+  } finally {
+    setLocale('en');
+  }
   assert.equal(displayPartName('Piano', 0), displayPartName('Piano', 1)); // UI supplies independent ordinal for duplicates.
 });
 
@@ -75,7 +87,7 @@ test('rename only edits exact source part-name while preserving notes, IDs, meta
   assert.equal(after.getElementsByTagName('part-name')[0].getAttribute('font-family'), 'serif');
   assert.equal(source, original);
   assert.equal(after.getElementsByTagName('score-part')[0].getAttribute('id'), 'P1');
-  assert.throws(() => updatePartNameXml(source, 'P1-staff1', '右手'), /源声部编号/);
+  assert.throws(() => updatePartNameXml(source, 'P1-staff1', 'Right hand'), /source part ID/i);
 });
 
 test('missing part-name is inserted in its own definition without changing abbreviation', () => {
@@ -108,19 +120,23 @@ test('name validation trims ends, counts Unicode code points and rejects control
     'a\u202eb',
     'a\u2066b',
   ])
-    assert.throws(() => updatePartNameXml(source, 'P1', invalid), /名称/);
-  for (const invalidId of ['', '  ', 'P1\n']) assert.throws(() => updatePartNameXml(source, invalidId, 'Name'), /编号/);
+    assert.throws(() => updatePartNameXml(source, 'P1', invalid), /part name/i);
+  for (const invalidId of ['', '  ', 'P1\n'])
+    assert.throws(() => updatePartNameXml(source, invalidId, 'Name'), /part ID/i);
 });
 
 test('unknown, duplicate or structurally misplaced source definitions are rejected', () => {
-  assert.throws(() => updatePartNameXml(source, 'missing', 'Name'), /未找到/);
+  assert.throws(() => updatePartNameXml(source, 'missing', 'Name'), /not found/i);
   for (const xml of [
     '<score-partwise><part-list><score-part id="P"><part-name>A</part-name></score-part><score-part id="P"><part-name>B</part-name></score-part></part-list></score-partwise>',
     '<score-partwise><part-list><score-part id="P"><part-name>A</part-name><part-name>B</part-name></score-part></part-list></score-partwise>',
     '<score-partwise><part-list/><part-list/></score-partwise>',
     '<score-partwise><wrapper><part-list><score-part id="P"/></part-list></wrapper></score-partwise>',
   ])
-    assert.throws(() => updatePartNameXml(xml, 'P', 'Name'), /重复|唯一/);
+    assert.throws(
+      () => updatePartNameXml(xml, 'P', 'Name'),
+      /duplicate source ID|multiple part-name elements|exactly one part-list/i,
+    );
 });
 
 test('malformed XML, custom entities and foreign namespaces fail instead of parser recovery', () => {
@@ -135,7 +151,7 @@ test('malformed XML, custom entities and foreign namespaces fail instead of pars
     '<score-partwise xmlns:ext="urn:external"><part-list><score-part id="P"/></part-list></score-partwise>',
     '<score-partwise><part-list><score-part id="P"><part-name xmlns="urn:external">A</part-name></score-part></part-list></score-partwise>',
   ])
-    assert.throws(() => updatePartNameXml(xml, 'P', 'Name'), /XML|MusicXML|实体|乐谱为空/);
+    assert.throws(() => updatePartNameXml(xml, 'P', 'Name'), /XML|entities|empty/i);
 });
 
 test('ordinary external MusicXML doctype remains inert and is preserved; standard namespaces work', () => {

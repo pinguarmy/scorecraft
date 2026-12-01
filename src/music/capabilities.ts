@@ -1,20 +1,32 @@
+import { t } from '../i18n/catalogs/music';
+import { subscribeLocale } from '../i18n/runtime';
 import type { Element, Node } from '@xmldom/xmldom';
 
-export const PLAYBACK_CAPABILITY_SUMMARY = '基础音高与节奏；部分演奏记号尚未还原';
+const capabilitySummary = () => t('Basic pitch and rhythm; some performance markings are not played');
+// Keep the existing string export live for callers that import it before a language switch.
+export let PLAYBACK_CAPABILITY_SUMMARY = capabilitySummary();
+subscribeLocale(() => {
+  PLAYBACK_CAPABILITY_SUMMARY = capabilitySummary();
+});
 
 /** Disclose unsupported performance details without changing the source notation. */
 export function scoreDetailWarnings(root: Element, tempoSeen: boolean): string[] {
+  return scoreDetailWarningKeys(root, tempoSeen).map((key) => t(key));
+}
+
+export function scoreDetailWarningKeys(root: Element, tempoSeen: boolean): string[] {
   const all = (tag: string) => Array.from(root.getElementsByTagName(tag));
   const warnings: string[] = [];
-  if (!tempoSeen) warnings.push('未识别到速度标记，当前使用 100 BPM，可按原谱手动设置。');
+  if (!tempoSeen)
+    warnings.push('No tempo marking found. Playback starts at 100 BPM. You can set the tempo to match the original.');
   if (all('octave-shift').length)
     warnings.push(
-      '乐谱含八度移位线，显示位置由原始 MusicXML 决定，播放使用音符中记录的音高；识别出的移位线须对照原稿核对。',
+      'The score contains octave-shift lines. MusicXML sets their display position; playback uses the written note pitches. Check the lines against the original.',
     );
-  if (all('fermata').length) warnings.push('延长记号目前仅显示，播放不会自动延长时值。');
+  if (all('fermata').length) warnings.push('Fermatas are displayed but do not extend playback duration.');
   if (all('slur').length)
     warnings.push(
-      '闭合且同声部连续的连奏线可轻度延长钢琴释放，不改变起音与谱面时值；跨声部或未闭合线不推测，延音线按连续同音合并。',
+      'Closed slurs between consecutive notes in one voice slightly extend the piano release without changing note onsets or written durations. Cross-voice and open slurs are ignored. Ties merge consecutive notes of the same pitch.',
     );
   if (
     all('dynamics').some((dynamic) => {
@@ -38,9 +50,10 @@ export function scoreDetailWarnings(root: Element, tempoSeen: boolean): string[]
     })
   )
     warnings.push(
-      '部分力度符号不在当前支持的常见 ppp 至 fff 范围内，未推测其力度；常见符号使用固定近似值，sound dynamics 优先。',
+      'Some dynamics fall outside the supported ppp to fff range and are ignored. Common markings use fixed approximations; explicit sound dynamics take priority.',
     );
-  if (all('ornaments').length) warnings.push('装饰记号目前仅显示，未展开为额外演奏音符。');
+  if (all('ornaments').length)
+    warnings.push('Ornaments are displayed but do not generate extra notes during playback.');
   if (
     all('note').some(
       (note) =>
@@ -49,7 +62,9 @@ export function scoreDetailWarnings(root: Element, tempoSeen: boolean): string[]
         !Array.from(note.childNodes).some((child) => child.nodeName === 'duration' && Number(child.textContent) > 0),
     )
   )
-    warnings.push('部分普通音符缺少有效 duration，未从附点或连音外观猜测时值，相关音符未播放。');
+    warnings.push(
+      'Some notes lack a valid duration and will not play. Playback does not infer durations from dots or tuplets.',
+    );
   if (
     all('part').some((part) => {
       const tab =
@@ -66,7 +81,9 @@ export function scoreDetailWarnings(root: Element, tempoSeen: boolean): string[]
       });
     })
   )
-    warnings.push('部分六线谱音符只有弦号或品位，未提供明确音高，当前不会根据调弦推测，相关音符未播放。');
+    warnings.push(
+      'Some tablature notes specify a string or fret without a pitch. They will not play; playback does not infer pitch from tuning.',
+    );
   if (
     all('technical').some((technical) =>
       ['bend', 'slide', 'hammer-on', 'pull-off', 'harmonic'].some((tag) => technical.getElementsByTagName(tag).length),
@@ -74,7 +91,7 @@ export function scoreDetailWarnings(root: Element, tempoSeen: boolean): string[]
     all('slide').length
   )
     warnings.push(
-      '推弦、滑音、击勾弦或泛音等吉他技巧目前仅保留记号，播放未还原这些技巧，已有明确音高的音符仍按该音高播放。',
+      'Bends, slides, hammer-ons, pull-offs and harmonics are displayed but not performed. Notes with explicit pitches still play at those pitches.',
     );
   return warnings;
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n/catalogs/music';
 import type { Score } from './types';
 import { loadPianoBank, schedulePianoNote, type PianoBank } from './piano';
 
@@ -18,14 +19,71 @@ export const INSTRUMENTS: readonly {
   midiProgram: number;
   percussion?: boolean;
 }[] = [
-  { id: 'piano-bright', label: '明亮钢琴（录音+均衡）', source: 'sampled', midiProgram: 1 },
-  { id: 'piano-warm', label: '温暖钢琴（原录音）', source: 'sampled', midiProgram: 0 },
-  { id: 'guitar-acoustic', label: '原声吉他', source: 'sampled', midiProgram: 24 },
-  { id: 'guitar-electric', label: '电吉他', source: 'sampled', midiProgram: 27 },
-  { id: 'bass-electric', label: '电贝斯', source: 'sampled', midiProgram: 33 },
-  { id: 'strings', label: '弦乐·小提琴', source: 'sampled', midiProgram: 40 },
-  { id: 'synth-pad', label: '合成铺底', source: 'synthetic', midiProgram: 89 },
-  { id: 'drums', label: '电子鼓', source: 'synthetic', midiProgram: 0, percussion: true },
+  {
+    id: 'piano-bright',
+    get label() {
+      return t('Bright piano (sampled with EQ)');
+    },
+    source: 'sampled',
+    midiProgram: 1,
+  },
+  {
+    id: 'piano-warm',
+    get label() {
+      return t('Warm piano (original samples)');
+    },
+    source: 'sampled',
+    midiProgram: 0,
+  },
+  {
+    id: 'guitar-acoustic',
+    get label() {
+      return t('Acoustic guitar');
+    },
+    source: 'sampled',
+    midiProgram: 24,
+  },
+  {
+    id: 'guitar-electric',
+    get label() {
+      return t('Electric guitar');
+    },
+    source: 'sampled',
+    midiProgram: 27,
+  },
+  {
+    id: 'bass-electric',
+    get label() {
+      return t('Electric bass');
+    },
+    source: 'sampled',
+    midiProgram: 33,
+  },
+  {
+    id: 'strings',
+    get label() {
+      return t('Strings (violin)');
+    },
+    source: 'sampled',
+    midiProgram: 40,
+  },
+  {
+    id: 'synth-pad',
+    get label() {
+      return t('Synth pad');
+    },
+    source: 'synthetic',
+    midiProgram: 89,
+  },
+  {
+    id: 'drums',
+    get label() {
+      return t('Electronic drums');
+    },
+    source: 'synthetic',
+    midiProgram: 0,
+    percussion: true,
+  },
 ] as const;
 export type InstrumentBank = { id: InstrumentId; samples?: PianoBank['samples']; noise?: AudioBuffer };
 export type InstrumentVoice = { stop(at?: number): void; disconnect(): void; onended: ((event: Event) => void) | null };
@@ -65,7 +123,7 @@ function midiForRoot(root: string): number {
 }
 /** No fetch or AudioContext construction occurs on import. Failures are retryable, never cross-instrument fallbacks. */
 export async function loadInstrumentBank(context: BaseAudioContext, id: InstrumentId): Promise<InstrumentBank> {
-  if (!isInstrumentId(id)) throw new Error('未知音色，请重新选择。');
+  if (!isInstrumentId(id)) throw new Error(t('Unknown instrument. Choose another.'));
   if (id === 'piano-bright' || id === 'piano-warm') return { id, samples: (await loadPianoBank(context)).samples };
   if (id === 'synth-pad') return { id };
   const key = `${context.sampleRate}:${id}`;
@@ -98,7 +156,7 @@ export async function loadInstrumentBank(context: BaseAudioContext, id: Instrume
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const bytes = await response.arrayBuffer();
-            if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error('采样文件大小无效');
+            if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error(t('Invalid sample file size'));
             const buffer = await context.decodeAudioData(bytes);
             if (
               !buffer.length ||
@@ -107,12 +165,15 @@ export async function loadInstrumentBank(context: BaseAudioContext, id: Instrume
               buffer.numberOfChannels < 1 ||
               buffer.numberOfChannels > 2
             )
-              throw new Error('采样解码失败');
+              throw new Error(t('Could not decode the sample'));
             samples[index] = { midi: midiForRoot(names[index]), buffer };
           } catch (error) {
             failed = true;
             throw new Error(
-              `${INSTRUMENTS.find((item) => item.id === id)!.label}采样加载失败，请重试。${error instanceof Error ? error.message : ''}`,
+              t('Could not load samples for {instrument}. Try again. {detail}', {
+                instrument: INSTRUMENTS.find((item) => item.id === id)!.label,
+                detail: error instanceof Error ? error.message : '',
+              }),
               { cause: error },
             );
           }
@@ -176,7 +237,7 @@ export function scheduleInstrumentNote(
     duration <= 0 ||
     offsetSeconds < 0
   )
-    throw new Error('音符时间或音高无效。');
+    throw new Error(t('Note timing or pitch is invalid.'));
   const end = at + duration;
   const start = Math.max(context.currentTime, at);
   if (start >= end) return null;
@@ -232,7 +293,7 @@ export function scheduleInstrumentNote(
   }
   if (bank.id !== 'drums' || !bank.noise) {
     gain.disconnect();
-    throw new Error('音色采样库无效，不能替换为其他声音。');
+    throw new Error(t('The instrument sample bank is invalid. No other sound will be substituted.'));
   }
   const key = note.percussion;
   if (key === undefined || !(SUPPORTED_DRUM_NOTES as readonly number[]).includes(key)) {
@@ -279,7 +340,10 @@ export function getInstrumentWarnings(score: Score, partInstruments: Record<stri
     ).length;
     if (skipped)
       warnings.push(
-        `${part.name}有 ${skipped} 个音符缺少支持的 GM 打击乐编号，已跳过；鼓组用于已识别的打击乐声部，不会自动把旋律编成鼓点。`,
+        t(
+          'In {part}, {count} notes have no supported GM percussion number and will be skipped. The drum kit plays percussion parts; it does not turn melodies into drum patterns.',
+          { part: part.name, count: skipped },
+        ),
       );
   }
   return warnings;

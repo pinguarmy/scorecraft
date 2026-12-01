@@ -1,3 +1,4 @@
+import { negotiateLocale, reply } from './messages.js';
 import express from 'express';
 import { chmod, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -76,6 +77,7 @@ export async function createApp(options: AppOptions) {
 
   const app = express();
   app.disable('x-powered-by');
+  app.use(negotiateLocale);
   app.use(requestGuard(options.desktopProxyToken));
   app.use(createInfoRouter({ root, engine, maxUploadBytes }));
   app.use(
@@ -91,7 +93,7 @@ export async function createApp(options: AppOptions) {
   app.use(createRetryRouter(jobs));
   app.use(createJobsRouter(jobs));
   app.use('/api', (_req, res) => {
-    res.status(404).json({ message: '接口不存在。' });
+    res.status(404).json({ message: reply(res, 'noEndpoint') });
   });
   app.use(createStaticRouter({ root, dist }));
   app.use(createErrorHandler({ maxUploadBytes }));

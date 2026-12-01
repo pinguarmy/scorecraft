@@ -35,9 +35,7 @@ async function readOutboxTempo(page: Page, id: string): Promise<number | null> {
   );
 }
 
-test('A: delayed large score first PUT -> close/reload while in-flight -> IndexedDB outbox restores to UI as unsaved -> retry saves and reads back full XML', async ({
-  browser,
-}) => {
+test('closing a tab during a large score’s first save preserves the full score for retry', async ({ browser }) => {
   const context = await browser.newContext();
   let page = await context.newPage();
   const title = `Delayed large score outbox reload ${Date.now()}`;
@@ -62,7 +60,7 @@ test('A: delayed large score first PUT -> close/reload while in-flight -> Indexe
 
   // 2. Import large score
   await page.goto('/');
-  await page.getByLabel('导入乐谱文件').setInputFiles({
+  await page.getByLabel('Import score file').setInputFiles({
     name: `${title}.musicxml`,
     mimeType: 'application/xml',
     buffer: Buffer.from(largeContent),
@@ -80,21 +78,21 @@ test('A: delayed large score first PUT -> close/reload while in-flight -> Indexe
   page = await context.newPage();
   await page.goto('/');
 
-  // 5. Verify the pending outbox entry was restored on hydration and displays in "已保存的谱" / "我的乐谱" with "未保存" badge
+  // 5. The pending score appears in My scores with an Unsaved badge after reload.
   const savedList = page.locator('.saved-document-list');
   await expect(savedList).toBeVisible();
   const unsavedButton = page.locator('.saved-document-list button').filter({ hasText: title });
   await expect(unsavedButton).toBeVisible();
-  await expect(unsavedButton.locator('.unsaved-badge')).toHaveText('未保存');
+  await expect(unsavedButton.locator('.unsaved-badge')).toHaveText('Unsaved');
 
   // 6. Click to open the recovered unsaved score
   await unsavedButton.click();
   await expect(page.locator('.score-heading h2')).toHaveText(title);
-  await expect(page.locator('.library-save-status')).toContainText('保存失败');
+  await expect(page.locator('.library-save-status')).toContainText('Save failed');
 
   // 7. Click retry to persist
-  await page.getByRole('button', { name: '重试保存', exact: true }).click();
-  await expect(page.locator('.library-save-status')).toContainText('已保存到本机谱库');
+  await page.getByRole('button', { name: 'Retry save', exact: true }).click();
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
 
   // 8. Verify on server that the score has been saved and full XML (>350k) is intact
   const list = await page.request.get('/api/library').then((r) => r.json());
@@ -109,7 +107,7 @@ test('A: delayed large score first PUT -> close/reload while in-flight -> Indexe
   await context.close();
 });
 
-test('B: two tabs open same score -> Tab A edits and saves -> Tab B edits older version -> Tab B gets 409 conflict and Tab A is preserved', async ({
+test('a stale tab reports a save conflict without overwriting the other tab’s pitch correction', async ({
   browser,
 }) => {
   const context = await browser.newContext();
@@ -119,13 +117,13 @@ test('B: two tabs open same score -> Tab A edits and saves -> Tab B edits older 
 
   // 1. Tab A imports and saves initial score
   await pageA.goto('/');
-  await pageA.getByLabel('导入乐谱文件').setInputFiles({
+  await pageA.getByLabel('Import score file').setInputFiles({
     name: `${title}.musicxml`,
     mimeType: 'application/xml',
     buffer: Buffer.from(xml),
   });
   await expect(pageA.locator('.score-heading h2')).toHaveText(title);
-  await expect(pageA.locator('.library-save-status')).toContainText('已保存到本机谱库');
+  await expect(pageA.locator('.library-save-status')).toContainText('Saved to local library');
 
   const list = await pageA.request.get('/api/library').then((r) => r.json());
   const meta = list.documents.find((d: any) => d.title === title);
@@ -134,17 +132,17 @@ test('B: two tabs open same score -> Tab A edits and saves -> Tab B edits older 
   // 2. Tab B opens the same saved score at version v1
   const pageB = await context.newPage();
   await pageB.goto('/');
-  await pageB.getByRole('button', { name: `打开乐谱：${title}`, exact: true }).click();
+  await pageB.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
   await expect(pageB.locator('.score-heading h2')).toHaveText(title);
-  await expect(pageB.locator('.library-save-status')).toContainText('已保存到本机谱库');
+  await expect(pageB.locator('.library-save-status')).toContainText('Saved to local library');
 
   // 3. Tab A corrects pitch from C4 (60) to D4 (62) and saves to server v2
   await ensureReviewDetails(pageA);
   await ensureNoteCorrection(pageA);
   await pageA.locator('#note-select').selectOption({ index: 1 });
   await pageA.locator('#correct-pitch').selectOption('62');
-  await pageA.getByRole('button', { name: '应用音高校正', exact: true }).click();
-  await expect(pageA.locator('.library-save-status')).toContainText('已保存到本机谱库');
+  await pageA.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
+  await expect(pageA.locator('.library-save-status')).toContainText('Saved to local library');
 
   // Verify server has Tab A's version with step D
   await expect
@@ -159,12 +157,18 @@ test('B: two tabs open same score -> Tab A edits and saves -> Tab B edits older 
   await ensureNoteCorrection(pageB);
   await pageB.locator('#note-select').selectOption({ index: 1 });
   await pageB.locator('#correct-pitch').selectOption('64');
-  await pageB.getByRole('button', { name: '应用音高校正', exact: true }).click();
+  const saveResponse = pageB.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `/api/library/${encodeURIComponent(meta.id)}` &&
+      response.request().method() === 'PUT',
+  );
+  await pageB.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
 
-  // 5. Tab B MUST receive 409 conflict and display clear conflict state
-  await expect(pageB.locator('.library-save-status')).toContainText('保存冲突');
-  await expect(pageB.locator('.library-save-status')).toContainText('已被其他窗口更新');
-  await expect(pageB.getByRole('button', { name: '覆盖保存', exact: true })).toBeVisible();
+  // Tab B explains the conflict and offers an explicit overwrite.
+  expect((await saveResponse).status()).toBe(409);
+  await expect(pageB.locator('.library-save-status')).toContainText('Save conflict');
+  await expect(pageB.locator('.library-save-status')).toContainText('Another window updated this score.');
+  await expect(pageB.getByRole('button', { name: 'Overwrite saved copy', exact: true })).toBeVisible();
 
   // 6. Verify server STILL has Tab A's edit (D4), and was NOT overwritten by Tab B
   const serverDoc = await pageB.request.get(`/api/library/${encodeURIComponent(meta.id)}`).then((r) => r.json());
@@ -188,21 +192,21 @@ test("a successful save in one window preserves another window's conflicting lar
 
   try {
     await pageA.goto('/');
-    await pageA.getByLabel('导入乐谱文件').setInputFiles({
+    await pageA.getByLabel('Import score file').setInputFiles({
       name: `${title}.musicxml`,
       mimeType: 'application/xml',
       buffer: Buffer.from(originalXml(title, true)),
     });
     await expect(pageA.locator('.score-heading h2')).toHaveText(title);
-    await expect(pageA.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    await expect(pageA.locator('.library-save-status')).toContainText('Saved to local library');
     const list = await pageA.request.get('/api/library').then((response) => response.json());
     const metadata = list.documents.find((item: { title: string }) => item.title === title);
     expect(metadata).toBeTruthy();
 
     const pageB = await context.newPage();
     await pageB.goto('/');
-    await pageB.getByRole('button', { name: `打开乐谱：${title}`, exact: true }).click();
-    await expect(pageB.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    await pageB.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
+    await expect(pageB.locator('.library-save-status')).toContainText('Saved to local library');
 
     // Persist A on the real server, but hold its browser response. B then writes
     // from the old base version and conflicts while its snapshot is in IndexedDB.
@@ -222,14 +226,14 @@ test("a successful save in one window preserves another window's conflicting lar
         await route.continue();
       }
     });
-    await pageA.getByRole('spinbutton', { name: '速度', exact: true }).fill('70');
+    await pageA.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('70');
     await expect.poll(() => savedAOnServer).toBe(true);
-    await pageB.getByRole('spinbutton', { name: '速度', exact: true }).fill('90');
-    await expect(pageB.locator('.library-save-status')).toContainText('保存冲突');
+    await pageB.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('90');
+    await expect(pageB.locator('.library-save-status')).toContainText('Save conflict');
     await expect.poll(() => readOutboxTempo(pageB, metadata.id)).toBe(90);
 
     releaseA();
-    await expect(pageA.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    await expect(pageA.locator('.library-save-status')).toContainText('Saved to local library');
     await expect.poll(() => readOutboxTempo(pageA, metadata.id)).toBe(90);
 
     // Large scores have no localStorage fallback: reopening must use B's outbox.
@@ -237,10 +241,10 @@ test("a successful save in one window preserves another window's conflicting lar
     const restored = await context.newPage();
     await restored.goto('/');
     const unsaved = restored.locator('.saved-document-list button').filter({ hasText: title });
-    await expect(unsaved.locator('.unsaved-badge')).toHaveText('未保存');
+    await expect(unsaved.locator('.unsaved-badge')).toHaveText('Unsaved');
     await unsaved.click();
-    await expect(restored.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('90');
-    await expect(restored.locator('.library-save-status')).toContainText('保存失败');
+    await expect(restored.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('90');
+    await expect(restored.locator('.library-save-status')).toContainText('Save failed');
   } finally {
     releaseA();
     await context.close();

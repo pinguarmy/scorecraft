@@ -18,7 +18,7 @@ export async function renderWithOsmd(xml: string) {
     await page.setContent('<!doctype html><html><body><div id="score" style="width:1200px"></div></body></html>');
     await page.addScriptTag({ path: resolve('node_modules/opensheetmusicdisplay/build/opensheetmusicdisplay.min.js') });
     await page.addScriptTag({
-      content: `window.__name=(target)=>target;(()=>{const exports={};${compiled};window.openOctaveShiftWarnings=exports.openOctaveShiftWarnings;})()`,
+      content: `window.__name=(target)=>target;(()=>{const exports={};${compiled};window.countOpenOctaveShifts=exports.countOpenOctaveShifts;})()`,
     });
     const result = await page.evaluate(async (source) => {
       const global = window as any;
@@ -67,7 +67,7 @@ export async function renderWithOsmd(xml: string) {
             })),
           );
         const before = fingerprint();
-        const warnings = global.openOctaveShiftWarnings(renderer.Sheet);
+        const openOctaveShifts = global.countOpenOctaveShifts(renderer.Sheet);
         phase = 'render';
         renderer.render();
         renderer.cursor.show();
@@ -91,7 +91,7 @@ export async function renderWithOsmd(xml: string) {
           svgs: window.document.querySelectorAll('svg').length,
           inputNotes,
           unchanged: before === fingerprint(),
-          warnings,
+          openOctaveShifts,
           octaveEndMeasures: renderer.GraphicSheet.MusicPages.flatMap((page: any) =>
             page.MusicSystems.flatMap((system: any) =>
               system.StaffLines.flatMap((staff: any) =>

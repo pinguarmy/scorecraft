@@ -158,15 +158,15 @@ test('invalid, empty, fractional, nonfinite, reversed and out-of-bounds ranges f
     { start: 1, end: Infinity },
     { start: -2, end: -1 },
   ]) {
-    assert.throws(() => excerptScore(score, range as { start: number; end: number }), /小节范围/);
+    assert.throws(() => excerptScore(score, range as { start: number; end: number }), /measure range/i);
   }
-  assert.throws(() => excerptScore({ ...score, measures: [] }, { start: 1, end: 1 }), /小节范围/);
+  assert.throws(() => excerptScore({ ...score, measures: [] }, { start: 1, end: 1 }), /measure range/i);
   assert.throws(
     () => excerptScore({ ...score, measures: [{ number: 1, startBeat: 0, duration: 0 }] }, { start: 1, end: 1 }),
-    /时间线/,
+    /invalid durations/i,
   );
-  assert.throws(() => exportMidi(score, { measureRange: { start: 2, end: 1 } }), /小节范围/);
-  await assert.rejects(scoreToWav(score, { measureRange: { start: 2, end: 1 } }), /小节范围/);
+  assert.throws(() => exportMidi(score, { measureRange: { start: 2, end: 1 } }), /measure range/i);
+  await assert.rejects(scoreToWav(score, { measureRange: { start: 2, end: 1 } }), /measure range/i);
 });
 
 test('actual MIDI note-on/off deltas reflect clipping, mute/transpose/tempo and exact excerpt end', () => {

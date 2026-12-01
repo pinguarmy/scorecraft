@@ -366,8 +366,8 @@ describe('scoreToWav', () => {
     await assert.rejects(
       () => scoreToWav(excessiveScore),
       (err: Error) => {
-        assert.ok(err.message.includes('乐谱音频导出时长超过 20 分钟上限'));
-        assert.ok(err.message.includes('请缩短乐谱或拆分导出'));
+        assert.ok(err.message.includes('exceeds the 20-minute limit'));
+        assert.ok(err.message.includes('Shorten the score or export it in sections'));
         return true;
       },
     );
@@ -390,14 +390,14 @@ describe('scoreToWav', () => {
         }
       }
       globalThis.OfflineAudioContext = MissingDecoder as unknown as typeof OfflineAudioContext;
-      await assert.rejects(scoreToWav(createMockScore()), /缺少音频解码器/);
+      await assert.rejects(scoreToWav(createMockScore()), /lacks an audio decoder/);
       class FailedRenderer extends TestOfflineContext {
         async startRendering(): Promise<never> {
           throw new Error('test render failure');
         }
       }
       globalThis.OfflineAudioContext = FailedRenderer as unknown as typeof OfflineAudioContext;
-      await assert.rejects(scoreToWav(createMockScore()), /钢琴 WAV 渲染失败.*test render failure/);
+      await assert.rejects(scoreToWav(createMockScore()), /Piano WAV rendering failed: test render failure/);
     } finally {
       globalThis.OfflineAudioContext = old;
     }
@@ -408,7 +408,7 @@ describe('scoreToWav', () => {
     const old = globalThis.OfflineAudioContext;
     try {
       globalThis.OfflineAudioContext = undefined as unknown as typeof OfflineAudioContext;
-      await assert.rejects(scoreToWav(createMockScore()), /不支持离线音频/);
+      await assert.rejects(scoreToWav(createMockScore()), /Offline audio rendering is unavailable/);
     } finally {
       globalThis.OfflineAudioContext = old;
     }
@@ -478,7 +478,7 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
     for (let i = 0; i < 16; i++) {
       partInstruments[`p${i}`] = registeredInstruments[i % registeredInstruments.length];
     }
-    assert.throws(() => exportMidi(score, { partInstruments }), /超过 15 个通道上限/);
+    assert.throws(() => exportMidi(score, { partInstruments }), /exceed the 15-channel limit/);
   });
 
   test('rejects score when 16 melodic parts share identical registered instrument without cross-part channel merge', () => {
@@ -492,7 +492,7 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
     const score = createMockScore({ parts });
     assert.throws(
       () => exportMidi(score, { partInstruments: Object.fromEntries(parts.map((p) => [p.id, 'piano-bright'])) }),
-      /超过 15 个通道上限/,
+      /exceed the 15-channel limit/,
     );
   });
 

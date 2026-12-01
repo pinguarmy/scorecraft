@@ -67,7 +67,7 @@ test('list is newest first, allowlisted, canonical URLs, bounded and backwards c
     await seedJob(data, B, {
       originalName: '../../bad\nname.pdf',
       resultUrl: 'https://evil.example/steal',
-      message: `读取失败 ${_root}/.data/jobs/private`,
+      message: `Could not read ${_root}/.data/jobs/private`,
     });
     const metadata = JSON.parse(await readFile(path.join(data, B, 'job.json'), 'utf8'));
     metadata.secretPath = '/etc/passwd';
@@ -87,7 +87,7 @@ test('list is newest first, allowlisted, canonical URLs, bounded and backwards c
     assert.equal(list.jobs[0].originalUrl, undefined);
     assert(!list.jobs[0].message.includes(f.root));
     assert.equal(list.jobs[0].resultUrl, `/api/jobs/${B}/score`);
-    assert.equal(list.jobs[1].originalName, '历史扫描');
+    assert.equal(list.jobs[1].originalName, 'Archived scan');
     assert.equal(list.jobs[1].inputBytes, PNG.length);
     for (const job of list.jobs) {
       assert.equal(job.result, undefined);
@@ -226,7 +226,7 @@ test('data-root symlink ancestor swap cannot redirect deletion and initial symli
     await symlink(outside, path.join(f.root, '.data/jobs'));
     assert.equal((await fetch(`${f.base}/api/jobs/${A}`, { method: 'DELETE' })).status, 500);
     assert.equal(await readFile(path.join(outside, A, 'input.png')).then((b) => b.length), PNG.length);
-    await assert.rejects(createApp({ root: f.root, engine }), /符号链接/);
+    await assert.rejects(createApp({ root: f.root, engine }), /symbolic links/i);
   } finally {
     await f.close();
   }

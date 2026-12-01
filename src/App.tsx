@@ -1,16 +1,14 @@
-// 谱间 ScoreCraft 的组合根。
-//
-// 状态按职责分到 src/app/ 的 hooks 中，页面区域在 src/components/。这里保留的是
-// 跨模块的编排：当前打开的乐谱与文档身份、切换乐谱（activate）和保存当前会话（saveCurrent）。
-//
-// 注意 hooks 的调用顺序：它们的 effect 按调用顺序执行，这里与拆分前的 effect 顺序一致。
+// The practice workspace owns the open score and coordinates its player, library and tools.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
+import { getScanJobIfAvailable, validJobId } from './api/scorecraft';
+import { t } from './i18n/catalogs/shell';
+import { useLocale } from './i18n/react';
 import { transposeXml } from './music';
 import type { Score } from './music';
 import { sanitizeSession } from './practice/session';
 import type { PracticeSession, RecentDocument } from './practice/session';
-import { buildLibraryItems } from './app/library-items';
+import { buildLibraryItems, displaySource } from './app/library-items';
 import type { LibraryItem } from './app/library-items';
 import { configurePlayer } from './app/player-config';
 import { measureIndexAt, practiceSummary, scoreBounds, tempoPresets } from './app/score-helpers';
@@ -40,13 +38,13 @@ import { SoundSettings } from './components/SoundSettings';
 import { Transport } from './components/Transport';
 
 export default function App() {
-  // —— 当前乐谱与页面状态 ——
+  const locale = useLocale();
   const [score, setScore] = useState<Score | null>(null);
-  const [source, setSource] = useState('尚未导入');
+  const [source, setSource] = useState('');
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
   const [libraryExpanded, setLibraryExpanded] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
-  const [busy, setBusy] = useState('');
+  const [busy, storeBusy] = useState<string | (() => string)>('');
   const [dragging, setDragging] = useState(false);
   const [renderXml, setRenderXml] = useState('');
   const [original, setOriginal] = useState<Original | null>(null);
@@ -56,27 +54,46 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const importButton = useRef<HTMLButtonElement>(null);
 
-  // —— 跨模块共享的同步副本（异步流程与播放器回调读取它们，避免过期闭包） ——
-  /** 当前打开请求与流程编号，见 useScoreOpening。 */
+  // Async tasks and player callbacks read these refs instead of stale render state.
   const request = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const scoreRef = useRef<Score | null>(null);
   const activeRef = useRef<ActiveDocument | null>(null);
   const sessionRef = useRef<PracticeSession | null>(null);
-  /** activate 切换乐谱期间为 true：此时不保存，播放器回调也不写会话。 */
+  /** Suppress saves and player writes while a score is being activated. */
   const switchingRef = useRef(false);
-  /** 总是指向最新一次渲染的 saveCurrent，供 effect 与播放器回调调用。 */
+  /** Effects and player callbacks use the latest save function. */
   const saveRef = useRef<() => void>(() => {});
 
   const library = useDocumentLibrary(setNotice);
   const scans = useScanJobs();
+  const { ensureDocuments } = library;
+  const { refreshScans } = scans;
 
   useEffect(() => {
-    void library.ensureDocuments();
-    void scans.refreshScans();
-  }, [library.ensureDocuments]);
+    void ensureDocuments();
+  }, [ensureDocuments]);
   useEffect(() => {
-    // 窄屏布局下谱库在乐谱上方，打开乐谱后滚到谱架。断点与布局使用同一个媒体查询。
+    void refreshScans();
+  }, [locale, refreshScans]);
+
+  const lastLocale = useRef(locale);
+  useEffect(() => {
+    if (lastLocale.current === locale) return;
+    lastLocale.current = locale;
+    setNotice(null);
+    const jobId = activeRef.current?.jobId;
+    if (!jobId || !validJobId(jobId)) return;
+    const controller = new AbortController();
+    void getScanJobIfAvailable(jobId, controller.signal).then((job) => {
+      if (!controller.signal.aborted && activeRef.current?.jobId === jobId && job?.warnings) {
+        setRecognitionWarnings(job.warnings);
+      }
+    });
+    return () => controller.abort();
+  }, [locale]);
+  useEffect(() => {
+    // On narrow screens the library sits above the score.
     if (activeDocumentId && isCompactLayout()) {
       document.getElementById('score-desk')?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
@@ -114,7 +131,10 @@ export default function App() {
     try {
       setRenderXml(transpose === 0 ? score.xml : transposeXml(score.xml, transpose));
     } catch (e) {
-      setNotice({ kind: 'error', text: `移调未应用：${e instanceof Error ? e.message : String(e)}` });
+      setNotice({
+        kind: 'error',
+        text: t('Transposition failed: {reason}', { reason: e instanceof Error ? e.message : String(e) }),
+      });
       setRenderXml(score.xml);
     }
   }, [score, transpose]);
@@ -134,7 +154,7 @@ export default function App() {
     openShortcuts: shortcuts.openFromKeyboard,
   });
 
-  /** 把当前乐谱与练习会话写入谱库（和浏览器最近历史）。切换乐谱期间不写。 */
+  /** Save the score and session to the library and recent history. */
   function saveCurrent() {
     const active = activeRef.current;
     const current = scoreRef.current;
@@ -155,10 +175,8 @@ export default function App() {
   saveRef.current = saveCurrent;
 
   /**
-   * 让 next 成为当前乐谱。
-   * - preserve=false：打开另一份谱。恢复它保存的会话（restoredSession 或最近历史），重置校对与导出表单。
-   * - preserve=true：同一文档的新版本（校正、改名、撤销）。保留当前会话、打开时间和表单状态。
-   * 切换期间 switchingRef 为 true，播放器停止回调不会触发保存；结束后保存一次新状态。
+   * Restore a different score's session, or preserve the current one after an edit or undo.
+   * Player callbacks must not save a partially activated score.
    */
   function activate(
     next: Score,
@@ -250,7 +268,7 @@ export default function App() {
     saveCurrent,
     activate,
     openTools,
-    setBusy,
+    setBusy: (message) => storeBusy(() => message),
     setNotice,
     setOriginal,
     setRecognitionWarnings,
@@ -309,12 +327,8 @@ export default function App() {
     e.target.value = '';
   }
 
-  // —— 派生值 ——
   const currentSaveState = activeDocumentId ? library.saveStates[activeDocumentId] : undefined;
-  const reviewWarnings = useMemo(
-    () => [...new Set([...(score?.warnings ?? []), ...recognitionWarnings])],
-    [score, recognitionWarnings],
-  );
+  const reviewWarnings = [...new Set([...(score?.warnings ?? []), ...recognitionWarnings])];
   const libraryDocuments = useMemo(
     () =>
       buildLibraryItems(
@@ -324,7 +338,7 @@ export default function App() {
         library.librarySnapshots.current,
         scans.scanJobs,
       ),
-    [library.recent, library.savedDocuments, library.saveStates, scans.scanJobs],
+    [library.recent, library.savedDocuments, library.saveStates, library.librarySnapshots, scans.scanJobs],
   );
   const summary = practiceSummary({ score, solo, muted, loop, loopStart, loopEnd, transpose });
   const { baseTempo, slowTempo, fullTempo } = tempoPresets(score);
@@ -343,7 +357,7 @@ export default function App() {
       onDrop={drop}
     >
       <a className="skip-link" href="#score-desk">
-        跳到乐谱
+        {t('Skip to score')}
       </a>
       <input
         ref={fileInput}
@@ -351,9 +365,9 @@ export default function App() {
         className="sr-only"
         accept=".xml,.musicxml,.mxl,.pdf,.png,.jpg,.jpeg"
         onChange={changeFile}
-        aria-label="导入乐谱文件"
+        aria-label={t('Import score file')}
       />
-      <Masthead inert={sheetOpen} onToggleShortcuts={shortcuts.toggleKeys} />
+      <Masthead inert={sheetOpen} locale={locale} onToggleShortcuts={shortcuts.toggleKeys} />
       <div className="workspace">
         <LibrarySidebar
           hasScore={!!score}
@@ -382,7 +396,9 @@ export default function App() {
               setOriginal((current) => (current?.jobId === jobId ? null : current));
               setNotice({
                 kind: 'info',
-                text: '已删除扫描结果和原稿。本机谱库与浏览器中的校正版没有删除，仍可练习和导出。',
+                text: t(
+                  'The scan and its original were deleted. You can still practice and export your corrected score from the local library or browser.',
+                ),
               });
             })
           }
@@ -393,7 +409,7 @@ export default function App() {
         <ScoreDesk
           inert={sheetOpen}
           score={score}
-          source={source}
+          source={source ? displaySource(source, activeRef.current?.jobId) : t('No score imported')}
           renderXml={renderXml}
           position={playback.position}
           playing={playback.playing}
@@ -411,7 +427,7 @@ export default function App() {
           onShowLibrary={showLibrary}
           notice={notice}
           onDismissNotice={() => setNotice(null)}
-          busy={busy}
+          busy={typeof busy === 'function' ? busy() : busy}
           onCancelWaiting={opening.cancelWaiting}
           original={original}
           originalRef={originalRef}
@@ -424,7 +440,7 @@ export default function App() {
           onChooseFile={chooseFile}
           onLoadDemo={() => void opening.loadDemo()}
         />
-        <aside className="inspector" aria-label="练习设置和音符校正">
+        <aside className="inspector" aria-label={t('Practice settings and note corrections')}>
           <Transport
             inert={sheetOpen}
             score={score}
@@ -447,14 +463,18 @@ export default function App() {
             className="inspector-settings"
             role={sheetOpen ? 'dialog' : undefined}
             aria-modal={sheetOpen ? true : undefined}
-            aria-label={sheetOpen ? '练习与工具' : undefined}
+            aria-label={sheetOpen ? t('Practice and tools') : undefined}
             inert={compactLayout && !mobileToolsOpen ? true : undefined}
             tabIndex={-1}
           >
             <div className="mobile-tools-header">
-              <h2>练习与工具</h2>
-              <button className="text-button" aria-label="关闭练习工具" onClick={() => setMobileToolsOpen(false)}>
-                回到乐谱 ×
+              <h2>{t('Practice and tools')}</h2>
+              <button
+                className="text-button"
+                aria-label={t('Close practice tools')}
+                onClick={() => setMobileToolsOpen(false)}
+              >
+                {t('Back to score')} ×
               </button>
             </div>
             <CurrentPracticePanel
@@ -493,7 +513,7 @@ export default function App() {
       {dragging && (
         <div className="drop-overlay">
           <Icon name="upload" size={42} />
-          <h2>放下这一页谱</h2>
+          <h2>{t('Drop your score here')}</h2>
           <p>MusicXML / MXL / PDF / PNG / JPEG</p>
         </div>
       )}

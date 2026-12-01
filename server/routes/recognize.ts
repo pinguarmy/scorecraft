@@ -1,3 +1,4 @@
+import { localizeHealth, reply, responseLocale, message } from '../messages.js';
 import express, { type Request } from 'express';
 import multer from 'multer';
 import { createHash, randomUUID } from 'node:crypto';
@@ -42,7 +43,7 @@ export function createRecognizeRouter(context: JobRouteContext) {
     limits: { fileSize: maxUploadBytes, files: 1, fields: 0, parts: 1, fieldNameSize: 32, headerPairs: 50 },
     fileFilter: (_req, file, cb) => {
       if (!EXTENSIONS.has(path.extname(file.originalname).toLowerCase()) || !MIME.has(file.mimetype)) {
-        cb(new HttpError(400, '只支持 PDF、PNG 和 JPEG 文件。'));
+        cb(new HttpError(400, message('uploadTypes')));
       } else {
         cb(null, true);
       }
@@ -66,21 +67,21 @@ export function createRecognizeRouter(context: JobRouteContext) {
     async function abortIfClosed(): Promise<boolean> {
       if (!queue.closed) return false;
       await cleanupUpload();
-      res.status(503).json({ message: '服务正在关闭。' });
+      res.status(503).json({ message: reply(res, 'serviceClosing') });
       return true;
     }
     try {
       if (await abortIfClosed()) return;
       if (hooks.onHealth) await hooks.onHealth();
-      const health = await engine.health();
+      const health = localizeHealth(await engine.health(), responseLocale(res));
       if (!health.available) {
-        res.status(503).json({ message: health.detail ?? '请运行 npm run setup:omr 安装 Audiveris。', engine: health });
+        res.status(503).json({ message: health.detail ?? reply(res, 'installEngine'), engine: health });
         return;
       }
       if (await abortIfClosed()) return;
       if (queue.isFull()) {
         res.status(429).json({
-          message: `本机任务已满，请稍后重试。任务保存 ${RETENTION_DAYS} 天；可在关闭服务后清理 .data/jobs。`,
+          message: reply(res, 'queueRetention', RETENTION_DAYS),
         });
         return;
       }
@@ -96,7 +97,7 @@ export function createRecognizeRouter(context: JobRouteContext) {
       if (await abortIfClosed()) return;
       if (!req.file) {
         await cleanupUpload();
-        res.status(400).json({ message: '请选择一个 PDF、PNG 或 JPEG，上传字段名为 file。' });
+        res.status(400).json({ message: reply(res, 'selectFile') });
         return;
       }
       await chmod(req.file.path, 0o600);
@@ -110,7 +111,7 @@ export function createRecognizeRouter(context: JobRouteContext) {
       const ext = path.extname(req.file.path);
       if (!hasValidSignature(ext, header)) {
         await cleanupUpload();
-        res.status(415).json({ message: '文件内容与格式不符，请上传有效的 PDF、PNG 或 JPEG。' });
+        res.status(415).json({ message: reply(res, 'invalidFile') });
         return;
       }
       const name = decodeFilename(req.file.originalname);

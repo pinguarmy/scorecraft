@@ -1,5 +1,6 @@
-// 界面层直接读写 MusicXML 的几处小操作。
-// 浏览器中使用原生 DOMParser / XMLSerializer；测试可以传入 @xmldom/xmldom 的实现。
+import { t } from '../i18n/catalogs/app';
+// Small MusicXML edits and lookups used by the UI.
+// Use DOMParser and XMLSerializer in the browser. Tests can supply the @xmldom/xmldom equivalents.
 
 export type XmlDom = {
   parse(xml: string): Document;
@@ -17,8 +18,8 @@ const elementChildren = (node: Element) =>
 const supportedBeatTypes = [1, 2, 4, 8, 16, 32, 64];
 
 /**
- * 拍号校正表单的初始值：取谱中第一个 <time>。
- * 分子不在 1–32 或分母不受支持时回退为 4/4 对应的值。
+ * Initialize the time signature editor from the first <time> in the score.
+ * Default each field to 4 if the numerator is outside 1–32 or the denominator is unsupported, respectively.
  */
 export function readInitialMeter(xml: string, dom: XmlDom = browserXmlDom) {
   const doc = dom.parse(xml);
@@ -32,9 +33,9 @@ export function readInitialMeter(xml: string, dom: XmlDom = browserXmlDom) {
 }
 
 /**
- * 写入曲名（work/work-title）和作曲者（identification/creator[type=composer]）。
- * 缺少的元素会补上；两项都去掉首尾空白并截到 200 字符，空曲名记为“未命名乐谱”。
- * 返回序列化后的 MusicXML，原文件无法解析时抛错。
+ * Write work/work-title and identification/creator[type=composer], creating missing elements.
+ * Trim both fields and limit each to 200 characters. Give a blank title the localized untitled score name.
+ * Return the serialized MusicXML or throw if the source cannot be parsed.
  */
 export function editScoreMetadata(
   xml: string,
@@ -42,7 +43,7 @@ export function editScoreMetadata(
   dom: XmlDom = browserXmlDom,
 ): string {
   const doc = dom.parse(xml);
-  if (doc.getElementsByTagName('parsererror').length) throw new Error('原始 MusicXML 无法解析。');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error(t('Could not parse the original MusicXML.'));
   const root = doc.documentElement;
   let work = elementChildren(root).find((el) => el.tagName === 'work');
   if (!work) {
@@ -54,7 +55,7 @@ export function editScoreMetadata(
     title = doc.createElement('work-title');
     work.appendChild(title);
   }
-  title.textContent = drafts.title.trim().slice(0, 200) || '未命名乐谱';
+  title.textContent = drafts.title.trim().slice(0, 200) || t('Untitled score');
   let identification = elementChildren(root).find((el) => el.tagName === 'identification');
   if (!identification) {
     identification = doc.createElement('identification');
@@ -72,7 +73,7 @@ export function editScoreMetadata(
   return dom.serialize(doc);
 }
 
-/** 源声部（score-part）当前的 part-name 文本；找不到时返回 undefined。 */
+/** Read the part-name from a source score-part. Return undefined if it has no name. */
 export function sourcePartName(xml: string, sourcePartId: string, dom: XmlDom = browserXmlDom) {
   const doc = dom.parse(xml);
   const source = Array.from(doc.getElementsByTagName('score-part')).find(
