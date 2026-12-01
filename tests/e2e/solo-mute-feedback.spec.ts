@@ -1,5 +1,7 @@
 import { test, expect, type Page } from './helpers/test';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { ensureSoundDetails } from './helpers/workspace';
 
 type AudioEvent = { type: string; offline?: boolean };
@@ -15,11 +17,24 @@ const kinds = (list: AudioEvent[]) => ({
 async function openWithDistinctSounds(page: Page) {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
-  await page.getByRole('button', { name: /Try a sample score/ }).click();
+  const title = `Solo rehearsal ${randomUUID()}`;
+  const xml = (await readFile('public/samples/first-light.musicxml', 'utf8')).replace(
+    /<work-title>[^<]+<\/work-title>/,
+    `<work-title>${title}</work-title>`,
+  );
+  await page.getByLabel('Import score file').setInputFiles({
+    name: `${title}.musicxml`,
+    mimeType: 'application/xml',
+    buffer: Buffer.from(xml),
+  });
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   await ensureSoundDetails(page);
-  await page.getByRole('button', { name: /^Set instruments by part/ }).click();
+  const toggle = page.getByRole('button', { name: /^Set instruments by part/ });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await page.getByLabel('Instrument for Piano · Left hand', { exact: true }).selectOption('synth-pad');
+  return title;
 }
 async function listen(page: Page, ms = 1800) {
   const before = (await events(page)).length;
@@ -32,7 +47,7 @@ async function listen(page: Page, ms = 1800) {
 test('Solo explains that it overrides saved mutes, locks Mute and restores the mix on exit and reopen', async ({
   page,
 }) => {
-  await openWithDistinctSounds(page);
+  const title = await openWithDistinctSounds(page);
   const mute = (part: string) => page.getByRole('button', { name: `Mute Piano · ${part}`, exact: true });
   const unmute = (part: string) => page.getByRole('button', { name: `Unmute Piano · ${part}`, exact: true });
   const solo = (part: string) => page.getByRole('button', { name: `Solo Piano · ${part}`, exact: true });
@@ -63,7 +78,7 @@ test('Solo explains that it overrides saved mutes, locks Mute and restores the m
 
   // Reopening the saved score keeps Solo and the stored mute together.
   await page.reload();
-  await page.locator('.saved-document-list li button').first().click();
+  await page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
   await expect(parts.locator('.solo-note')).toBeVisible();
   await expect(unmute('Right hand')).toHaveAttribute('aria-disabled', 'true');
 
