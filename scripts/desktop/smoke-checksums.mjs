@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const expected = new Map([
   ['mac', ['.dmg']],
   ['win', ['.zip', '-setup.exe']],
-  ['linux', ['.tar.gz']],
+  ['linux', ['.deb']],
 ]).get(process.argv[2]);
 assert.ok(expected, 'Usage: node scripts/desktop/smoke-checksums.mjs mac|win|linux');
 const release = fileURLToPath(new URL('../../desktop-release/', import.meta.url));

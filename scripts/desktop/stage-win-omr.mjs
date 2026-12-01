@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { ENGLISH_MODEL_SHA256, ENGLISH_MODEL_URL } from '../setup-audiveris.mjs';
+import { installJavaRuntime, javaDistribution } from './java-distribution.mjs';
 
 const exec = promisify(execFile);
 const VERSION = '5.11.0';
@@ -129,12 +130,7 @@ async function assertPe64(path) {
   }
 }
 
-async function verifyApp(root) {
-  for (const binary of ['Audiveris.exe', JAVA, 'runtime/bin/server/jvm.dll']) {
-    await assertPe64(await requireFile(root, binary));
-  }
-  await requireFile(root, 'runtime/lib/modules');
-  await requireFile(root, 'runtime/legal/java.base/LICENSE');
+async function stageApp(root, destination) {
   const config = await readFile(await requireFile(root, 'app/Audiveris.cfg'), 'utf8');
   const lines = config.split(/\r?\n/);
   if (!lines.includes('app.mainclass=Audiveris') || !lines.includes(`java-options=-Djpackage.app-version=${VERSION}`)) {
@@ -156,8 +152,19 @@ async function verifyApp(root) {
   ) {
     throw new Error('Audiveris classpath is missing the main or Windows OCR jars, or contains duplicates');
   }
-  await Promise.all(classpath.map((relative) => requireFile(root, relative)));
+  // The extracted upstream runtime and launcher stay in scratch. Only use the
+  // jpackage config to select and order the unmodified dependency JARs.
+  await mkdir(join(destination, 'app'), { recursive: true });
+  await Promise.all(
+    classpath.map(async (relative) => copyFile(await requireFile(root, relative), join(destination, relative))),
+  );
   return { java: JAVA, classpath };
+}
+
+async function verifyJava(root) {
+  for (const binary of [JAVA, 'java/bin/server/jvm.dll']) {
+    await assertPe64(await requireFile(root, binary));
+  }
 }
 
 async function addNotices(root) {
@@ -177,7 +184,7 @@ async function addNotices(root) {
     join(licenses, 'Audiveris-SOURCE.txt'),
     `Audiveris ${VERSION} (AGPL-3.0)\nCorresponding Audiveris source: ${APP_SOURCE}\n` +
       `Official Windows x64 installer: ${MSI.url}\nSHA-256: ${MSI.sha256}\n` +
-      'Bundled Java runtime notices: ../runtime/legal/\nDependency notices are preserved in the upstream jars under ../app/.\n',
+      'Bundled Temurin Java runtime notices: ../java/legal/\nDependency notices are preserved in the upstream jars under ../app/.\n',
   );
 }
 
@@ -211,11 +218,21 @@ async function main() {
     const msi = await prepareMsi();
     const extractDir = join(workspace, 'extract');
     await mkdir(extractDir);
-    const appRoot = await extractMsi(msi, extractDir);
-    const engine = await verifyApp(appRoot);
+    const upstream = await extractMsi(msi, extractDir);
+    const appRoot = join(workspace, 'payload');
+    const engine = await stageApp(upstream, appRoot);
+    await installJavaRuntime(TARGET, join(appRoot, 'java'), workspace);
+    await verifyJava(appRoot);
     await addNotices(appRoot);
     await writeFile(join(appRoot, 'engine.json'), `${JSON.stringify(engine, null, 2)}\n`);
-    const marker = { target: TARGET, engine: 'Audiveris', version: VERSION, installer: MSI, englishModel: MODEL };
+    const marker = {
+      target: TARGET,
+      engine: 'Audiveris',
+      version: VERSION,
+      installer: MSI,
+      englishModel: MODEL,
+      java: javaDistribution(TARGET),
+    };
     await writeFile(join(appRoot, MARKER), `${JSON.stringify(marker, null, 2)}\n`);
     const hadOutput = await checkOutput(output);
     const backup = join(workspace, 'previous');

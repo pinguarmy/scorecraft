@@ -118,6 +118,7 @@ public/samples/first-light.png
 public/samples/repeat-study.musicxml
 scripts/check-source-manifest.mjs
 scripts/desktop/electron-builder.config.mjs
+scripts/desktop/java-distribution.mjs
 scripts/desktop/package.mjs
 scripts/desktop/smoke-checksums.mjs
 scripts/desktop/smoke.mjs

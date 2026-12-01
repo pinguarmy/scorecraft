@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { installJavaRuntime, javaDistribution, verifyJavaRuntime } from './java-distribution.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const cacheDir = join(project, '.tools', 'downloads');
@@ -65,9 +66,12 @@ const audiverisLicense = {
   sha256: '76a97c878c9c7a8321bb395c2b44d3fe2f8d81314d219b20138ed0e2dddd5182',
 };
 const bundle = 'Audiveris.app';
-const app = `${bundle}/Contents/app`;
-const javaHome = `${bundle}/Contents/runtime/Contents/Home`;
+const upstreamApp = `${bundle}/Contents/app`;
+const upstreamJava = `${bundle}/Contents/runtime/Contents/Home/bin/java`;
+const app = 'lib';
+const javaHome = 'java';
 const java = `${javaHome}/bin/java`;
+const libjvm = `${javaHome}/lib/server/libjvm.dylib`;
 
 function run(file, args, input) {
   return new Promise((resolve, reject) => {
@@ -135,7 +139,7 @@ async function checkBundleLinks(root, dir = root) {
   }
 }
 
-async function copyApp(image, destination) {
+async function copyApp(image, destination, nativeArch, appHash) {
   const mount = await mkdtemp(join(await realpath(tmpdir()), 'scorecraft-omr-mount-'));
   let mounted = false;
   try {
@@ -145,9 +149,10 @@ async function copyApp(image, destination) {
       'Y\n',
     );
     mounted = true;
-    const source = join(mount, bundle);
-    if (!(await lstat(source)).isDirectory()) throw new Error(`Expected ${bundle} in the verified disk image`);
-    // Do not copy the DMG root (it includes an absolute /Applications symlink).
+    await verifyVendorApp(mount, nativeArch, appHash);
+    const source = join(mount, upstreamApp);
+    if (!(await lstat(source)).isDirectory()) throw new Error('Missing Audiveris application payload');
+    // Keep the application payload and its resources, not the jpackage wrapper or its Azul JVM.
     await checkBundleLinks(source);
     await cp(source, destination, { recursive: true, verbatimSymlinks: true });
   } finally {
@@ -159,8 +164,8 @@ async function copyApp(image, destination) {
   }
 }
 
-async function readEngine(stage, nativeArch) {
-  const cfg = await readFile(join(stage, app, 'Audiveris.cfg'), 'utf8');
+async function readEngine(stage, nativeArch, appPath = app, javaPath = java) {
+  const cfg = await readFile(join(stage, appPath, 'Audiveris.cfg'), 'utf8');
   const lines = cfg.split(/\r?\n/);
   if (!lines.includes('app.mainclass=Audiveris')) throw new Error('Unexpected Java main class in Audiveris.cfg');
   const classpath = lines
@@ -168,10 +173,10 @@ async function readEngine(stage, nativeArch) {
     .map((line) => {
       const match = /^app\.classpath=\$APPDIR\/([a-zA-Z0-9._-]+\.jar)$/.exec(line);
       if (!match) throw new Error(`Unexpected classpath entry: ${line}`);
-      return `${app}/${match[1]}`;
+      return `${appPath}/${match[1]}`;
     });
   if (
-    classpath[0] !== `${app}/audiveris.jar` ||
+    classpath[0] !== `${appPath}/audiveris.jar` ||
     !['tesseract', 'leptonica'].every((name) =>
       classpath.some((entry) => basename(entry).startsWith(`${name}-`) && entry.endsWith(`-macosx-${nativeArch}.jar`)),
     )
@@ -180,10 +185,15 @@ async function readEngine(stage, nativeArch) {
   for (const jar of classpath) {
     if (!(await lstat(join(stage, jar))).isFile()) throw new Error(`Missing classpath file: ${jar}`);
   }
-  return { java, classpath };
+  return { java: javaPath, classpath };
 }
 
-async function verifyApp(stage, nativeArch, appHash) {
+async function verifyMachO(file, nativeArch) {
+  const { stdout } = await run('/usr/bin/lipo', ['-archs', file]);
+  if (stdout.trim() !== nativeArch) throw new Error(`Expected ${nativeArch} Mach-O at ${file}, got ${stdout.trim()}`);
+}
+
+async function verifyVendorApp(stage, nativeArch, appHash) {
   const root = join(stage, bundle);
   if (!(await lstat(root)).isDirectory()) throw new Error(`Missing ${bundle}`);
   await checkBundleLinks(root);
@@ -192,14 +202,22 @@ async function verifyApp(stage, nativeArch, appHash) {
   if (!stderr.split('\n').includes(`CandidateCDHashFull sha256=${appHash}`)) {
     throw new Error('Upstream Audiveris code signature does not match the pinned release');
   }
-  const javaArch = (await run('/usr/bin/lipo', ['-archs', join(stage, java)])).stdout.trim();
-  if (javaArch !== nativeArch) throw new Error(`Expected Java ${nativeArch}, got ${javaArch}`);
-  return readEngine(stage, nativeArch);
+  await verifyMachO(join(stage, bundle, 'Contents/MacOS/Audiveris'), nativeArch);
 }
 
-async function verifyExisting(stage, manifest, nativeArch, appHash) {
+async function verifyRuntime(stage, target, nativeArch) {
+  await verifyJavaRuntime(target, join(stage, javaHome));
+  await checkBundleLinks(join(stage, javaHome));
+  for (const relativeFile of [java, libjvm]) {
+    const file = join(stage, relativeFile);
+    await verifyMachO(file, nativeArch);
+    await run('/usr/bin/codesign', ['--verify', '--strict', file]);
+  }
+}
+
+async function verifyExisting(stage, manifest, nativeArch, appHash, legacy) {
   const contents = {
-    '': [bundle, 'engine.json', 'licenses', 'stage.json', 'tessdata'],
+    '': [...(legacy ? [bundle] : [app, javaHome]), 'engine.json', 'licenses', 'stage.json', 'tessdata'],
     licenses: [audiverisLicense.name],
     tessdata: [model.name, 'LICENSE', 'SOURCE.txt'],
   };
@@ -209,7 +227,15 @@ async function verifyExisting(stage, manifest, nativeArch, appHash) {
       throw new Error(`Unexpected existing staging contents: ${dir}`);
     }
   }
-  const engine = await verifyApp(stage, nativeArch, appHash);
+  let engine;
+  if (legacy) {
+    await verifyVendorApp(stage, nativeArch, appHash);
+    engine = await readEngine(stage, nativeArch, upstreamApp, upstreamJava);
+  } else {
+    await checkBundleLinks(join(stage, app));
+    await verifyRuntime(stage, `darwin-${manifest.arch}`, nativeArch);
+    engine = await readEngine(stage, nativeArch);
+  }
   for (const [path, expected] of [
     ['stage.json', `${JSON.stringify(manifest, null, 2)}\n`],
     ['engine.json', `${JSON.stringify(engine, null, 2)}\n`],
@@ -246,13 +272,15 @@ async function main() {
     url: `https://github.com/Audiveris/audiveris/releases/download/${version}/${dmgName}`,
     sha256: dmgHash,
   };
-  const manifest = {
+  const targetName = `darwin-${arch}`;
+  const legacyManifest = {
     platform: 'darwin',
     arch,
     audiverisVersion: version,
     audiveris: { ...dmg, source: audiverisSource, license: audiverisLicense },
     englishModel: { ...model, license: tessdataLicense },
   };
+  const manifest = { ...legacyManifest, java: javaDistribution(targetName) };
   const canonicalOutput = resolve(output);
   if (dirname(canonicalOutput) === canonicalOutput) throw new Error('Refusing to stage at filesystem root');
   const parent = dirname(canonicalOutput);
@@ -262,10 +290,17 @@ async function main() {
     if (error.code !== 'ENOENT') throw error;
   });
   if (existing && !existing.isDirectory()) throw new Error(`Not a real output directory: ${outputPath}`);
+  let replaceLegacy = false;
   if (existing && (await readdir(outputPath)).length) {
-    await verifyExisting(outputPath, manifest, nativeArch, appHash);
-    console.log(`Verified existing Audiveris ${version} (${arch}) at ${outputPath}`);
-    return;
+    const marker = join(outputPath, 'stage.json');
+    replaceLegacy =
+      (await lstat(marker).catch(() => null))?.isFile() &&
+      (await readFile(marker, 'utf8')) === `${JSON.stringify(legacyManifest, null, 2)}\n`;
+    await verifyExisting(outputPath, replaceLegacy ? legacyManifest : manifest, nativeArch, appHash, replaceLegacy);
+    if (!replaceLegacy) {
+      console.log(`Verified existing Audiveris ${version} (${arch}) at ${outputPath}`);
+      return;
+    }
   }
 
   const scratch = await mkdtemp(join(await realpath(parent), '.scorecraft-omr-stage-'));
@@ -274,8 +309,10 @@ async function main() {
     await mkdir(join(stage, 'tessdata'), { recursive: true });
     await mkdir(join(stage, 'licenses'));
     const image = await checkedAsset(dmg, scratch);
-    await copyApp(image, join(stage, bundle));
-    const engine = await verifyApp(stage, nativeArch, appHash);
+    await copyApp(image, join(stage, app), nativeArch, appHash);
+    await installJavaRuntime(targetName, join(stage, javaHome), scratch);
+    await verifyRuntime(stage, targetName, nativeArch);
+    const engine = await readEngine(stage, nativeArch);
     const localTessdata = join(project, '.tools', 'audiveris', 'tessdata');
     await copyFile(
       await checkedAsset(model, scratch, [join(localTessdata, model.name)]),
@@ -292,7 +329,24 @@ async function main() {
     );
     await writeFile(join(stage, 'engine.json'), `${JSON.stringify(engine, null, 2)}\n`);
     await writeFile(join(stage, 'stage.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    await rename(stage, outputPath);
+    const current = await lstat(outputPath).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (current?.dev !== existing?.dev || current?.ino !== existing?.ino) {
+      throw new Error(`OMR output changed while staging: ${outputPath}`);
+    }
+    const backup = `${scratch}-previous`;
+    if (replaceLegacy) {
+      await verifyExisting(outputPath, legacyManifest, nativeArch, appHash, true);
+      await rename(outputPath, backup);
+    }
+    try {
+      await rename(stage, outputPath);
+    } catch (error) {
+      if (replaceLegacy) await rename(backup, outputPath);
+      throw error;
+    }
+    if (replaceLegacy) await rm(backup, { recursive: true, force: true });
     console.log(`Staged verified Audiveris ${version} (${arch}) at ${outputPath}`);
   } finally {
     await rm(scratch, { recursive: true, force: true });

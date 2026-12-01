@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { createReadStream, createWriteStream } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGLISH_MODEL_SHA256, ENGLISH_MODEL_URL } from '../setup-audiveris.mjs';
+import { installJavaRuntime, javaDistribution } from './java-distribution.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const version = '5.11.0';
@@ -20,11 +21,13 @@ const source = `https://github.com/Audiveris/audiveris/tree/${commit}`;
 const audiverisLicenseName = 'Audiveris-AGPL-3.0.txt';
 const audiverisLicenseUrl = `https://raw.githubusercontent.com/Audiveris/audiveris/${commit}/LICENSE`;
 const audiverisLicenseSha = '76a97c878c9c7a8321bb395c2b44d3fe2f8d81314d219b20138ed0e2dddd5182';
+const target = 'linux-x64';
 const markerName = 'stage.json';
 const marker = {
   platform: 'linux',
   arch: 'x64',
   audiverisVersion: version,
+  java: javaDistribution(target),
   audiveris: {
     name: debName,
     url: debUrl,
@@ -107,7 +110,7 @@ async function extractDeb(deb, output, scratch) {
 
 async function engineManifest(omr) {
   const app = 'audiveris/lib/app';
-  const java = 'audiveris/lib/runtime/bin/java';
+  const java = 'java/bin/java';
   const cfg = await readFile(join(omr, app, 'Audiveris.cfg'), 'utf8');
   if (!/^app\.mainclass=Audiveris\r?$/m.test(cfg)) throw new Error('Unexpected Audiveris main class');
   const classpath = cfg
@@ -119,31 +122,30 @@ async function engineManifest(omr) {
       return `${app}/${jar}`;
     });
   if (
-    !classpath.includes(`${app}/audiveris.jar`) ||
+    classpath[0] !== `${app}/audiveris.jar` ||
+    new Set(classpath).size !== classpath.length ||
     !['tesseract', 'leptonica'].every((lib) =>
       classpath.some((jar) => jar.startsWith(`${app}/${lib}-`) && jar.endsWith('-linux-x86_64.jar')),
     )
   ) {
     throw new Error('Audiveris classpath is missing a required Linux x64 library');
   }
-  for (const file of [java, ...classpath]) {
-    const metadata = await stat(join(omr, file));
-    if (!metadata.isFile() || !metadata.size || (file === java && !(metadata.mode & 0o111))) {
-      throw new Error(`Invalid engine file: ${file}`);
-    }
+  for (const file of classpath) {
+    const metadata = await lstat(join(omr, file));
+    if (!metadata.isFile() || !metadata.size) throw new Error(`Invalid engine file: ${file}`);
   }
   return { java, classpath };
 }
 
 async function main() {
   const [output, arch, ...extra] = process.argv.slice(2);
-  const destination = join(root, '.desktop-stage', 'linux-x64', 'omr');
+  const destination = join(root, '.desktop-stage', target, 'omr');
   if (!output || !isAbsolute(output) || resolve(output) !== destination || arch !== 'x64' || extra.length) {
     throw new Error(`Usage: node scripts/desktop/stage-linux-omr.mjs "${destination}" x64`);
   }
   const tools = await directory(join(root, '.tools'));
   const downloads = await directory(join(tools, 'downloads'));
-  const stage = await directory(join(await directory(join(root, '.desktop-stage')), 'linux-x64'));
+  const stage = await directory(join(await directory(join(root, '.desktop-stage')), target));
   const prior = await existing(destination);
   if (prior) {
     const markerPath = join(destination, markerName);
@@ -166,7 +168,13 @@ async function main() {
     const extraction = await directory(join(scratch, 'deb'));
     await extractDeb(deb, extraction, scratch);
     const omr = await directory(join(scratch, 'omr'));
-    await rename(join(extraction, 'opt', 'audiveris'), join(omr, 'audiveris'));
+    const extracted = join(extraction, 'opt', 'audiveris');
+    const audiveris = await directory(join(omr, 'audiveris'));
+    const audiverisLib = await directory(join(audiveris, 'lib'));
+    // Copy only the application and its notices, not the upstream jpackage launcher or Azul runtime.
+    await rename(join(extracted, 'lib', 'app'), join(audiverisLib, 'app'));
+    await rename(join(extracted, 'share'), join(audiveris, 'share'));
+    await installJavaRuntime(target, join(omr, 'java'), scratch);
     const tessdata = await directory(join(omr, 'tessdata'));
     const licenses = await directory(join(omr, 'licenses'));
     await Promise.all([
@@ -181,7 +189,7 @@ async function main() {
     const upstreamNotice =
       `Audiveris ${version}, AGPL-3.0 (Ubuntu 22.04 x86_64)\n` +
       `Corresponding source: ${source}\nOfficial package: ${debUrl}\nSHA256 ${debSha}\n` +
-      'Bundled Java notices: audiveris/lib/runtime/legal/\nUpstream package copyright: audiveris/share/doc/copyright\n';
+      'Bundled Temurin Java notices: java/legal/\nUpstream package copyright: audiveris/share/doc/copyright\n';
     await writeFile(join(omr, 'SOURCE.txt'), upstreamNotice);
     const manifest = await engineManifest(omr);
     await writeFile(join(omr, 'engine.json'), `${JSON.stringify(manifest, null, 2)}\n`);

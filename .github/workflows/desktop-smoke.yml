@@ -68,6 +68,7 @@ jobs:
           node scripts/desktop/smoke.mjs "$install_path/ScoreCraft.app/Contents/MacOS/ScoreCraft" desktop-smoke-evidence
 
       - name: Stage and package Windows app
+        id: windows-package
         if: runner.os == 'Windows'
         run: |
           npm run desktop:stage:win
@@ -90,7 +91,7 @@ jobs:
           node scripts/desktop/smoke.mjs $apps[0].FullName desktop-smoke-evidence/portable
 
       - name: Smoke test the per-user Windows install
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.windows-package.outcome == 'success' }}
         shell: pwsh
         run: |
           $installers = @(Get-ChildItem -Path desktop-release -Filter '*-setup.exe' -File)
@@ -106,39 +107,29 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y apparmor xvfb xauth libgtk-3-0t64 libnss3 libasound2t64
+          sudo apt-get install -y xvfb xauth
           npm run desktop:stage:linux
           npm run desktop:package:linux
 
-      - name: Smoke test the app from the Linux archive
+      - name: Smoke test the installed Linux package
         if: runner.os == 'Linux'
         shell: bash
         run: |
           shopt -s nullglob
-          archives=(desktop-release/*.tar.gz)
-          test "${#archives[@]}" -eq 1
-          install_path="$RUNNER_TEMP/ScoreCraft smoke install"
-          mkdir -p "$install_path"
-          tar -xzf "${archives[0]}" -C "$install_path"
-          mapfile -t apps < <(find "$install_path" -type f -name scorecraft)
+          packages=(desktop-release/*.deb)
+          test "${#packages[@]}" -eq 1
+          sudo apt-get install -y "$PWD/${packages[0]}"
+          package=$(dpkg-deb -f "${packages[0]}" Package)
+          mapfile -t apps < <(dpkg -L "$package" | awk '/^\/opt\/.*\/scorecraft$/')
           test "${#apps[@]}" -eq 1
-          # Ubuntu 24.04 restricts unprivileged user namespaces. Grant userns to
-          # this installed executable alone; Chromium's sandbox stays enabled.
-          sudo apparmor_parser -r <<EOF
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile scorecraft-smoke "${apps[0]}" flags=(unconfined) {
-            userns,
-          }
-          EOF
           xvfb-run -a node scripts/desktop/smoke.mjs "${apps[0]}" desktop-smoke-evidence
 
       - name: Write checksums for tested downloads
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         run: node scripts/desktop/smoke-checksums.mjs ${{ matrix.package }}
 
       - name: Save tested desktop downloads
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v7
         with:
           name: desktop-downloads-${{ matrix.package }}-${{ matrix.arch }}
@@ -146,7 +137,7 @@ jobs:
             desktop-release/ScoreCraft-*.dmg
             desktop-release/ScoreCraft-*.zip
             desktop-release/ScoreCraft-*-setup.exe
-            desktop-release/ScoreCraft-*.tar.gz
+            desktop-release/ScoreCraft-*.deb
             desktop-release/ScoreCraft-*.sha256
           if-no-files-found: error
           retention-days: 7

@@ -22,7 +22,12 @@ const targets = {
   mac: { platform: Platform.MAC, arches: ['arm64', 'x64'], stager: 'mac', formats: ['dmg'] },
   win: { platform: Platform.WINDOWS, arches: ['x64'], stager: 'win', formats: ['zip'] },
   'win-installer': { platform: Platform.WINDOWS, arches: ['x64'], stager: 'win', formats: ['zip', 'nsis'] },
-  linux: { platform: Platform.LINUX, arches: ['x64'], stager: 'linux', formats: ['tar.gz'] },
+  linux: {
+    platform: Platform.LINUX,
+    arches: ['x64'],
+    stager: 'linux',
+    formats: process.platform === 'linux' ? ['deb', 'tar.gz'] : ['tar.gz'],
+  },
 };
 
 function runNode(file, args = []) {
@@ -55,7 +60,15 @@ async function buildMain(outDir) {
   // esbuild does not parse the banner together with its output. Check their combined syntax.
   await runNode('--check', [outfile]);
   // Server dependencies are bundled by esbuild. Electron-builder needs no production node_modules.
-  const metadata = { name, version, description, license, type: 'module', main: 'main.mjs' };
+  const metadata = {
+    name,
+    version,
+    description,
+    license,
+    type: 'module',
+    main: 'main.mjs',
+    homepage: 'https://github.com/pinguarmy/scorecraft',
+  };
   await writeFile(path.join(outDir, 'package.json'), `${JSON.stringify(metadata, null, 2)}\n`);
 }
 
@@ -102,7 +115,9 @@ async function packageDesktop(target, platform, arch, stage) {
     await runNode('node_modules/vite/bin/vite.js', ['build', '--outDir', path.join(scratch, 'dist')]);
     await runNode('scripts/package-source.mjs', [path.join(scratch, 'source.zip')]);
     const artifacts = await builder.build({
-      projectDir: root,
+      // The bundled app has no runtime npm dependencies. Do not let electron-builder
+      // fall back to the repository's development node_modules collector.
+      projectDir: appDir,
       config: desktopConfig({ root, appDir, stage, scratch, electronVersion }),
       targets: target.platform.createTarget(target.formats, Arch[arch]),
       publish: 'never',

@@ -10,7 +10,8 @@ export function desktopConfig({ root, appDir, stage, scratch, electronVersion })
     directories: { app: appDir, output: path.join(root, 'desktop-release') },
     files: ['main.mjs', 'package.json'],
     asar: true,
-    npmRebuild: false,
+    // The app source already includes every runtime dependency; don't collect npm modules.
+    beforeBuild: () => false,
     artifactName: 'ScoreCraft-${version}-${os}-${arch}.${ext}',
     extraResources: [
       { from: path.join(scratch, 'dist'), to: 'scorecraft/dist' },
@@ -40,7 +41,29 @@ export function desktopConfig({ root, appDir, stage, scratch, electronVersion })
     linux: {
       category: 'AudioVideo',
       executableName: 'scorecraft',
-      maintainer: 'ScoreCraft contributors',
+      maintainer: 'ScoreCraft contributors <pinguarmy@users.noreply.github.com>',
+    },
+    deb: {
+      packageCategory: 'sound',
+      // Include the builder defaults plus Chromium graphics/audio and bundled Java's fonts.
+      // apt resolves the renamed t64 packages on newer Debian/Ubuntu releases.
+      depends: [
+        'libgtk-3-0t64 | libgtk-3-0',
+        'libnotify4',
+        'libnss3',
+        'libxss1',
+        'libxtst6',
+        'xdg-utils',
+        'libatspi2.0-0t64 | libatspi2.0-0',
+        'libuuid1',
+        'libsecret-1-0',
+        'libgbm1',
+        'libasound2t64 | libasound2',
+        'libfontconfig1',
+        'libfreetype6',
+        'fonts-dejavu-core',
+      ],
+      recommends: ['apparmor', 'libappindicator3-1'],
     },
   };
 }
