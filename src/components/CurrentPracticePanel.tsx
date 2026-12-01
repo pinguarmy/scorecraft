@@ -26,6 +26,8 @@ export function CurrentPracticePanel({
   onPracticeCurrentSegment,
 }: Props) {
   const { loop, loopStart, loopEnd, transpose, metronome, countIn, muted, solo, followRepeats } = practice;
+  // Solo overrides saved mutes in playback and exports; the panel says so and leaves the mutes untouched.
+  const soloPart = score?.parts.find((part) => part.id === solo) ?? null;
   const measureCount = score?.measures.length || 1;
   const quickMeasureCount = quickLoopLength || 4;
   const slowIsExact = slowTempo === baseTempo * 0.75;
@@ -215,39 +217,68 @@ export function CurrentPracticePanel({
       <section className="parts-section">
         <div className="section-heading">
           <h3>{t('Parts to hear')}</h3>
-          <button className="text-button" disabled={!score || (!solo && !muted.length)} onClick={practice.hearAllParts}>
-            {t('All parts')}
-          </button>
+          {soloPart ? (
+            <button className="text-button" onClick={() => practice.setSolo(null)}>
+              {t('Leave solo')}
+            </button>
+          ) : (
+            <button className="text-button" disabled={!score || !muted.length} onClick={practice.hearAllParts}>
+              {t('All parts')}
+            </button>
+          )}
         </div>
+        {soloPart && (
+          <p id="solo-note" className="solo-note">
+            {t('Only {name} is audible. Mute buttons are paused; your mutes return when you leave Solo.', {
+              name: soloPart.name,
+            })}
+          </p>
+        )}
         <div className="parts-list">
           {score ? (
-            score.parts.map((part) => (
-              <div className="part-row" key={part.id}>
-                <span className="part-name" title={part.name}>
-                  {part.name}
-                </span>
-                <button
-                  className={`part-button ${muted.includes(part.id) ? 'selected' : ''}`}
-                  aria-label={t(muted.includes(part.id) ? 'Unmute {name}' : 'Mute {name}', { name: part.name })}
-                  aria-pressed={muted.includes(part.id)}
-                  onClick={() =>
-                    practice.setMuted((items) =>
-                      items.includes(part.id) ? items.filter((id) => id !== part.id) : [...items, part.id],
-                    )
-                  }
-                >
-                  {muted.includes(part.id) ? t('Muted') : t('Mute')}
-                </button>
-                <button
-                  className={`part-button solo ${solo === part.id ? 'selected' : ''}`}
-                  aria-label={t('Solo {name}', { name: part.name })}
-                  aria-pressed={solo === part.id}
-                  onClick={() => practice.setSolo(solo === part.id ? null : part.id)}
-                >
-                  {t('Solo')}
-                </button>
-              </div>
-            ))
+            score.parts.map((part) => {
+              const isMuted = muted.includes(part.id);
+              const isSolo = soloPart?.id === part.id;
+              const status = !soloPart
+                ? ''
+                : isSolo
+                  ? t(isMuted ? 'Playing alone · your mute is paused' : 'Playing alone')
+                  : t('Silent during solo');
+              return (
+                <div className={`part-row ${soloPart && !isSolo ? 'silenced' : ''}`} key={part.id}>
+                  <span className="part-label">
+                    <span className="part-name" title={part.name}>
+                      {part.name}
+                    </span>
+                    {status && <small className="part-status">{status}</small>}
+                  </span>
+                  {/* aria-disabled, not disabled, so keyboard focus stays put when Solo starts. */}
+                  <button
+                    className={`part-button ${isMuted ? 'selected' : ''}`}
+                    aria-label={t(isMuted ? 'Unmute {name}' : 'Mute {name}', { name: part.name })}
+                    aria-pressed={isMuted}
+                    aria-disabled={soloPart ? true : undefined}
+                    aria-describedby={soloPart ? 'solo-note' : undefined}
+                    onClick={() => {
+                      if (soloPart) return;
+                      practice.setMuted((items) =>
+                        items.includes(part.id) ? items.filter((id) => id !== part.id) : [...items, part.id],
+                      );
+                    }}
+                  >
+                    {isMuted ? t('Muted') : t('Mute')}
+                  </button>
+                  <button
+                    className={`part-button solo ${solo === part.id ? 'selected' : ''}`}
+                    aria-label={t('Solo {name}', { name: part.name })}
+                    aria-pressed={solo === part.id}
+                    onClick={() => practice.setSolo(solo === part.id ? null : part.id)}
+                  >
+                    {t('Solo')}
+                  </button>
+                </div>
+              );
+            })
           ) : (
             <p className="micro-copy">{t('Load a score to choose parts.')}</p>
           )}

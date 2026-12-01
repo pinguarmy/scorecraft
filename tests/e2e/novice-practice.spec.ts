@@ -29,7 +29,7 @@ test('beginner controls stay together with explicit voice actions and reversible
   const solo = page.getByRole('button', { name: 'Solo Piano · Right hand', exact: true });
   await solo.click();
   await expect(solo).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'All parts', exact: true }).click();
+  await page.getByRole('button', { name: 'Leave solo', exact: true }).click();
   await expect(solo).toHaveAttribute('aria-pressed', 'false');
   await ensureReviewDetails(page);
   const rename = page.getByRole('button', { name: /Rename / }).first();
