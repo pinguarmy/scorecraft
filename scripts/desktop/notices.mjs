@@ -92,6 +92,32 @@ const sourceHeaders = {
   },
 };
 
+// Pin the exact notice bytes reviewed for this release. A redirect or upstream
+// page edit must stop packaging rather than silently change legal text.
+const expectedNoticeHashes = {
+  'Apache-2.0.txt': 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
+  'Audiveris-AGPL-3.0.txt': '76a97c878c9c7a8321bb395c2b44d3fe2f8d81314d219b20138ed0e2dddd5182',
+  'BSAF-copyright.txt': 'f9cd617f6bfb6ee62ab9449865d3a99cb58b550faf3cb4ca203abf2bf220b3ee',
+  'CC-BY-2.5.html': '5a43b3522e36ca32e0103174f35bf5fe9e0e646bc687754eb24c4f074308a1a1',
+  'CDDL-1.1-or-GPL-2.0-CE.txt': '9622cd4b5992f4de5014fba23d272ecb4dac6333923a267c5885f2f75cda5ee1',
+  'EDL-1.0.html': 'a10b9c840ebe610e9dd590bbdca1d29f6a5eee1c985abd2f9a7f6206174a0015',
+  'EPL-1.0.html': 'a40741b59364cc49449255e9b9bfe1fcfe6a2e7ab4d37ca89db3bacbfb14e9d2',
+  'EPL-2.0.html': '928c4a6af7e9cf82589e560f98ffbb6ade7385b59fec8cb4ef36a6bb91cf7018',
+  'GPL-3.0.txt': '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986',
+  'GitHub-API-MIT.txt': 'c6fc44618d4723b42ab7663fdcf8d9e216b7fb4f1c91ccd6274a3e1f1c8b486b',
+  'ImageJ-public-domain.txt': '618725ff649e43605de0fec0a778b4aad24b28c6be9b3cde16295764022f668c',
+  'JCIP-copyright.txt': 'a0b1576a8e428e181d135523aa027435e6fd9941e6de21b8973da2bbd16c3db4',
+  'JGoodies-Common-BSD.txt': 'b627977cae36d705c3a28de6a4ee87dbd11b46d52d5ab5fc54a595003e2258fb',
+  'JGoodies-Forms-BSD.txt': '96f32ed788c52d2a67c25a5a78add4dc25a21d8bf59128eb96e50b47fac74dd2',
+  'JGoodies-Looks-BSD.txt': '40b244fcdb45000d1098892bec7c5c1cfa34c088586ccdc110a59005c2069423',
+  'JavaCPP-license.txt': 'bd5f6b1276fd448f016115dcd4a39ee6f5e3ce32441a0cccdb9e6370e9df5434',
+  'LGPL-2.1.txt': '20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95',
+  'LGPL-3.0.txt': 'e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118',
+  'Leptonica-BSD.txt': '87829abb5bbb00b55a107365da89e9a33f86c4250169e5a1e5588505be7d5806',
+  'Tesseract-Apache-2.0.txt': 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
+  'apfloat-MIT.txt': 'e94c9f0cd9adfea85542910435b5dbe6135cff30181386acbe69a4abf1eb1815',
+};
+
 function parseArgs(values) {
   const result = {};
   for (let index = 0; index < values.length; index += 1) {
@@ -109,18 +135,10 @@ function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-async function fetchBytes(url, maxBytes = 8 * 1024 * 1024) {
-  const response = await fetch(url, {
-    redirect: 'follow',
-    signal: AbortSignal.timeout(90_000),
-    headers: { 'user-agent': 'ScoreCraft-License-Packager/0.7 (+https://github.com/pinguarmy/scorecraft)' },
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
-  const length = Number(response.headers.get('content-length') || 0);
-  if (length > maxBytes) throw new Error(`Notice exceeds size limit: ${url}`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > maxBytes || !bytes.length) throw new Error(`Invalid notice size (${bytes.length}): ${url}`);
-  return bytes;
+async function copyReviewedNotice(name, output) {
+  const bytes = await readFile(path.join(root, 'desktop', 'notices', name));
+  if (digest(bytes) !== expectedNoticeHashes[name]) throw new Error(`Unexpected license text: ${name}`);
+  await writeFile(path.join(output, 'external', name), bytes);
 }
 
 async function walk(directory) {
@@ -187,26 +205,6 @@ function selectionFor(jar) {
   if (/^reflections-/.test(jar)) return ['apache'];
   if (/^jama-/.test(jar)) return [];
   return null;
-}
-
-async function extractHeader(key, output) {
-  const item = sourceHeaders[key];
-  const [group, artifact, version] = item.gav.split(':');
-  const url = `https://repo1.maven.org/maven2/${group.replaceAll('.', '/')}/${artifact}/${version}/${artifact}-${version}-sources.jar`;
-  const archive = await fetchBytes(url, 4 * 1024 * 1024);
-  let entries;
-  try {
-    entries = unzipSync(archive, { filter: (file) => file.name === item.member });
-  } catch (error) {
-    throw new Error(`Cannot read ${item.gav} source JAR: ${error.message}`, { cause: error });
-  }
-  if (!entries[item.member]) throw new Error(`Missing ${item.member} in ${item.gav}`);
-  const text = decoder.decode(entries[item.member]);
-  const header = /^\s*\/\*[\s\S]*?\*\//.exec(text)?.[0];
-  if (!header || !/copyright|redistribution|permission|license/i.test(header)) {
-    throw new Error(`No license header in ${item.gav}:${item.member}`);
-  }
-  await writeFile(path.join(output, 'external', item.file), `${header.trim()}\nSource: ${url}#${item.member}\n`);
 }
 
 async function collectNpm(metafile, output, mode, warnings) {
@@ -383,9 +381,9 @@ async function generate() {
   for (const key of requiredRemote) {
     const notice = remoteNotices[key];
     if (!notice) throw new Error(`Unknown remote notice: ${key}`);
-    await writeFile(path.join(output, 'external', notice.file), await fetchBytes(notice.url));
+    await copyReviewedNotice(notice.file, output);
   }
-  for (const key of requiredHeaders) await extractHeader(key, output);
+  for (const key of requiredHeaders) await copyReviewedNotice(sourceHeaders[key].file, output);
 
   const tessdataLicense = files.find((file) => /(^|[/\\])tessdata[/\\]LICENSE$/.test(file));
   if (!tessdataLicense) errors.push('tessdata/LICENSE is missing');

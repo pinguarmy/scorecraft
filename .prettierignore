@@ -13,5 +13,7 @@ LICENSE
 UPSTREAM-*
 *.musicxml
 source-files.txt
+# Preserve the reviewed upstream license bytes and their hashes.
+desktop/notices/
 # Prose is kept as written.
 *.md
