@@ -18,7 +18,7 @@ type Options = {
 
 /**
  * 全局练习快捷键：空格播放/暂停、←/→ 换小节、Home 回到开头、M 节拍器、L 循环、? 帮助。
- * 焦点在输入框、选择框、按钮或可编辑区域上，或按下修饰键时不处理。
+ * 不接管输入、控件自身的按键，也不在长按空格时反复播放或暂停。
  */
 export function useKeyboardShortcuts({
   togglePlay,
@@ -34,22 +34,26 @@ export function useKeyboardShortcuts({
 }: Options) {
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement;
+      const target = e.target;
       if (
+        e.defaultPrevented ||
+        e.isComposing ||
         showKeys ||
         (compactLayout && mobileToolsOpen) ||
-        target.closest('input, select, textarea, button, [contenteditable="true"]') ||
+        (target instanceof HTMLElement && target.isContentEditable) ||
+        (target instanceof Element &&
+          target.closest('input, select, textarea, button, summary, a[href], [role="button"]')) ||
         e.ctrlKey ||
         e.metaKey ||
         e.altKey
       ) {
         return;
       }
+      if (!score) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        void togglePlay();
+        if (!e.repeat) void togglePlay();
       }
-      if (!score) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         const index = Math.max(
