@@ -22,6 +22,7 @@ type Props = {
   documents: LibraryItem[];
   activeDocumentId: string | null;
   libraryError: string;
+  draftStorageError: boolean;
   sessionReady: boolean;
   onRefreshLibrary: () => void;
   onOpenDocument: (item: LibraryItem) => void;
@@ -96,6 +97,13 @@ export function LibrarySidebar(props: Props) {
           {props.libraryError && (
             <p className="scan-error" role="status">
               {props.libraryError}
+            </p>
+          )}
+          {props.draftStorageError && (
+            <p className="scan-error" role="status">
+              {t(
+                'Browser drafts are unavailable. You can still open saved copies to practice. Restore browser storage and reload to recover drafts.',
+              )}
             </p>
           )}
           {found.searchable && (

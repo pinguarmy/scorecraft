@@ -225,7 +225,8 @@ function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatus
   const [downloaded, setDownloaded] = useState<{ xml: string; name: string } | null>(null);
   const status = saveState?.status;
   const tooLarge = status === 'too-large' ? saveState?.tooLarge : undefined;
-  const canBackup = status === 'too-large' || status === 'error' || status === 'conflict';
+  const practiceOnly = status === 'too-large' || status === 'preview';
+  const canBackup = practiceOnly || status === 'error' || status === 'conflict';
   /** The exact corrected score held in memory, without practice transposition, always as UTF-8. */
   function downloadBackup() {
     const name = `${exportFileBase(score.title)}.musicxml`;
@@ -234,7 +235,7 @@ function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatus
   }
   const backupButton = canBackup && (
     <button
-      className={status === 'too-large' ? 'button ink save-backup-button' : 'text-button save-backup-button'}
+      className={practiceOnly ? 'button ink save-backup-button' : 'text-button save-backup-button'}
       onClick={downloadBackup}
     >
       {sizeText('Download MusicXML backup')}
@@ -245,6 +246,21 @@ function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatus
       {sizeText('Downloaded {name}. This is a file copy; it does not change the library.', { name: downloaded.name })}
     </small>
   );
+  const practiceBackup = (
+    <div className="save-backup-actions">
+      {backupButton}
+      <small>{sizeText('Includes your corrections. Practice transposition is not applied.')}</small>
+    </div>
+  );
+  if (status === 'preview') {
+    return (
+      <div className="library-save-status preview" role="status" aria-live="polite">
+        <span>{t('Saved copy only. Changes you make here will not be saved to the library.')}</span>
+        {practiceBackup}
+        {downloadNote}
+      </div>
+    );
+  }
   if (status === 'too-large' && tooLarge) {
     return (
       <div className="library-save-status too-large" role="status" aria-live="polite">
@@ -267,10 +283,7 @@ function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatus
             'You can keep practicing and editing here. Download the MusicXML now to keep this score and your corrections.',
           )}
         </span>
-        <div className="save-backup-actions">
-          {backupButton}
-          <small>{sizeText('Includes your corrections. Practice transposition is not applied.')}</small>
-        </div>
+        {practiceBackup}
         {downloadNote}
         {saveState?.outboxError && <small className="outbox-warning">{saveState.outboxError}</small>}
       </div>

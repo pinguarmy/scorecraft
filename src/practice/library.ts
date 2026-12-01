@@ -21,9 +21,8 @@ export type RemoteSavedDocument = Omit<RecentDocument, 'session'> & {
 export type SaveReceipt = { id: string; updatedAt: number; xmlBytes: number };
 export type LibrarySaveState = {
   id: string;
-  /** 'too-large': the XML is over the library's UTF-8 byte limit. No request was or will be sent; the
-   * score is practice-only until it shrinks. It is not retryable, so UIs must not offer "Retry save". */
-  status: 'saving' | 'saved' | 'error' | 'conflict' | 'too-large';
+  /** No retry for 'too-large' (over the library byte limit) or 'preview' (unreadable drafts). */
+  status: 'saving' | 'saved' | 'error' | 'conflict' | 'too-large' | 'preview';
   error?: string;
   receipt?: SaveReceipt;
   outboxError?: string;
