@@ -131,7 +131,12 @@ export async function putOutboxEntry(entry: OutboxEntry): Promise<void> {
   });
 }
 
-export async function deleteOutboxEntry(id: string, revision?: number): Promise<boolean> {
+/** 修订号只在单个窗口内递增；成功保存时同时核对快照，避免删掉另一窗口的冲突修改。 */
+export async function deleteOutboxEntry(
+  id: string,
+  revision?: number,
+  expectedDocument?: RecentDocument,
+): Promise<boolean> {
   const idb = getIndexedDB();
   if (!idb && typeof window === 'undefined') return false;
   return queueOutboxOp(id, async () => {
@@ -145,7 +150,12 @@ export async function deleteOutboxEntry(id: string, revision?: number): Promise<
           const getReq = store.get(id);
           getReq.onsuccess = () => {
             const current = getReq.result as OutboxEntry | undefined;
-            if (current && current.revision <= revision) {
+            if (
+              current &&
+              current.revision <= revision &&
+              (!expectedDocument ||
+                (sameContent(current.document, expectedDocument) && sameSession(current.document, expectedDocument)))
+            ) {
               store.delete(id);
               deleted = true;
             }
@@ -364,7 +374,7 @@ export function createLibrarySaver(
           entry.savedRevision = currentRevision;
           if (entry.revision === currentRevision && !entry.pending) {
             try {
-              await deleteOutboxEntry(id, currentRevision);
+              await deleteOutboxEntry(id, currentRevision, document);
             } catch {}
           }
           if (!entry.pending) onState({ id, status: 'saved', receipt: entry.receipt, outboxError: entry.outboxError });
@@ -388,7 +398,7 @@ export function createLibrarySaver(
           // Only delete outbox if no newer pending snapshot was queued during in-flight save
           if (entry.revision === currentRevision && !entry.pending) {
             try {
-              await deleteOutboxEntry(id, currentRevision);
+              await deleteOutboxEntry(id, currentRevision, document);
             } catch {}
           }
 
