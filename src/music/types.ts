@@ -13,12 +13,15 @@ export type ScoreNote = {
 };
 export type ScorePart = { id: string; name: string; instrument: number; notes: ScoreNote[]; sourcePartId?: string };
 export type ScoreMeter = { numerator: number; denominator: number };
+export type ScoreKey = { fifths: number; mode: 'major' | 'minor' };
 export type ScoreMeasure = {
   number: number;
   startBeat: number;
   duration: number;
   /** Active written meter. Absent if unspecified; null if it cannot be represented as one MIDI signature. */
   meter?: ScoreMeter | null;
+  /** Active concert key. Absent if unspecified; null if it cannot be represented as one MIDI signature. */
+  key?: ScoreKey | null;
 };
 export type PlaybackSegment = { sourceStart: number; sourceEnd: number; playStart: number };
 export type ScorePlayback = { segments: PlaybackSegment[]; totalBeats: number; expanded: boolean };

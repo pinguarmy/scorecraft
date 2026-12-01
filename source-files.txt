@@ -248,6 +248,7 @@ src/music/excerpt.ts
 src/music/export.ts
 src/music/index.ts
 src/music/instruments.ts
+src/music/key-signature.ts
 src/music/part-labels.ts
 src/music/piano-wav.ts
 src/music/piano.ts
@@ -290,6 +291,7 @@ tests/e2e/language.spec.ts
 tests/e2e/library-discovery.spec.ts
 tests/e2e/library-read-failure.spec.ts
 tests/e2e/library-size-limit.spec.ts
+tests/e2e/library-save-state-contrast.spec.ts
 tests/e2e/library-storage-degraded.spec.ts
 tests/e2e/metadata-namespace.spec.ts
 tests/e2e/migration.spec.ts

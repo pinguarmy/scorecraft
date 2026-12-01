@@ -2,7 +2,7 @@ import { test, expect, type Page } from './helpers/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readScore } from '../../src/music/index';
-import { ensureExportDetails } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureExportDetails } from './helpers/workspace';
 
 const out = process.env.SCORECRAFT_EVIDENCE_DIR || 'evidence/v0.3';
 async function openDemo(page: Page, repeat = false) {
@@ -30,20 +30,28 @@ async function events(page: Page) {
       }[],
   );
 }
+type MidiTrack = {
+  noteOns: { tick: number; pitch: number }[];
+  keys: { tick: number; fifths: number; mode: number }[];
+  endTick: number;
+  tempo?: number;
+};
+
 function parseMidi(data: Buffer) {
   expect(data.subarray(0, 4).toString()).toBe('MThd');
   const tracks = data.readUInt16BE(10);
   const ppq = data.readUInt16BE(12);
   let offset = 14;
-  const result: { noteOns: { tick: number; pitch: number }[]; endTick: number; tempo?: number }[] = [];
+  const result: MidiTrack[] = [];
   for (let t = 0; t < tracks; t++) {
     expect(data.subarray(offset, offset + 4).toString()).toBe('MTrk');
     const end = offset + 8 + data.readUInt32BE(offset + 4);
     let pos = offset + 8;
     let tick = 0;
     let running = 0;
-    const track: { noteOns: { tick: number; pitch: number }[]; endTick: number; tempo?: number } = {
+    const track: MidiTrack = {
       noteOns: [],
+      keys: [],
       endTick: 0,
     };
     function variable() {
@@ -66,6 +74,10 @@ function parseMidi(data: Buffer) {
         const type = data[pos++];
         const length = variable();
         if (type === 81) track.tempo = 60_000_000 / data.readUIntBE(pos, length);
+        if (type === 0x59) {
+          expect(length).toBe(2);
+          track.keys.push({ tick, fifths: data.readInt8(pos), mode: data[pos + 1] });
+        }
         pos += length;
       } else if (status === 240 || status === 247) pos += variable();
       else {
@@ -97,6 +109,56 @@ async function saveDownload(page: Page, format: 'MIDI' | 'WAV' | 'MusicXML', nam
 
 test.beforeAll(async () => {
   await mkdir(out, { recursive: true });
+});
+
+test('downloaded MIDI records the active practice key at the start of an excerpt', async ({ page }, testInfo) => {
+  await page.goto('/');
+  const title = 'Authored MIDI key signatures';
+  const xml = createAuthoredScoreXml(title, { measures: 3 })
+    .replace('<time>', '<key><fifths>-3</fifths><mode>major</mode></key><time>')
+    .replace(
+      '<measure number="3">',
+      '<measure number="3"><attributes><key><fifths>0</fifths><mode>minor</mode></key></attributes>',
+    );
+  await page.getByLabel('Import score file').setInputFiles({
+    name: 'key-signatures.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(xml),
+  });
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  const full = await saveDownload(page, 'MIDI', 'key-signatures-full.mid');
+  expect(parseMidi(full.bytes).tracks[0].keys).toEqual([
+    { tick: 0, fifths: -3, mode: 0 },
+    { tick: 3840, fifths: 0, mode: 1 },
+  ]);
+
+  await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
+  await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
+  await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
+  const excerpt = await saveDownload(page, 'MIDI', 'key-signatures-excerpt.mid');
+  expect(excerpt.filename).toMatch(/-measures-2-3\.mid$/);
+  const midi = parseMidi(excerpt.bytes);
+  expect(midi.tracks[0].keys).toEqual([
+    { tick: 0, fifths: 4, mode: 0 },
+    { tick: 1920, fifths: -5, mode: 1 },
+  ]);
+  expect(midi.tracks[1].noteOns).toEqual([
+    { tick: 0, pitch: 61 },
+    { tick: 1920, pitch: 61 },
+  ]);
+  expect(midi.tracks[0].endTick).toBe(3840);
+  const musicXml = await saveDownload(page, 'MusicXML', 'key-signatures-practice.musicxml');
+  const score = await readScore(musicXml.bytes);
+  expect(score.measures.map((measure) => measure.key)).toEqual([
+    { fifths: 4, mode: 'major' },
+    { fifths: 4, mode: 'major' },
+    { fifths: -5, mode: 'minor' },
+  ]);
+  await testInfo.attach('parsed browser MIDI downloads', {
+    body: JSON.stringify({ full: parseMidi(full.bytes), excerpt: midi }, null, 2),
+    contentType: 'application/json',
+  });
 });
 
 test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML', async ({ page }) => {
