@@ -1,0 +1,90 @@
+import { test, expect } from './helpers/test';
+import { ensureNoteCorrection, ensureReviewDetails } from './helpers/workspace';
+
+const title = 'Saved correction with browser storage blocked';
+const xml = `<score-partwise><work><work-title>${title}</work-title></work><part-list><score-part id="P"><part-name>Piano</part-name></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
+const file = { name: `${title}.musicxml`, mimeType: 'application/xml', buffer: Buffer.from(xml) };
+
+test('blocked browser draft storage allows previews without replacing saved scores or drafts', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Import score file').setInputFiles(file);
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
+  await ensureReviewDetails(page);
+  await ensureNoteCorrection(page);
+  await page.locator('#note-select').selectOption({ index: 1 });
+  await page.locator('#correct-pitch').selectOption('62');
+  await page.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
+
+  const { documents } = await page.request.get('/api/library').then((response) => response.json());
+  const { id } = documents.find((item: { title: string }) => item.title === title);
+  const endpoint = `/api/library/${encodeURIComponent(id)}`;
+  const saved = await page.request.get(endpoint).then((response) => response.json());
+  expect(saved.xml).toContain('<step>D</step>');
+
+  // Leave a newer E4 draft in this profile's real IndexedDB without changing the server.
+  await page.route(`**${endpoint}`, async (route) => {
+    await route.fulfill({ status: 503, json: { message: 'Test save outage' } });
+  });
+  await page.locator('#correct-pitch').selectOption('64');
+  await page.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
+  await expect(page.locator('.library-save-status')).toContainText('Save failed');
+
+  const blocked = await page.context().newPage();
+  await blocked.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('Test blocks access to IndexedDB', 'SecurityError');
+    };
+  });
+  let writes = 0;
+  let readUnavailable = true;
+  await blocked.route('**/api/library/**', async (route) => {
+    if (['PUT', 'PATCH'].includes(route.request().method())) writes++;
+    if (readUnavailable && route.request().method() === 'GET') {
+      await route.fulfill({ status: 503, json: { message: 'Test remote read outage' } });
+    } else {
+      await route.continue();
+    }
+  });
+  await blocked.goto('/');
+  const score = blocked.getByRole('button', { name: `Open score: ${title}` });
+  await expect(score).toBeVisible();
+  await expect(blocked.getByText('Browser drafts are unavailable.', { exact: false })).toBeVisible();
+  await expect(blocked.getByText('The local library is unavailable.', { exact: false })).toHaveCount(0);
+  await blocked.getByRole('button', { name: 'Refresh my scores' }).click();
+  await expect(blocked.getByText('Browser drafts are unavailable.', { exact: false })).toBeVisible();
+
+  await score.click();
+  await expect(blocked.getByRole('alert')).toHaveText('Test remote read outage');
+  await expect(blocked.locator('.score-heading h2')).not.toHaveText(title);
+  readUnavailable = false;
+  await score.click();
+  await expect(blocked.locator('.score-heading h2')).toHaveText(title);
+  await expect(blocked.locator('.library-save-status')).toContainText('Changes you make here will not be saved.');
+  await ensureReviewDetails(blocked);
+  await ensureNoteCorrection(blocked);
+  await blocked.locator('#note-select').selectOption({ index: 1 });
+  await expect(blocked.locator('.note-original strong')).toHaveText('D4');
+  await blocked.locator('#correct-pitch').selectOption('65');
+  await blocked.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
+  await expect(blocked.getByText('Changed D4 to F4 in measure 1.', { exact: false })).toBeVisible();
+  await expect(blocked.getByRole('button', { name: 'Retry save', exact: true })).toHaveCount(0);
+  await expect(blocked.getByRole('button', { name: 'Overwrite saved copy', exact: true })).toHaveCount(0);
+  await blocked.getByLabel('Import score file').setInputFiles(file);
+  await expect(blocked.getByRole('alert')).toContainText('Could not check browser drafts.');
+  await blocked.close();
+  expect(writes).toBe(0);
+  const unchanged = await page.request.get(endpoint).then((response) => response.json());
+  expect(unchanged.xml).toBe(saved.xml);
+  expect(unchanged.updatedAt).toBe(saved.updatedAt);
+
+  const recovery = await page.context().newPage();
+  await recovery.goto('/');
+  const recovered = recovery.getByRole('button', { name: `Open score: ${title}` });
+  await expect(recovered.locator('.unsaved-badge')).toHaveText('Unsaved');
+  await recovered.click();
+  await ensureReviewDetails(recovery);
+  await ensureNoteCorrection(recovery);
+  await recovery.locator('#note-select').selectOption({ index: 1 });
+  await expect(recovery.locator('.note-original strong')).toHaveText('E4');
+});

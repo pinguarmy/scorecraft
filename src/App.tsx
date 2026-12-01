@@ -375,6 +375,7 @@ export default function App() {
           documents={libraryDocuments}
           activeDocumentId={activeDocumentId}
           libraryError={library.libraryError}
+          draftStorageError={library.draftStorageError}
           sessionReady={library.sessionReady}
           onRefreshLibrary={() => {
             void library.refreshLibrary();

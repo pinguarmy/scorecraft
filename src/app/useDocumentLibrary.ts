@@ -38,6 +38,7 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
   const [sessionReady, setSessionReady] = useState(false);
   const [savedDocuments, setSavedDocuments] = useState<SavedDocumentMetadata[]>([]);
   const [libraryError, setLibraryError] = useState<null | { text: () => string }>(null);
+  const [draftStorageError, setDraftStorageError] = useState(false);
   const [saveStates, setSaveStates] = useState<Record<string, LibrarySaveState>>({});
   const recentRef = useRef<RecentDocument[]>([]);
   const hydrationRef = useRef<Promise<RecentDocument[]> | null>(null);
@@ -84,8 +85,12 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
         }
         recentRef.current = docs;
         setRecent(docs);
-        try {
-          const outboxEntries = await listOutboxEntries();
+        const restoreOutbox = async () => {
+          const outboxEntries = await listOutboxEntries().catch(() => {
+            setDraftStorageError(true);
+            return null;
+          });
+          if (!outboxEntries) return false;
           for (const outboxEntry of outboxEntries) {
             librarySnapshots.current.set(outboxEntry.id, outboxEntry.document);
             if (outboxEntry.knownUpdatedAt !== undefined) {
@@ -101,22 +106,21 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
             libraryStates.current.set(outboxEntry.id, state);
             setSaveStates((previous) => ({ ...previous, [outboxEntry.id]: state }));
           }
-          const existing = await listSavedDocuments();
-          setSavedDocuments(existing);
-          await migrateBrowserDocuments(docs, new Set(existing.map((item) => item.id)));
-          if (docs.some((doc) => !existing.some((item) => item.id === doc.id)))
-            setSavedDocuments(await listSavedDocuments());
-          setLibraryError(null);
-        } catch (error) {
-          setLibraryError({
-            text: () =>
-              [
-                t('The local library is unavailable. Your browser history is still available.'),
-                error instanceof Error && error.message,
-              ]
-                .filter(Boolean)
-                .join(' '),
-          });
+          return true;
+        };
+        const [existing, canReadDrafts] = await Promise.all([refreshLibrary(), restoreOutbox()]);
+        if (existing && canReadDrafts) {
+          try {
+            await migrateBrowserDocuments(docs, new Set(existing.map((item) => item.id)));
+            if (docs.some((doc) => !existing.some((item) => item.id === doc.id))) await refreshLibrary();
+          } catch (error) {
+            setLibraryError({
+              text: () =>
+                t('Could not copy recent scores to the local library: {message}', {
+                  message: error instanceof Error ? error.message : String(error),
+                }),
+            });
+          }
         }
         setSessionReady(true);
         return docs;
@@ -141,8 +145,11 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
    * the save. Also cache smaller scores in browser history unless it was cleared.
    */
   function saveDocument(item: RecentDocument) {
+    // Track in-memory changes so a slow reopen also respects edits to a preview.
     librarySnapshots.current.set(item.id, item);
     const currentState = libraryStates.current.get(item.id);
+    // A preview must never replace a recovered draft or become an autosave later.
+    if (currentState?.status === 'preview') return;
     if (currentState?.status === 'error' || currentState?.status === 'conflict') {
       void librarySaver.current?.stage(item);
     } else {
@@ -157,26 +164,30 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
     persistRecent([]);
     setNotice({
       kind: 'info',
-      text: t(
-        'Recent history cleared. Your saved scores and archived scans are unchanged. This score will still save to the local library.',
-      ),
+      text: t('Recent history cleared. Your saved scores and archived scans are unchanged.'),
     });
   }
 
   async function refreshLibrary() {
     try {
-      setSavedDocuments(await listSavedDocuments());
+      const existing = await listSavedDocuments();
+      setSavedDocuments(existing);
       setLibraryError(null);
+      return existing;
     } catch (error) {
       setLibraryError({
-        text: () => (error instanceof Error ? error.message : t('The local library is unavailable.')),
+        text: () =>
+          [t('The local library is unavailable.'), error instanceof Error && error.message].filter(Boolean).join(' '),
       });
+      return null;
     }
   }
 
   /** Retry a save, overwriting the server with this tab's snapshot on conflict or when forced. */
   function retrySave(id: string, force = false) {
-    const isConflict = libraryStates.current.get(id)?.status === 'conflict';
+    const status = libraryStates.current.get(id)?.status;
+    if (status === 'preview') return;
+    const isConflict = status === 'conflict';
     const snapshot = librarySnapshots.current.get(id);
     if (isConflict || force) {
       if (snapshot) {
@@ -193,15 +204,28 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
 
   /**
    * Look for unsaved changes in this tab's failed or conflicting snapshots, then in
-   * the outbox from a previous session. The winning open applies the known server version.
+   * the outbox from a previous session. Null means drafts could not be checked;
+   * undefined means we checked and found no draft.
    */
   async function findPendingSnapshot(
     id: string,
-  ): Promise<{ document: RecentDocument; knownUpdatedAt?: number } | undefined> {
+  ): Promise<{ document: RecentDocument; knownUpdatedAt?: number } | null | undefined> {
     const state = libraryStates.current.get(id)?.status;
+    if (state === 'preview') return null;
     const pending = state === 'error' || state === 'conflict' ? librarySnapshots.current.get(id) : undefined;
     if (pending) return { document: pending };
-    return (await getOutboxEntry(id)) ?? undefined;
+    try {
+      return (await getOutboxEntry(id)) ?? undefined;
+    } catch {
+      setDraftStorageError(true);
+      return null;
+    }
+  }
+
+  function markPreview(id: string) {
+    const state: LibrarySaveState = { id, status: 'preview' };
+    libraryStates.current.set(id, state);
+    setSaveStates((previous) => ({ ...previous, [id]: state }));
   }
 
   return {
@@ -210,6 +234,7 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
     sessionReady,
     savedDocuments,
     libraryError: libraryError?.text() ?? '',
+    draftStorageError,
     saveStates,
     historySuppressed,
     librarySnapshots,
@@ -221,6 +246,7 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
     refreshLibrary,
     retrySave,
     findPendingSnapshot,
+    markPreview,
   };
 }
 

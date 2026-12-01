@@ -20,7 +20,7 @@ export type RemoteSavedDocument = Omit<RecentDocument, 'session'> & {
 export type SaveReceipt = { id: string; updatedAt: number; xmlBytes: number };
 export type LibrarySaveState = {
   id: string;
-  status: 'saving' | 'saved' | 'error' | 'conflict';
+  status: 'saving' | 'saved' | 'error' | 'conflict' | 'preview';
   error?: string;
   receipt?: SaveReceipt;
   outboxError?: string;

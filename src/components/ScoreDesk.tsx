@@ -216,6 +216,13 @@ type SaveStatusProps = {
  * or the saver finishes clearing the IndexedDB outbox. Other imports start in the saving state.
  */
 function SaveStatus({ score, saveState, onRetrySave, scanRetention }: SaveStatusProps) {
+  if (saveState?.status === 'preview') {
+    return (
+      <div className="library-save-status" role="status">
+        {t('Saved copy only. Changes you make here will not be saved. Export MusicXML to keep them.')}
+      </div>
+    );
+  }
   return (
     <div className={`library-save-status ${saveState?.status || ''}`} role="status" aria-live="polite">
       <span>
