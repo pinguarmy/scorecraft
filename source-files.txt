@@ -300,6 +300,7 @@ tests/e2e/novice-practice.spec.ts
 tests/e2e/open-continuity.spec.ts
 tests/e2e/percussion-review.spec.ts
 tests/e2e/playback-keyboard.spec.ts
+tests/e2e/playback-position.spec.ts
 tests/e2e/practice-audio.spec.ts
 tests/e2e/practice-journey.spec.ts
 tests/e2e/practice-loop-seek.spec.ts
@@ -323,6 +324,7 @@ tests/e2e/update.spec.ts
 tests/e2e/workbench-text-contrast.spec.ts
 tests/e2e/workspace-flow.spec.ts
 tests/e2e/workspace.spec.ts
+tests/e2e/written-note-labels.spec.ts
 tests/music/app-score-xml.test.ts
 tests/music/arrangements.test.ts
 tests/music/count-in.test.ts

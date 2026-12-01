@@ -3,7 +3,7 @@ import { t as scanT } from '../i18n/catalogs/scan-review';
 import { useState } from 'react';
 import type { RefObject } from 'react';
 import type { Score, ScoreNote } from '../music';
-import { isPercussionNote, noteLabel, percussionName, pitchName } from '../app/score-helpers';
+import { isPercussionNote, noteLabel, percussionName, pitchName, writtenNoteName } from '../app/score-helpers';
 import type { Original } from '../app/types';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { useScanComparison } from '../app/useScanComparison';
@@ -332,7 +332,7 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history, comparison
             <div className="note-editor">
               <div className="note-original">
                 <span>{scanT('Current pitch')}</span>
-                <strong>{pitchName(selectedNote.midi)}</strong>
+                <strong>{writtenNoteName(selectedNote)}</strong>
                 {scanMidi !== undefined && scanMidi !== selectedNote.midi && (
                   <small className="scan-diff-note">
                     {scanT('Scan result pitch')}: {pitchName(scanMidi)}
@@ -402,7 +402,7 @@ function ScanChanges({ score, comparison, corrections, onLocateNote }: ScanChang
   const [page, setPage] = useState(0);
   if (comparison.status === 'none' || !score) return null;
   const copy = scanT(
-    'Compare the current pitches with the retained scan result. Check the original page to decide which note is correct.',
+    'This comparison checks MIDI note numbers, not how notes are spelled. Check the original page to decide which note is correct.',
   );
   if (comparison.status === 'loading' || comparison.status === 'unavailable' || comparison.status === 'failed') {
     return (
@@ -458,7 +458,7 @@ function ScanChanges({ score, comparison, corrections, onLocateNote }: ScanChang
                 <span>
                   {scanT('Scan {scan} → current {current}', {
                     scan: pitchName(scanMidi),
-                    current: pitchName(note.midi),
+                    current: writtenNoteName(note),
                   })}
                 </span>
                 <div className="scan-change-actions">

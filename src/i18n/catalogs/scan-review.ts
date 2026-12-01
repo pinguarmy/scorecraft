@@ -3,8 +3,8 @@ import { createTranslator } from '../runtime';
 // Comparing the saved score with the archived scan result
 export const t = createTranslator({
   'Changes from the scan result': '与扫描结果的差异',
-  'Compare the current pitches with the retained scan result. Check the original page to decide which note is correct.':
-    '这里对比的是当前音高和本机保留的识别音高。请对照原稿判断哪个音是对的。',
+  'This comparison checks MIDI note numbers, not how notes are spelled. Check the original page to decide which note is correct.':
+    '这里对比的是 MIDI 音符编号，不区分同一音高的不同写法。请对照原稿判断哪个音是对的。',
   'Comparing with the scan result…': '正在与扫描结果比对…',
   'Could not read the scan result. Your edits are unchanged.': '未能读取扫描结果。你对乐谱的修改仍然保留。',
   'Retry comparison': '重新比对',
