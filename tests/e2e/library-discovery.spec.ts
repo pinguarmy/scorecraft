@@ -54,7 +54,11 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
       const twin = `Sonatina ${stamp}`;
       await page.goto('/');
       const search = page.getByRole('searchbox', { name: c.find });
-      await expect(search).toHaveCount(0); // a short library keeps the plain list
+      const rows = page.locator('.saved-document-list li');
+      // The test server's library is shared, even though browser contexts are isolated.
+      const initial = await page.request.get('/api/library').then((r) => r.json());
+      await expect(rows).toHaveCount(initial.documents.length);
+      await expect(search).toHaveCount(initial.documents.length < 8 ? 0 : 1);
 
       for (let i = 1; i <= 7; i++)
         await importScore(page, c.importLabel, `Étude ${i} ${stamp}`, 'Czerny', `etude-${i}.musicxml`);
@@ -62,7 +66,6 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
       await importScore(page, c.importLabel, twin, 'Kuhlau', `kuhlau-${stamp}.musicxml`);
 
       await expect(search).toBeVisible();
-      const rows = page.locator('.saved-document-list li');
       const total = await rows.count();
       expect(total).toBeGreaterThanOrEqual(9);
 
