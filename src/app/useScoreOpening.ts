@@ -77,7 +77,7 @@ export function useScoreOpening({
   setOriginal,
   setRecognitionWarnings,
 }: Options) {
-  const { ensureDocuments, librarySaver, libraryStates, recentRef, findPendingSnapshot } = library;
+  const { ensureDocuments, librarySaver, librarySnapshots, libraryStates, recentRef, findPendingSnapshot } = library;
   const { refreshScans, deletedJobs, setRetryingJob } = scans;
   const desktop = isDesktopApp();
 
@@ -101,6 +101,13 @@ export function useScoreOpening({
     });
   }
 
+  /** Don't replace the active score if the user changed it while this open was in flight. */
+  function openStillCurrent(id: string, token: number) {
+    const snapshot = librarySnapshots.current.get(id);
+    return () =>
+      generation.current === token && (activeRef.current?.id !== id || librarySnapshots.current.get(id) === snapshot);
+  }
+
   /**
    * Parse MusicXML, preferring this tab's unsaved edits or the library's corrected version
    * for the same document ID. A failed library read must never overwrite a saved correction.
@@ -109,26 +116,29 @@ export function useScoreOpening({
     input: string | ArrayBuffer,
     filename: string,
     from: string,
-    token: number,
+    { controller, token }: ReturnType<typeof beginRequest>,
     explicitId?: string,
     jobId?: string,
   ) {
+    if (generation.current !== token) return;
     await ensureDocuments();
+    if (generation.current !== token) return;
     const parsed = await readScore(input, filename);
     const id = await documentId(parsed.xml, explicitId);
+    if (generation.current !== token) return;
     let remote: RemoteSavedDocument | null = null;
     saveCurrent();
+    const stillCurrent = openStillCurrent(id, token);
     await librarySaver.current?.flush();
+    if (!stillCurrent()) return;
     const pending = await findPendingSnapshot(id);
+    if (!stillCurrent()) return;
     try {
       if (!pending) {
-        remote = await getSavedDocument(id);
-        if (remote && typeof remote.updatedAt === 'number') {
-          librarySaver.current?.setKnownVersion(id, remote.updatedAt);
-        }
-        libraryStates.current.delete(id);
+        remote = await getSavedDocument(id, controller.signal);
       }
     } catch (error) {
+      if (!stillCurrent()) return;
       // An unread saved correction is not a failed write. Do not activate an
       // older import/cache and then offer to overwrite the unread version.
       throw new Error(
@@ -143,9 +153,12 @@ export function useScoreOpening({
         { cause: error },
       );
     }
-    const saved = pending ?? remote ?? recentRef.current.find((item) => item.id === id);
+    if (!stillCurrent()) return;
+    const saved = pending?.document ?? remote ?? recentRef.current.find((item) => item.id === id);
     const next = saved && saved.xml !== parsed.xml ? await readScore(saved.xml, 'saved.musicxml') : parsed;
-    if (generation.current !== token) return;
+    if (!stillCurrent()) return;
+    if (pending?.knownUpdatedAt !== undefined) librarySaver.current?.setKnownVersion(id, pending.knownUpdatedAt);
+    if (!pending) libraryStates.current.delete(id);
     if (!pending && remote) {
       librarySaver.current?.setSaved(
         {
@@ -163,6 +176,7 @@ export function useScoreOpening({
     }
     activate(next, saved?.source || from, id, saved?.jobId || jobId, false, saved?.session, saved?.opened);
     setOriginal(null);
+    return true;
   }
 
   async function loadDemo(repeatStudy = false) {
@@ -173,13 +187,10 @@ export function useScoreOpening({
       const filename = repeatStudy ? 'repeat-study.musicxml' : 'first-light.musicxml';
       const res = await fetch(`/samples/${filename}`, { signal: controller.signal });
       if (!res.ok) throw new Error(t('Sample unavailable (HTTP {status}).', { status: res.status }));
-      await openXml(
-        await res.text(),
-        filename,
-        repeatStudy ? 'Repeat study sample · CC0' : 'Original sample · CC0',
+      await openXml(await res.text(), filename, repeatStudy ? 'Repeat study sample · CC0' : 'Original sample · CC0', {
+        controller,
         token,
-      );
-      if (generation.current === token) setOriginal(null);
+      });
     } catch (e) {
       if (!controller.signal.aborted)
         setNotice({ kind: 'error', text: e instanceof Error ? e.message : t('Could not open the sample.') });
@@ -230,7 +241,7 @@ export function useScoreOpening({
     const { data, contentType } = await fetchJobScore(id, controller.signal);
     const filename =
       /mxl/i.test(contentType) || /\.mxl(?:$|\?)/i.test(job.resultUrl || '') ? 'recognized.mxl' : 'recognized.musicxml';
-    await openXml(data, filename, `Local scan · ${name}`, token, `job:${id}`, id);
+    return openXml(data, filename, `Local scan · ${name}`, { controller, token }, `job:${id}`, id);
   }
 
   /** Show the original and open the review panel once the scan is ready. */
@@ -250,8 +261,7 @@ export function useScoreOpening({
       if (/\.(musicxml|xml|mxl)$/i.test(file.name)) {
         if (file.size > 20 * 1024 * 1024)
           throw new Error(t('MusicXML files must be 20 MB or smaller. Split the score and try again.'));
-        await openXml(await file.arrayBuffer(), file.name, file.name, token);
-        if (generation.current === token) setOriginal(null);
+        await openXml(await file.arrayBuffer(), file.name, file.name, { controller, token });
         return;
       }
       if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) throw new Error(t('Choose a MusicXML, MXL, PDF, PNG or JPEG file.'));
@@ -271,9 +281,9 @@ export function useScoreOpening({
         throw new Error(t('The recognition service did not return a valid job ID.'));
       if (queued.reused) setBusy(() => t('Found a matching scan. Restoring the results…'));
       const job = await waitForJob(queued.id, controller, token);
-      await loadRecognizedJob(queued.id, job, file.name, controller, token);
+      const opened = await loadRecognizedJob(queued.id, job, file.name, controller, token);
       void refreshScans();
-      if (generation.current === token) {
+      if (opened && generation.current === token) {
         showRecognitionResult(
           { url: URL.createObjectURL(file), name: file.name, pdf: /\.pdf$/i.test(file.name), jobId: queued.id },
           job.warnings,
@@ -307,14 +317,14 @@ export function useScoreOpening({
       if (!validJobId(queued.id)) throw new Error(t('The retry did not return a valid job ID.'));
       void refreshScans();
       const completed = await waitForJob(queued.id, controller, token);
-      await loadRecognizedJob(
+      const opened = await loadRecognizedJob(
         queued.id,
         completed,
         `${job.originalName || 'Scanned PDF'} · Page 1 skipped`,
         controller,
         token,
       );
-      if (generation.current === token) {
+      if (opened && generation.current === token) {
         showRecognitionResult(
           {
             url: jobOriginalUrl(queued.id),
@@ -346,29 +356,32 @@ export function useScoreOpening({
 
   /** Prefer unsaved edits in this tab or its outbox over a saved library entry. */
   async function openSavedDocument(id: string) {
-    saveCurrent();
     const { controller, token } = beginRequest();
+    saveCurrent();
+    const stillCurrent = openStillCurrent(id, token);
     setBusy(() => t('Opening the saved score…'));
     setNotice(null);
     try {
       await ensureDocuments();
+      if (!stillCurrent()) return;
       await librarySaver.current?.flush();
+      if (!stillCurrent()) return;
       const pending = await findPendingSnapshot(id);
+      if (!stillCurrent()) return;
       let saved: RecentDocument | RemoteSavedDocument;
       if (pending) {
-        saved = pending;
+        saved = pending.document;
       } else {
         const remote = await getSavedDocument(id, controller.signal);
+        if (!stillCurrent()) return;
         if (!remote) throw new Error(t('This score is no longer in the local library.'));
         saved = remote;
-        if (typeof remote.updatedAt === 'number') {
-          librarySaver.current?.setKnownVersion(id, remote.updatedAt);
-        }
-        libraryStates.current.delete(id);
       }
       const parsed = await readScore(saved.xml, 'saved.musicxml');
-      if (generation.current !== token) return;
+      if (!stillCurrent()) return;
+      if (pending?.knownUpdatedAt !== undefined) librarySaver.current?.setKnownVersion(id, pending.knownUpdatedAt);
       if (!pending) {
+        libraryStates.current.delete(id);
         librarySaver.current?.setSaved(
           {
             id,
@@ -389,8 +402,9 @@ export function useScoreOpening({
       setOriginal(null);
       if (saved.jobId)
         await restoreOriginal(saved.jobId, () => displaySource(saved.source, saved.jobId), token, controller.signal);
+      return generation.current === token;
     } catch (error) {
-      if (!controller.signal.aborted && generation.current === token) {
+      if (stillCurrent()) {
         setNotice({
           kind: 'error',
           text: error instanceof Error ? error.message : t('Could not open the saved score.'),
@@ -407,9 +421,17 @@ export function useScoreOpening({
     setNotice(null);
     setBusy(() => t('Restoring the local score…'));
     try {
-      await openXml(item.xml, 'recent.musicxml', item.source, token, item.id, item.jobId);
-      if (item.jobId)
+      const opened = await openXml(
+        item.xml,
+        'recent.musicxml',
+        item.source,
+        { controller, token },
+        item.id,
+        item.jobId,
+      );
+      if (opened && item.jobId)
         await restoreOriginal(item.jobId, () => displaySource(item.source, item.jobId), token, controller.signal);
+      return opened && generation.current === token;
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
         setNotice({
@@ -476,14 +498,12 @@ export function useScoreOpening({
     if (!validJobId(job.id) || job.status !== 'done') return;
     await ensureDocuments();
     if (library.savedDocuments.some((item) => item.id === `job:${job.id}`)) {
-      await openSavedDocument(`job:${job.id}`);
-      if (activeRef.current?.id === `job:${job.id}`) openTools('review');
+      if (await openSavedDocument(`job:${job.id}`)) openTools('review');
       return;
     }
     const corrected = recentRef.current.find((item) => item.jobId === job.id);
     if (corrected) {
-      await openRecent(corrected);
-      if (activeRef.current?.id === corrected.id) openTools('review');
+      if (await openRecent(corrected)) openTools('review');
       return;
     }
     const { controller, token } = beginRequest();
@@ -491,14 +511,15 @@ export function useScoreOpening({
     setNotice(null);
     try {
       const { data } = await fetchJobScore(job.id, controller.signal);
-      await openXml(
+      const opened = await openXml(
         data,
         'scan.musicxml',
         `Local scan · ${job.originalName || 'Archived scan'}`,
-        token,
+        { controller, token },
         `job:${job.id}`,
         job.id,
       );
+      if (!opened) return;
       await restoreOriginal(job.id, () => scanDisplayName(job.originalName), token, controller.signal);
       if (generation.current === token) openTools('review');
     } catch (e) {
