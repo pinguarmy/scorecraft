@@ -339,6 +339,7 @@ tests/music/playback-timing.test.ts
 tests/music/playback.test.ts
 tests/music/player.test.ts
 tests/music/repeats.test.ts
+tests/music/source-encoding.test.ts
 tests/music/system-gap.test.ts
 tests/music/tied-correction.test.ts
 tests/practice/app-library-items.test.ts

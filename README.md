@@ -35,6 +35,8 @@ To scan PDFs or photos in the source version, install Audiveris first. On an App
 2. Choose the first and last measures of a passage. Slow it down, turn on looping or add a count-in. ScoreCraft saves the passage, tempo and playback position in your library.
 3. Export the full score as MusicXML to edit it elsewhere. To share what you practiced, export the whole piece or just the passage as MIDI or WAV. MIDI uses the receiving player's sounds; WAV keeps the sounds you chose in ScoreCraft.
 
+The current source version opens UTF-8 scores, UTF-16 scores with a byte order mark, and scores that declare a browser-supported legacy encoding such as ISO-8859-1. This works for both MusicXML and MXL. If a file cannot be decoded, re-export it as UTF-8 MusicXML in your notation app. ScoreCraft downloads MusicXML in UTF-8.
+
 While a loop is playing, jumping outside it pauses at the measure you chose. The loop stays on: press Play to restart at its first measure, or turn looping off to continue from the new position. Moving within the loop does not interrupt playback.
 
 In the current source version, **Review score** can show which pitches differ from the retained scan result, even after reopening. Restore a note if you want the recognizer's pitch back; use the original page to decide what is musically correct. With eight or more scores, **My scores** lets you search by title, composer or source filename.
