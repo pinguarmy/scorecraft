@@ -41,7 +41,7 @@ test('exactly 8 MiB of bytes fits and one more byte does not, in ASCII and multi
   const ascii = 'a'.repeat(LIBRARY_MAX_XML_BYTES);
   assert.equal(libraryXmlFit(ascii).fits, true);
   assert.equal(libraryXmlFit(`${ascii}a`).fits, false);
-  // 2 097 151 three-byte characters plus two ASCII bytes is exactly 8 MiB.
+  // Three-byte characters plus two ASCII bytes land exactly on the byte limit.
   const mixed = `${'谱'.repeat(2_796_202)}aa`;
   assert.equal(bytesOf(mixed), LIBRARY_MAX_XML_BYTES);
   assert.equal(libraryXmlFit(mixed).fits, true);
