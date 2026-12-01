@@ -3,6 +3,7 @@
 .gitattributes
 .github/dependabot.yml
 .github/workflows/ci.yml
+.github/workflows/desktop-smoke.yml
 .gitignore
 .nvmrc
 .prettierignore
@@ -11,7 +12,13 @@ CONTRIBUTING.md
 LICENSE
 README.md
 THIRD_PARTY_NOTICES.md
+desktop/assets/icon.png
+desktop/assets/icon.svg
+desktop/engine-launch.mjs
+desktop/main.mjs
+desktop/runtime-protocol.mjs
 docs/ARCHITECTURE.md
+docs/DESKTOP.md
 docs/NOTATION_SUPPORT.md
 eslint.config.js
 index.html
@@ -110,6 +117,13 @@ public/samples/first-light.pdf
 public/samples/first-light.png
 public/samples/repeat-study.musicxml
 scripts/check-source-manifest.mjs
+scripts/desktop/electron-builder.config.mjs
+scripts/desktop/package.mjs
+scripts/desktop/smoke-checksums.mjs
+scripts/desktop/smoke.mjs
+scripts/desktop/stage-linux-omr.mjs
+scripts/desktop/stage-mac-omr.mjs
+scripts/desktop/stage-win-omr.mjs
 scripts/dev.mjs
 scripts/doctor.mjs
 scripts/inspect-audio.mjs
@@ -135,6 +149,7 @@ server/static-files.ts
 source-files.txt
 src/App.tsx
 src/api/scorecraft.ts
+src/app/engine-guidance.ts
 src/app/library-items.ts
 src/app/number-draft.ts
 src/app/player-config.ts
@@ -244,6 +259,7 @@ tests/practice/app-library-items.test.ts
 tests/practice/app-library-titles.test.ts
 tests/practice/app-number-draft.test.ts
 tests/practice/count-in.test.ts
+tests/practice/engine-guidance.test.ts
 tests/practice/instruments.test.ts
 tests/practice/library.test.ts
 tests/practice/recovery.test.ts
@@ -263,6 +279,7 @@ tests/server/auto-cover.test.ts
 tests/server/cover-retry.test.ts
 tests/server/data-dir.test.ts
 tests/server/dedup.test.ts
+tests/server/desktop.test.ts
 tests/server/dot-path.test.ts
 tests/server/engine-error.test.ts
 tests/server/error-status.test.ts

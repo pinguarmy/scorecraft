@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">谱间 ScoreCraft 应用图标</title>
+  <defs>
+    <linearGradient id="paper" x1="120" y1="80" x2="900" y2="960" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fffaf1"/>
+      <stop offset="1" stop-color="#f5f1e8"/>
+    </linearGradient>
+    <filter id="sheet-shadow" x="160" y="100" width="704" height="824" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#63291e" flood-opacity="0.1"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="184" fill="url(#paper)"/>
+  <g transform="rotate(-3 512 512)" filter="url(#sheet-shadow)">
+    <rect x="238" y="158" width="548" height="700" rx="10" fill="#fffaf1" stroke="#bd4d35" stroke-width="30"/>
+    <text x="512" y="692" text-anchor="middle" font-family="Songti SC, STSong, Noto Serif CJK SC, serif" font-size="456" font-weight="400" fill="#bd4d35">谱</text>
+  </g>
+</svg>

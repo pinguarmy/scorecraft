@@ -1,6 +1,6 @@
 # 代码和数据怎么走
 
-谱间由一个 React 页面和一个本机 Express 服务组成。已有谱面直接在浏览器解析；只有 PDF 和图片识谱需要独立安装的 Audiveris 进程。
+谱间由一个 React 页面和一个本机 Express 服务组成。已有谱面由页面直接解析；只有 PDF 和图片识谱需要调用 Audiveris。网页版可另装该引擎；桌面版使用安装包里对应平台的 Java 和 Audiveris，同一套界面和识谱队列无需联网。桌面入口见 [desktop/main.mjs](<../desktop/main.mjs>)，引擎的路径、类库顺序和可写目录见 [desktop/engine-launch.mjs](<../desktop/engine-launch.mjs>)。
 
 ```text
 MusicXML / MXL ────────────────────┐

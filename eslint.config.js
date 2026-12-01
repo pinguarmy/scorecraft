@@ -5,7 +5,19 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist', 'node_modules', '.data', '.tools', '.claude', 'public', 'playwright-report', 'test-results'],
+    ignores: [
+      'dist',
+      'desktop-build',
+      'desktop-release',
+      '.desktop-stage',
+      'node_modules',
+      '.data',
+      '.tools',
+      '.claude',
+      'public',
+      'playwright-report',
+      'test-results',
+    ],
   },
   js.configs.recommended,
   tseslint.configs.recommended,
@@ -22,7 +34,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['server/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs', '*.{js,mjs,ts}'],
+    files: ['server/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs', 'desktop/**/*.mjs', '*.{js,mjs,ts}'],
     languageOptions: { globals: globals.node },
   },
   {
