@@ -254,6 +254,7 @@ src/music/player.ts
 src/music/repeats.ts
 src/music/score-details.ts
 src/music/sounding-pitch.ts
+src/music/tempo.ts
 src/music/types.ts
 src/practice/library-size.ts
 src/practice/library.ts
@@ -305,6 +306,7 @@ tests/e2e/saved-library-retry.spec.ts
 tests/e2e/saved-library.spec.ts
 tests/e2e/scan-review-journey.spec.ts
 tests/e2e/scan-review-paging.spec.ts
+tests/e2e/tempo-presets.spec.ts
 tests/e2e/transposing-instrument.spec.ts
 tests/e2e/update.spec.ts
 tests/e2e/workspace-flow.spec.ts

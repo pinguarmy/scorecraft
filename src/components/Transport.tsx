@@ -1,6 +1,7 @@
 import { t } from '../i18n/catalogs/practice-ui';
 import type { CSSProperties, RefObject } from 'react';
 import type { Score } from '../music';
+import { TEMPO_MIN, TEMPO_MAX } from '../music/tempo';
 import { TOOLS_PANEL_ID } from '../app/useMobileTools';
 import type { ToolsSection } from '../app/useMobileTools';
 import type { PracticePlayer } from '../app/usePracticePlayer';
@@ -30,8 +31,8 @@ export function Transport(props: Props) {
   const { position, playing, audioState, audioMessage, countInRemaining, countInCancelled } = playback;
   const tempoField = useNumberField({
     value: tempo,
-    min: 30,
-    max: 240,
+    min: TEMPO_MIN,
+    max: TEMPO_MAX,
     onCommit: props.onTempoChange,
     resetKey: score,
   });
@@ -126,8 +127,8 @@ export function Transport(props: Props) {
               <input
                 id="tempo"
                 type="number"
-                min="30"
-                max="240"
+                min={TEMPO_MIN}
+                max={TEMPO_MAX}
                 step="1"
                 {...tempoField.inputProps}
                 aria-describedby={tempoField.error ? 'tempo-error' : undefined}
@@ -138,8 +139,8 @@ export function Transport(props: Props) {
             <input
               aria-label={t('Adjust tempo')}
               type="range"
-              min="30"
-              max="240"
+              min={TEMPO_MIN}
+              max={TEMPO_MAX}
               value={tempo}
               onChange={(e) => props.onTempoChange(Number(e.target.value))}
               disabled={!score}

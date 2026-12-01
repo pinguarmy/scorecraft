@@ -5,6 +5,7 @@ import type { Score, ScoreNote, ScoreMeasure, ScoreMeter } from './types';
 import { buildRepeatPlayback } from './repeats';
 import { displayPartName } from './part-labels';
 import { scoreDetailWarningKeys } from './capabilities';
+import { clampTempo, TEMPO_MIN, TEMPO_MAX } from './tempo';
 export { displayPartName, translatePartName, updatePartNameXml } from './part-labels';
 export { PLAYBACK_CAPABILITY_SUMMARY } from './capabilities';
 export {
@@ -236,7 +237,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     canonicalStart += duration;
   }
   let tempo = 100;
-  let tempoSeen = false;
+  let firstTempo: number | undefined;
   let initialBeats = 4;
   let initialTimeSeen = false;
   const parts = children(root, 'part').flatMap((partEl, partIndex) => {
@@ -300,10 +301,10 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             if (first(metro, 'beat-unit-dot')) bpm *= 1.5;
           }
           if (bpm > 0 && Number.isFinite(bpm)) {
-            if (!tempoSeen) {
-              tempo = Math.min(400, Math.max(20, bpm));
-              tempoSeen = true;
-            } else if (Math.abs(bpm - tempo) > 0.01)
+            if (firstTempo === undefined) {
+              firstTempo = bpm;
+              tempo = clampTempo(bpm);
+            } else if (Math.abs(bpm - firstTempo) > 0.01)
               warn('Tempo changes are not played. The first tempo marking applies throughout.');
           }
           const dynamicSound = sounds.find(
@@ -486,7 +487,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     ];
   });
   if (!parts.length || !measures.length) throw new Error(t('The MusicXML has no readable parts or measures.'));
-  for (const warning of scoreDetailWarningKeys(root, tempoSeen)) warn(warning);
+  for (const warning of scoreDetailWarningKeys(root, firstTempo !== undefined)) warn(warning);
   if (all(root, 'pedal').length) warn('Playback does not apply sustain pedal markings.');
   const totalBeats = parts.reduce(
     (end, part) => part.notes.reduce((last, note) => Math.max(last, note.beat + note.duration), end),
@@ -515,7 +516,16 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     measures,
     totalBeats,
     get warnings() {
-      return [...Array.from(warnings, (key) => t(key)), ...repeatResult.warnings];
+      const messages = Array.from(warnings, (key) => t(key));
+      if (firstTempo !== undefined && tempo !== firstTempo)
+        messages.unshift(
+          t('The first tempo marking is outside the supported range ({min}–{max} BPM). Using {tempo} BPM.', {
+            min: TEMPO_MIN,
+            max: TEMPO_MAX,
+            tempo,
+          }),
+        );
+      return [...messages, ...repeatResult.warnings];
     },
     xml: serialize(doc),
   };
