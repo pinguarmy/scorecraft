@@ -9,9 +9,9 @@ import {
   updateNoteXml,
   updateTimeSignatureXml,
 } from '../music';
-import type { Score } from '../music';
+import type { Score, ScoreNote } from '../music';
 import { updatePartNameXml } from '../music/part-labels';
-import { isPercussionNote, pitchName } from './score-helpers';
+import { isPercussionNote, writtenNoteName } from './score-helpers';
 import { editScoreMetadata, readInitialMeter, sourcePartName } from './score-xml';
 import type { ActiveDocument, SetNotice } from './types';
 
@@ -30,6 +30,11 @@ type Options = {
 
 /** Keep the 12 most recent versions for undo. */
 const pushUndo = (items: string[], xml: string) => [...items.slice(-11), xml];
+
+function correctedNoteName(score: Score, previous: ScoreNote, midi: number) {
+  const next = score.parts.find((part) => part.id === previous.partId)?.notes.find((note) => note.id === previous.id);
+  return writtenNoteName(next ?? { midi });
+}
 
 /**
  * Edit the title, composer, part names, open octave lines, time signatures and individual pitches.
@@ -264,8 +269,8 @@ export function useScoreCorrections({
         kind: 'info',
         text: t('Changed {oldPitch} to {newPitch} in measure {measure}. Playback paused at your practice position.', {
           measure: selectedNote.measure,
-          oldPitch: pitchName(selectedNote.midi),
-          newPitch: pitchName(editPitch),
+          oldPitch: writtenNoteName(selectedNote),
+          newPitch: correctedNoteName(corrected, selectedNote, editPitch),
         }),
       });
     } catch (e) {
@@ -291,8 +296,8 @@ export function useScoreCorrections({
         kind: 'info',
         text: scanT('Restored the scan pitch {newPitch} (was {oldPitch}) in measure {measure}. You can undo this.', {
           measure: note.measure,
-          oldPitch: pitchName(note.midi),
-          newPitch: pitchName(scanMidi),
+          oldPitch: writtenNoteName(note),
+          newPitch: correctedNoteName(restored, note, scanMidi),
         }),
       });
     } catch (e) {

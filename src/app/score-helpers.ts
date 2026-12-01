@@ -11,6 +11,10 @@ const pitchNames = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A'
 /** Convert MIDI pitches to note names, for example 60 to C4 and 61 to C♯4. */
 export const pitchName = (midi: number) => `${pitchNames[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 
+/** Label an existing pitched note, without guessing a spelling when the source has none. */
+export const writtenNoteName = (note: Pick<ScoreNote, 'writtenPitch' | 'midi'>) =>
+  note.writtenPitch ?? `MIDI ${note.midi}`;
+
 /**
  * Keep only existing parts mapped to known instruments.
  * Only parts with percussion notes can use the drum kit.
@@ -102,7 +106,7 @@ export function noteLabel(score: Score | null, note: ScoreNote) {
   const part = score?.parts.find((p) => p.id === note.partId);
   const beat = note.beat - (score?.measures[note.measure - 1]?.startBeat || 0) + 1;
   return t('{pitch} · {part} · beat {beat}', {
-    pitch: isPercussionNote(note) ? percussionName(note.percussion) : pitchName(note.midi),
+    pitch: isPercussionNote(note) ? percussionName(note.percussion) : writtenNoteName(note),
     part: part?.name || note.partId,
     beat: Number(beat.toFixed(2)),
   });
