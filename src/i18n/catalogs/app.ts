@@ -142,5 +142,6 @@ export const t = createTranslator({
   'Transposition (semitones): {amount}': '移调 {amount} 半音',
   'Original key': '原调',
   '{pitch} · {part} · beat {beat}': '{pitch} · {part} · 第 {beat} 拍',
+  'Percussion key {key}': '打击乐 MIDI 键 {key}',
   score: '乐谱',
 });
