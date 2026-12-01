@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 import { getScanJobIfAvailable, validJobId } from './api/scorecraft';
+import type { ScanJob } from './api/scorecraft';
 import { t } from './i18n/catalogs/shell';
 import { useLocale } from './i18n/react';
 import { transposeXml } from './music';
@@ -25,6 +26,7 @@ import { useScanJobs } from './app/useScanJobs';
 import { useScoreCorrections } from './app/useScoreCorrections';
 import { useScoreExport } from './app/useScoreExport';
 import { useScoreOpening } from './app/useScoreOpening';
+import { usePreviewLeaveGuard } from './app/usePreviewLeaveGuard';
 import { useShortcutsDialog } from './app/useShortcutsDialog';
 import { CurrentPracticePanel } from './components/CurrentPracticePanel';
 import { ExportPanel } from './components/ExportPanel';
@@ -33,6 +35,7 @@ import { LibrarySidebar } from './components/LibrarySidebar';
 import { Masthead } from './components/Masthead';
 import { ReviewPanel } from './components/ReviewPanel';
 import { ScoreDesk } from './components/ScoreDesk';
+import { PreviewLeaveDialog } from './components/PreviewLeaveDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { SoundSettings } from './components/SoundSettings';
 import { Transport } from './components/Transport';
@@ -253,6 +256,12 @@ export default function App() {
     },
     setNotice,
   );
+  const leaveGuard = usePreviewLeaveGuard({
+    activeRef,
+    scoreRef,
+    libraryStates: library.libraryStates,
+    previewBases: library.previewBases,
+  });
   const opening = useScoreOpening({
     request,
     generation,
@@ -262,12 +271,31 @@ export default function App() {
     scans,
     health,
     saveCurrent,
+    canReplaceActive: leaveGuard.canReplace,
     activate,
     openTools,
     setBusy: (message) => storeBusy(() => message),
     setNotice,
     setOriginal,
     setRecognitionWarnings,
+  });
+
+  /** Run an action that replaces the open score, after the user agrees to drop unsaved preview edits. */
+  function guarded<Args extends unknown[]>(action: (...args: Args) => unknown) {
+    return (...args: Args) => {
+      void leaveGuard.confirmLeave().then((go) => {
+        if (go) void action(...args);
+      });
+    };
+  }
+  useEffect(() => {
+    // A reload or closed tab also drops edits that exist only in this page.
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!leaveGuard.atRisk()) return;
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
   });
 
   function showOriginal() {
@@ -296,6 +324,11 @@ export default function App() {
     else if (item.state === 'cached' && item.recent) void opening.openRecent(item.recent);
     else void opening.openSavedDocument(item.id);
   }
+  const openLibraryItemSafely = guarded(openLibraryItem);
+  const loadDemoSafely = guarded((repeatStudy?: boolean) => opening.loadDemo(repeatStudy));
+  const importFileSafely = guarded((file: File) => opening.importFile(file));
+  const openScanSafely = guarded((job: ScanJob) => opening.openScan(job));
+  const retryWithoutCoverSafely = guarded((job: ScanJob) => opening.retryWithoutCover(job));
   function practiceCurrentSegment() {
     if (!score) return;
     const start = currentMeasureIndex + 1;
@@ -315,11 +348,11 @@ export default function App() {
     e.preventDefault();
     setDragging(false);
     const file = e.dataTransfer.files[0];
-    if (file) void opening.importFile(file);
+    if (file) importFileSafely(file);
   }
   function changeFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (file) void opening.importFile(file);
+    if (file) importFileSafely(file);
     e.target.value = '';
   }
 
@@ -381,13 +414,13 @@ export default function App() {
             void library.refreshLibrary();
             void scans.refreshScans();
           }}
-          onOpenDocument={openLibraryItem}
-          onLoadDemo={(repeatStudy) => void opening.loadDemo(repeatStudy)}
+          onOpenDocument={openLibraryItemSafely}
+          onLoadDemo={loadDemoSafely}
           hasRecent={library.recent.length > 0}
           onClearHistory={library.clearHistory}
           scans={scans}
-          onOpenScan={(job) => void opening.openScan(job)}
-          onRetryWithoutCover={(job) => void opening.retryWithoutCover(job)}
+          onOpenScan={openScanSafely}
+          onRetryWithoutCover={retryWithoutCoverSafely}
           onDeleteScan={(job) =>
             void scans.deleteScan(job, (jobId) => {
               setOriginal((current) => (current?.jobId === jobId ? null : current));
@@ -420,6 +453,7 @@ export default function App() {
           metadata={corrections.metadata}
           saveState={currentSaveState}
           onRetrySave={retryLibrarySave}
+          onBackedUp={leaveGuard.noteBackup}
           scanRetention={scans.scanRetention}
           onShowLibrary={showLibrary}
           notice={notice}
@@ -435,7 +469,7 @@ export default function App() {
           onSelectNote={corrections.notes.selectNote}
           onSeek={playback.seek}
           onChooseFile={chooseFile}
-          onLoadDemo={() => void opening.loadDemo()}
+          onLoadDemo={() => loadDemoSafely()}
         />
         <aside className="inspector" aria-label={t('Practice settings and note corrections')}>
           <Transport
@@ -523,6 +557,14 @@ export default function App() {
         </div>
       )}
       {shortcuts.showKeys && <ShortcutsDialog onClose={shortcuts.closeKeys} />}
+      {leaveGuard.asking && score && (
+        <PreviewLeaveDialog
+          score={score}
+          onBackedUp={leaveGuard.noteBackup}
+          onStay={leaveGuard.stay}
+          onLeave={leaveGuard.leave}
+        />
+      )}
     </div>
   );
 }

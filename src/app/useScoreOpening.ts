@@ -46,6 +46,8 @@ type Options = {
   scans: ScanJobsState;
   health: Health | null;
   saveCurrent: () => void;
+  /** False while the open score holds edits that exist nowhere else (an edited protected preview). */
+  canReplaceActive: () => boolean;
   activate: ActivateDocument;
   openTools: (section?: ToolsSection) => void;
   setBusy: (busy: string | (() => string)) => void;
@@ -70,6 +72,7 @@ export function useScoreOpening({
   scans,
   health,
   saveCurrent,
+  canReplaceActive,
   activate,
   openTools,
   setBusy,
@@ -106,6 +109,22 @@ export function useScoreOpening({
     const snapshot = librarySnapshots.current.get(id);
     return () =>
       generation.current === token && (activeRef.current?.id !== id || librarySnapshots.current.get(id) === snapshot);
+  }
+
+  /**
+   * Checked just before a score replaces the open one, after any slow read or scan. The prompt before
+   * navigation cannot see edits made while this open was pending. Leave the open score alone instead;
+   * a finished scan stays in the scan archive.
+   */
+  function keepActiveScore() {
+    if (canReplaceActive()) return false;
+    setNotice({
+      kind: 'info',
+      text: t(
+        'Left your open score as it is, because it has changes that are not saved. Download a MusicXML backup, then open the score again. A finished scan stays in the scan archive.',
+      ),
+    });
+    return true;
   }
 
   /**
@@ -164,6 +183,7 @@ export function useScoreOpening({
     const saved = pending?.document ?? remote ?? recentRef.current.find((item) => item.id === id);
     const next = saved && saved.xml !== parsed.xml ? await readScore(saved.xml, 'saved.musicxml') : parsed;
     if (!stillCurrent()) return;
+    if (keepActiveScore()) return;
     if (pending?.knownUpdatedAt !== undefined) librarySaver.current?.setKnownVersion(id, pending.knownUpdatedAt);
     if (!pending) libraryStates.current.delete(id);
     if (!pending && remote) {
@@ -386,9 +406,10 @@ export function useScoreOpening({
       }
       const parsed = await readScore(saved.xml, 'saved.musicxml');
       if (!stillCurrent()) return;
+      if (keepActiveScore()) return;
       if (pending?.knownUpdatedAt !== undefined) librarySaver.current?.setKnownVersion(id, pending.knownUpdatedAt);
       if (pending === null) {
-        library.markPreview(id);
+        library.markPreview(id, parsed.xml);
       } else if (!pending) {
         libraryStates.current.delete(id);
         librarySaver.current?.setSaved(
