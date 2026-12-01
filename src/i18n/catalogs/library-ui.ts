@@ -108,6 +108,11 @@ export const t = createTranslator({
     '无法读取浏览器草稿。你仍可打开已保存的乐谱练习。恢复浏览器存储后，重新加载页面即可找回草稿。',
   'Saved copy only. Changes you make here will not be saved to the library.':
     '当前打开的是已保存的版本。本页的更改不会保存到谱库。',
+  'Leave without keeping your changes?': '不保留更改就离开吗？',
+  'This is a saved copy, and your changes to it exist only here. They cannot be saved to the library, so leaving drops them.':
+    '这是已保存的版本，你的更改只存在于当前页面，无法保存到谱库；离开后这些更改会丢失。',
+  'Back to the score': '回到乐谱',
+  'Discard changes and continue': '放弃更改并继续',
   'Overwrite saved copy': '覆盖保存',
   'Retry save': '重试保存',
   'This score is too large for recent history. Check the local library status above to see if it was saved. The scan archive keeps originals for {days} days.':

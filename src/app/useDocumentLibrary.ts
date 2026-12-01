@@ -47,6 +47,8 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
   const historySuppressed = useRef(false);
   const librarySnapshots = useRef(new Map<string, RecentDocument>());
   const libraryStates = useRef(new Map<string, LibrarySaveState>());
+  /** The XML a preview opened with, to tell an edited preview from a clean one. */
+  const previewBases = useRef(new Map<string, string>());
   const librarySaver = useRef<ReturnType<typeof createLibrarySaver> | null>(null);
   if (!librarySaver.current) {
     librarySaver.current = createLibrarySaver((state) => {
@@ -233,7 +235,8 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
     }
   }
 
-  function markPreview(id: string) {
+  function markPreview(id: string, xml: string) {
+    previewBases.current.set(id, xml);
     const state: LibrarySaveState = { id, status: 'preview' };
     libraryStates.current.set(id, state);
     setSaveStates((previous) => ({ ...previous, [id]: state }));
@@ -249,6 +252,7 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
     saveStates,
     historySuppressed,
     librarySnapshots,
+    previewBases,
     libraryStates,
     librarySaver,
     ensureDocuments,
