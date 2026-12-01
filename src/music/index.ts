@@ -183,6 +183,24 @@ function pitchMidi(pitch: XmlElement): number {
   return (value(pitch, 'octave', 4) + 1) * 12 + pitchClasses[step] + value(pitch, 'alter');
 }
 
+const accidentalSigns: Record<number, string> = { [-2]: '𝄫', [-1]: '♭', 1: '♯', 2: '𝄪' };
+
+/** Use the written step, alteration and octave, not the key signature or rounded MIDI pitch. */
+function writtenPitchName(pitch: XmlElement, note: XmlElement): string | undefined {
+  const step = text(first(pitch, 'step'));
+  const octave = text(first(pitch, 'octave'));
+  const alterElement = first(pitch, 'alter');
+  const alterText = text(alterElement, alterElement ? '' : '0');
+  if (!Object.hasOwn(pitchClasses, step) || !/^[+-]?\d+$/.test(octave)) return;
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(alterText)) return;
+  const alter = Number(alterText);
+  if (!Number.isFinite(alter)) return;
+  if (alter === 0) return `${step}${text(first(note, 'accidental')) === 'natural' ? '♮' : ''}${octave}`;
+  if (accidentalSigns[alter]) return `${step}${accidentalSigns[alter]}${octave}`;
+  // Other alterations are semitone offsets. Do not guess an accidental sign for them.
+  return `${step}${octave} (${alterText.startsWith('-') || alterText.startsWith('+') ? '' : '+'}${alterText})`;
+}
+
 /** Part-wide intervals at measure boundaries only. Numbered staves and mid-measure changes
  * require applying attributes in musical order across voices, not XML document order. */
 function instrumentIntervals(part: XmlElement) {
@@ -477,6 +495,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             if (!tieStart) openTies.delete(tieKey);
           } else {
             if (tieStop) warn('An unmatched tie plays as a separate note.');
+            const writtenPitch = pitch && percussion === undefined ? writtenPitchName(pitch, el) : undefined;
             const note: ScoreNote = {
               id: noteId,
               partId: staffCount > 1 ? `${id}-staff${text(first(el, 'staff'), '1')}` : id,
@@ -484,6 +503,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
               beat: absolute,
               duration,
               midi: Math.max(0, Math.min(127, Math.round(midi))),
+              ...(writtenPitch !== undefined ? { writtenPitch } : {}),
               ...(interval ? { soundingMidi: Math.round(midi + interval) } : {}),
               velocity,
               ...(percussion !== undefined ? { percussion } : {}),

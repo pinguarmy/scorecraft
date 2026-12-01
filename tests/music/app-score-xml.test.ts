@@ -17,6 +17,7 @@ import {
   pitchName,
   practiceSummary,
   tempoPresets,
+  writtenNoteName,
 } from '../../src/app/score-helpers';
 
 const dom: XmlDom = {
@@ -158,4 +159,29 @@ test('tempo presets and export filenames', () => {
   assert.deepEqual(tempoPresets({ ...score, tempo: 24 }), { baseTempo: 24, slowTempo: 20, fullTempo: 24 });
   assert.equal(exportFileBase('a/b:c*?"<>|d'), 'a_b_c______d');
   assert.equal(exportFileBase(''), 'score');
+});
+
+test('written pitch labels use explicit MusicXML data, not key signatures or unsupported signs', async () => {
+  const score = await readScore(
+    bare
+      .replace('<divisions>1</divisions>', '<divisions>1</divisions><key><fifths>-3</fifths></key>')
+      .replace(
+        '<note id="n1"><pitch><step>C</step><octave>4</octave></pitch><duration>3</duration></note>',
+        [
+          '<pitch><step>E</step><octave>4</octave></pitch><duration>1</duration>',
+          '<pitch><step>D</step><alter>2</alter><octave>4</octave></pitch><duration>1</duration>',
+          '<pitch><step>E</step><alter>-2</alter><octave>4</octave></pitch><duration>1</duration>',
+          '<pitch><step>F</step><alter>0.5</alter><octave>4</octave></pitch><duration>1</duration><accidental>other</accidental>',
+          '<pitch><step>C</step></pitch><duration>1</duration>',
+        ]
+          .map((body) => `<note>${body}</note>`)
+          .join(''),
+      ),
+  );
+  const notes = score.parts[0].notes;
+  assert.deepEqual(notes.map(writtenNoteName), ['E4', 'D𝄪4', 'E𝄫4', 'F4 (+0.5)', 'MIDI 60', 'D4']);
+  assert.deepEqual(
+    notes.map((note) => note.midi),
+    [64, 64, 62, 66, 60, 62],
+  );
 });
