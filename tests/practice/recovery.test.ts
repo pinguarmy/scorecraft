@@ -409,6 +409,52 @@ test('outbox preserves knownUpdatedAt base version and conflict detection across
   }
 });
 
+test("one window cannot delete another window's different pending snapshot with the same local revision", async () => {
+  const { mockIDB } = setupMockIndexedDB();
+  (globalThis as any).indexedDB = mockIDB;
+
+  try {
+    const docA = makeDoc({ title: 'Window A saved edit' });
+    const docB = makeDoc({ title: 'Window B unsaved edit' });
+    let resolveA!: (res: Response) => void;
+    let resolveB!: (res: Response) => void;
+
+    await withFetch(
+      (_url, init) => {
+        const title = JSON.parse(String(init?.body)).title;
+        return new Promise<Response>((resolve) => {
+          if (title === docA.title) resolveA = resolve;
+          else resolveB = resolve;
+        });
+      },
+      async () => {
+        const saverA = createLibrarySaver(() => {});
+        const statesB: string[] = [];
+        const saverB = createLibrarySaver((state) => statesB.push(state.status));
+        saverA.setKnownVersion(docId, 1000);
+        saverB.setKnownVersion(docId, 1000);
+
+        // Separate windows have separate in-memory revision counters. B's edit is
+        // the latest outbox snapshot, then its stale-base write conflicts.
+        saverA.enqueue(docA);
+        saverB.enqueue(docB);
+        assert.equal((await getOutboxDocument(docId))?.title, docB.title);
+        resolveB(response({ message: '乐谱版本冲突' }, 409));
+        await saverB.flush();
+        assert.deepEqual(statesB, ['saving', 'conflict']);
+
+        // A succeeds afterwards. Its revision 1 must not delete B's different
+        // revision 1 snapshot, which is the only durable copy of B's conflict.
+        resolveA(response({ id: docId, updatedAt: 2000, xmlBytes: docA.xml.length }));
+        await saverA.flush();
+        assert.equal((await getOutboxDocument(docId))?.title, docB.title);
+      },
+    );
+  } finally {
+    delete (globalThis as any).indexedDB;
+  }
+});
+
 test('IndexedDB write failure produces explicit outboxError in save state and does not falsely claim safe', async () => {
   const brokenIDB: Partial<IDBFactory> = {
     open() {

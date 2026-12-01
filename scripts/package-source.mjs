@@ -23,6 +23,7 @@ for (const name of paths) {
 
 // ZIP stores local time; a fixed local date keeps archives reproducible.
 const bytes = zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) });
-await mkdir(path.join(root, '.data'), { recursive: true });
-await writeFile(path.join(root, '.data/source.zip'), bytes);
-console.log(`Source archive: .data/source.zip (${Object.keys(files).length} files, ${bytes.length} bytes)`);
+const destination = path.resolve(root, process.argv[2] ?? '.data/source.zip');
+await mkdir(path.dirname(destination), { recursive: true });
+await writeFile(destination, bytes);
+console.log(`Source archive: ${destination} (${Object.keys(files).length} files, ${bytes.length} bytes)`);

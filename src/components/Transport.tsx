@@ -102,6 +102,7 @@ export function Transport(props: Props) {
               onClick={() => void playback.togglePlay()}
               disabled={!score}
               aria-label={audioState === 'loading' ? '取消音色加载' : playing ? '暂停' : '播放'}
+              aria-keyshortcuts={score && !props.inert ? 'Space' : undefined}
               title="空格 播放 / 暂停"
             >
               <Icon name={playing ? 'pause' : 'play'} size={23} />

@@ -20,8 +20,10 @@ test('CSS-scaled long SVG reproduces cursor drift, then screen-CTM alignment fix
   const browser = await chromium.launch(browserLaunchOptions());
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    // OSMD fits the host's content width itself. Force extra CSS scaling to
+    // exercise the same SVG/HTML mismatch as the score's height-limited pages.
     await page.setContent(
-      '<style>*{box-sizing:border-box}#frame{width:1000px;position:relative}#host{width:100%;padding:15px 25px 30px}#host svg{max-width:100%;height:auto}#host>div{max-width:100%}</style><div id="frame"><div style="height:75px">Warning placeholder</div><div id="host"></div></div>',
+      '<style>*{box-sizing:border-box}#frame{width:1000px;position:relative}#host{width:100%;padding:15px 25px 30px}#host svg{max-width:80%;height:auto}#host>div{max-width:100%}</style><div id="frame"><div style="height:75px">Warning placeholder</div><div id="host"></div></div>',
     );
     await page.addScriptTag({ path: resolve('node_modules/opensheetmusicdisplay/build/opensheetmusicdisplay.min.js') });
     await page.addScriptTag({

@@ -3,6 +3,7 @@ import type { Health, ScanJob } from '../api/scorecraft';
 import { libraryItemStateLabels } from '../app/library-items';
 import type { LibraryItem } from '../app/library-items';
 import type { ScanJobsState } from '../app/useScanJobs';
+import { enginePanelCopy, isDesktopApp } from '../app/engine-guidance';
 import { Icon } from './Icon';
 import { ScanArchive } from './ScanArchive';
 
@@ -35,6 +36,7 @@ type Props = {
 /** 左侧“谱库与导入”：导入入口、我的乐谱、示例、谱库管理（扫描档案、识别服务、许可证）。 */
 export function LibrarySidebar(props: Props) {
   const { hasScore, expanded, documents, activeDocumentId, scans } = props;
+  const desktop = isDesktopApp();
   const openOnKey = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -142,7 +144,12 @@ export function LibrarySidebar(props: Props) {
             onRetryWithoutCover={props.onRetryWithoutCover}
             onDeleteScan={props.onDeleteScan}
           />
-          <EnginePanel health={props.health} healthError={props.healthError} onRefresh={props.onRefreshHealth} />
+          <EnginePanel
+            health={props.health}
+            healthError={props.healthError}
+            desktop={desktop}
+            onRefresh={props.onRefreshHealth}
+          />
           <div className="library-foot">
             不上传云端 · 无需账号
             <br />
@@ -152,8 +159,13 @@ export function LibrarySidebar(props: Props) {
             <summary>关于谱间 · AGPL-3.0 开源</summary>
             <p>ScoreCraft 以 AGPL-3.0-or-later 许可提供，不提供任何担保。识别和播放结果需要人工核对。</p>
             <p>
-              <a href="/api/license" target="_blank" rel="noreferrer">
-                阅读完整许可证 ↗
+              <a
+                href="/api/license"
+                target={desktop ? undefined : '_blank'}
+                rel={desktop ? undefined : 'noreferrer'}
+                download={desktop ? 'ScoreCraft-LICENSE.txt' : undefined}
+              >
+                {desktop ? '下载完整许可证' : '阅读完整许可证 ↗'}
               </a>
               <br />
               <a href="/api/source" download>
@@ -172,33 +184,22 @@ export function LibrarySidebar(props: Props) {
   );
 }
 
-type EnginePanelProps = { health: Health | null; healthError: boolean; onRefresh: () => void };
+type EnginePanelProps = { health: Health | null; healthError: boolean; desktop: boolean; onRefresh: () => void };
 
-/** 本机 Audiveris 识别服务的状态与启用说明。 */
-function EnginePanel({ health, healthError, onRefresh }: EnginePanelProps) {
+/** 本机 Audiveris 识别服务的状态；安装命令只提供给浏览器源码运行版。 */
+function EnginePanel({ health, healthError, desktop, onRefresh }: EnginePanelProps) {
+  const copy = enginePanelCopy({ health, healthError, desktop });
   return (
     <div className="engine-panel">
       <div className="engine-heading">
         <span className={`status-dot ${health?.engine.available ? 'ready' : ''}`} />
-        <strong>
-          {health?.engine.available
-            ? 'Audiveris 已就绪'
-            : healthError
-              ? '识别服务未连接'
-              : health
-                ? 'Audiveris 未安装'
-                : '正在检查识别服务'}
-        </strong>
+        <strong>{copy.title}</strong>
         <button className="text-button" onClick={onRefresh} aria-label="重新检查识别服务">
           ↻
         </button>
       </div>
-      <p>
-        {health?.engine.available
-          ? `图片与 PDF 在本机识别${health.engine.version ? ` · ${health.engine.version}` : ''}。识别后仍需人工核对。`
-          : 'MusicXML 始终可用。扫描识别需要本地后端与 Audiveris，不会用示例代替结果。'}
-      </p>
-      {health && !health.engine.available && (
+      <p>{copy.description}</p>
+      {copy.showSetup && health && (
         <details>
           <summary>如何启用扫描识别</summary>
           <p>{health.engine.detail || '运行 npm run setup:omr，完成后重启本地服务。'}</p>

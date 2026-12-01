@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { MouseEvent } from 'react';
 import { OpenSheetMusicDisplay, CursorType } from 'opensheetmusicdisplay';
-import { repairOpenOctaveShifts, syncSourceCursor, alignCursorToSvg } from './render-compat';
+import { openOctaveShiftWarnings, syncSourceCursor, alignCursorToSvg } from './render-compat';
 import type { CanonicalMeasure } from './render-compat';
 import {
   arrangeScorePages,
@@ -12,8 +12,6 @@ import {
 } from './score-follow';
 import type { FollowMode } from './score-follow';
 
-// OSMD 1.9.9 resets cursorsOptions to its green default on every setOptions
-// call that omits them, so constructor and page-format updates must share this.
 const SCORE_CURSOR_OPTIONS = [{ type: CursorType.ThinLeft, color: '#bd4d35', alpha: 0.85, follow: false }];
 
 export type ScoreViewProps = {
@@ -78,7 +76,7 @@ export default function ScoreView({
       isMountedRef.current = false;
       if (osmdRef.current) {
         try {
-          osmdRef.current.clear();
+          osmdRef.current.destroy();
         } catch {
           // ignore cleanup errors on unmount
         }
@@ -135,14 +133,10 @@ export default function ScoreView({
         }
 
         // Playback owns repeat expansion. The notation cursor traverses source order only.
-        osmd.setOptions({
-          pageFormat: followMode === 'page' ? 'A4_P' : 'Endless',
-          cursorsOptions: SCORE_CURSOR_OPTIONS,
-        });
+        osmd.setPageFormat(followMode === 'page' ? 'A4_P' : 'Endless');
         followState.current = freshFollowState();
         osmd.EngravingRules.CursorIgnoreRepetitions = true;
-        // OSMD treats short strings without an XML declaration as URLs.
-        // The app already supplies XML, so use its explicit Document API.
+        // User input is XML, never a URL for OSMD to fetch.
         const document = new DOMParser().parseFromString(xml, 'application/xml');
         if (document.getElementsByTagName('parsererror').length) throw new Error('MusicXML 不能解析为有效 XML。');
         await osmd.load(document);
@@ -152,8 +146,7 @@ export default function ScoreView({
           return;
         }
 
-        const compatibility = repairOpenOctaveShifts(osmd.Sheet);
-        setRenderWarnings(compatibility.warnings);
+        setRenderWarnings(openOctaveShiftWarnings(osmd.Sheet));
         osmd.render();
         const pages = arrangeScorePages(container, followMode);
         setPageCount(pages.length || 1);

@@ -1,4 +1,4 @@
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';
 
 const MUSICXML_NAMESPACE = 'http://www.musicxml.org/ns/musicxml';
 const XML_NAMESPACE = 'http://www.w3.org/XML/1998/namespace';
@@ -45,20 +45,14 @@ export function updatePartNameXml(xml: string, sourcePartId: string, newName: st
   if (typeof xml !== 'string' || !xml.trim() || xml.length > MAX_XML_LENGTH)
     throw new Error('乐谱为空或超过 20 MB 限制。');
   if (/<!ENTITY\b/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml)) throw new Error('不支持带自定义实体的 XML。');
-  let problem = '';
   let doc: Document;
   try {
-    doc = new DOMParser({
-      errorHandler: (_level, message) => {
-        problem = String(message);
-      },
-    }).parseFromString(xml, 'application/xml');
+    doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(xml, 'application/xml');
   } catch {
     throw new Error('MusicXML 格式无效，请检查文件是否完整。');
   }
   const root = doc.documentElement;
-  if (problem || !root || root.localName !== 'score-partwise')
-    throw new Error('仅支持完整有效的 score-partwise MusicXML。');
+  if (!root || root.localName !== 'score-partwise') throw new Error('仅支持完整有效的 score-partwise MusicXML。');
   const namespace = root.namespaceURI || '';
   if (namespace && namespace !== MUSICXML_NAMESPACE) throw new Error('不支持外部 XML 命名空间。');
   // Reject namespace lookalikes anywhere, including unused external declarations.

@@ -51,6 +51,7 @@ export class RecognitionQueue {
   readonly activeRetries = new Set<string>();
   uploading = 0;
   private running = false;
+  private onWorkerStopped?: () => void;
   private closedFlag = false;
   private readonly options: RecognitionQueueOptions;
 
@@ -68,6 +69,18 @@ export class RecognitionQueue {
 
   idle(): boolean {
     return !this.running && this.pending.length === 0 && this.uploading === 0;
+  }
+
+  /** Wait for the active worker to finish saving its final job state after close(). */
+  async workerStopped(): Promise<void> {
+    if (!this.running) return;
+    await new Promise<void>((resolve) => {
+      const previous = this.onWorkerStopped;
+      this.onWorkerStopped = () => {
+        previous?.();
+        resolve();
+      };
+    });
   }
 
   /** No room for another job: too many queued or in flight, or too many stored. */
@@ -152,6 +165,8 @@ export class RecognitionQueue {
       job.message = '无法保存任务状态，请检查本机磁盘空间和目录权限。';
     } finally {
       this.running = false;
+      this.onWorkerStopped?.();
+      this.onWorkerStopped = undefined;
       void this.next();
     }
   }

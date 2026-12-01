@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { access, lstat, mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { FlateErrorCode, unzipSync, strFromU8, type UnzipFileFilter } from 'fflate';
-import { DOMParser } from '@xmldom/xmldom';
+import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmldom';
 import path from 'node:path';
 import { assertPlainPath } from './job-files.js';
 
@@ -57,8 +57,16 @@ export async function inspectRecognitionArchive(
   if (!zip['book.xml']) throw new RecognitionArchiveError('识别档案缺少页数信息。');
   const xml = strFromU8(zip['book.xml']);
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new RecognitionArchiveError('识别档案含不安全 XML。');
-  const document = new DOMParser().parseFromString(xml, 'text/xml');
-  const sheets = Array.from(document.documentElement.childNodes).filter(
+  let document: Document;
+  try {
+    document = new DOMParser().parseFromString(xml, 'text/xml');
+  } catch (error) {
+    if (!(error instanceof ParseError)) throw error;
+    throw new RecognitionArchiveError('识别档案 XML 无效。');
+  }
+  const root = document.documentElement;
+  if (!root) throw new RecognitionArchiveError('识别档案 XML 无效。');
+  const sheets = Array.from(root.childNodes).filter(
     (node): node is Element => node.nodeType === 1 && node.nodeName === 'sheet',
   );
   if (
@@ -85,15 +93,33 @@ export async function inspectRecognitionArchive(
       : {}),
   };
 }
-export type EngineOptions = { root: string; bin?: string; timeoutMs?: number; probeTimeoutMs?: number };
+export type EngineOptions = {
+  root: string;
+  bin?: string;
+  argsPrefix?: readonly string[];
+  /** A complete child environment, when provided by the desktop launcher. */
+  env?: NodeJS.ProcessEnv;
+  signal?: AbortSignal;
+  /** Diagnostic sink for bundled-engine probes; contains fixed categories, never paths or subprocess output. */
+  onProbeFailure?: (diagnostic: { stage: string; exitCode?: number; categories: string[] }) => void;
+  timeoutMs?: number;
+  probeTimeoutMs?: number;
+};
+
+const PROCESS_CANCELLED = '应用关闭，识别已取消。原始文件仍保留。';
 
 /** Arguments are never passed through a shell. Kill the whole JVM process group on timeout. */
 export function runProcess(
   command: string,
   args: string[],
-  options: { timeoutMs: number; cwd: string },
+  options: { timeoutMs: number; cwd: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal },
 ): Promise<{ code: number; output: string }> {
   return new Promise((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(new Error(PROCESS_CANCELLED));
+      return;
+    }
+    const env = options.env ?? process.env;
     const child = spawn(command, args, {
       cwd: options.cwd,
       shell: false,
@@ -101,33 +127,45 @@ export function runProcess(
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
-        ...process.env,
-        JAVA_TOOL_OPTIONS: `${process.env.JAVA_TOOL_OPTIONS ?? ''} -Djava.awt.headless=true`.trim(),
+        ...env,
+        JAVA_TOOL_OPTIONS: `${env.JAVA_TOOL_OPTIONS ?? ''} -Djava.awt.headless=true`.trim(),
       },
     });
     let output = '';
-    let timedOut = false;
+    let termination: string | undefined;
     const append = (data: Buffer) => {
       output = (output + data.toString('utf8')).slice(-32_768);
     };
     child.stdout.on('data', append);
     child.stderr.on('data', append);
-    const timer = setTimeout(() => {
-      timedOut = true;
+    function terminate(message: string) {
+      if (termination) return;
+      termination = message;
       try {
         if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGKILL');
+        // The Windows desktop launcher loads the JVM in its own process, not a child shell.
         else child.kill('SIGKILL');
       } catch {
         /* process may already have exited */
       }
-    }, options.timeoutMs);
-    child.once('error', (error) => {
+    }
+    const timer = setTimeout(
+      () => terminate(`Audiveris 超时，已终止进程。限时 ${Math.round(options.timeoutMs / 1000)} 秒。`),
+      options.timeoutMs,
+    );
+    const abort = () => terminate(PROCESS_CANCELLED);
+    const cleanup = () => {
       clearTimeout(timer);
-      reject(new Error(`无法启动 Audiveris：${error.message}`));
+      options.signal?.removeEventListener('abort', abort);
+    };
+    options.signal?.addEventListener('abort', abort, { once: true });
+    child.once('error', (error) => {
+      cleanup();
+      reject(new Error(termination ?? `无法启动 Audiveris：${error.message}`));
     });
     child.once('close', (code) => {
-      clearTimeout(timer);
-      if (timedOut) reject(new Error(`Audiveris 超时，已终止进程。限时 ${Math.round(options.timeoutMs / 1000)} 秒。`));
+      cleanup();
+      if (termination) reject(new Error(termination));
       else resolve({ code: code ?? -1, output });
     });
   });
@@ -211,29 +249,32 @@ async function failureLog(outputDirectory: string, fallback: string): Promise<st
 
 export function createAudiverisEngine(options: EngineOptions): RecognitionEngine {
   const bin = options.bin ?? process.env.AUDIVERIS_BIN ?? path.join(options.root, '.tools/audiveris/launch');
+  const prefix = options.argsPrefix ?? [];
+  const { root: cwd, env, signal } = options;
+  const invoke = (args: string[], timeoutMs: number) =>
+    runProcess(bin, [...prefix, ...args], { cwd, env, signal, timeoutMs });
   let cached: EngineHealth | undefined;
   let checkedAt = 0;
   let checking: Promise<EngineHealth> | undefined;
   async function probe(): Promise<EngineHealth> {
+    let stage = 'executable';
+    let lastResult: Awaited<ReturnType<typeof invoke>> | undefined;
+    const runProbe = async (flag: string) => {
+      stage = flag;
+      lastResult = undefined;
+      return (lastResult = await invoke([flag], options.probeTimeoutMs ?? 30_000));
+    };
     try {
       // A bare AUDIVERIS_BIN may resolve through PATH; absolute paths must be executable.
       if (path.isAbsolute(bin)) await access(bin, constants.X_OK);
-      const result = await runProcess(bin, ['-help'], {
-        timeoutMs: options.probeTimeoutMs ?? 30_000,
-        cwd: options.root,
-      });
+      const result = await runProbe('-help');
       if (result.code !== 0 || !/Audiveris/i.test(result.output))
         throw new Error(`batch 帮助未成功返回，退出码 ${result.code}`);
-      const languages = await runProcess(bin, ['-batch'], {
-        timeoutMs: options.probeTimeoutMs ?? 30_000,
-        cwd: options.root,
-      });
+      const languages = await runProbe('-batch');
       if (languages.code !== 0 || !/Installed OCR languages:[^\r\n]*\beng\b/.test(languages.output))
         throw new Error('缺少可用的英文文字识别模型，请运行 npm run setup:omr -- --ocr-only。');
-      const versionResult = await runProcess(bin, ['-version'], {
-        timeoutMs: options.probeTimeoutMs ?? 30_000,
-        cwd: options.root,
-      });
+      const versionResult = await runProbe('-version');
+      if (prefix.length && versionResult.code !== 0) throw new Error('内置识谱引擎未能返回版本。');
       const version =
         versionResult.output.match(/Version:\s*v?(\d+\.\d+(?:\.\d+)?)/i)?.[1] ??
         versionResult.output.match(/Audiveris\s+(?:version\s+)?v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
@@ -241,13 +282,48 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         available: true,
         name: 'Audiveris',
         ...(version ? { version } : {}),
-        detail: '本机 Audiveris batch 可用；识别文件不会上传到外部服务。',
+        detail: prefix.length
+          ? '内置 Audiveris 可用；识别文件不会上传到外部服务。'
+          : '本机 Audiveris batch 可用；识别文件不会上传到外部服务。',
       };
     } catch (error) {
+      if (options.onProbeFailure && !signal?.aborted) {
+        const output = lastResult?.output ?? '';
+        const reason = error instanceof Error ? error.message : '';
+        const categories = [
+          [
+            'java-home',
+            /could not find java\.dll|could not find java se runtime environment|could not open.*jvm\.cfg/i,
+          ],
+          ['vm-boot', /error occurred during initialization of vm|could not create the java virtual machine/i],
+          ['launcher', /scorecraft-omr:|command line encoding conversion failure/i],
+          ['main-class', /could not find or load main class|classnotfoundexception/i],
+          ['native-library', /unsatisfiedlinkerror|could not load.*(?:dll|dylib|\.so)/i],
+          ['ocr-model', /could not initialize TessBaseAPI|failed loading language|tessdata|no OCR languages/i],
+        ] as const;
+        const matches = categories.filter(([, pattern]) => pattern.test(output)).map(([name]) => name);
+        options.onProbeFailure({
+          stage,
+          ...(lastResult ? { exitCode: lastResult.code } : {}),
+          categories: matches.length
+            ? matches
+            : [
+                stage === 'executable'
+                  ? 'inaccessible'
+                  : /超时/.test(reason)
+                    ? 'timeout'
+                    : lastResult
+                      ? 'unexpected-output'
+                      : 'spawn',
+              ],
+        });
+      }
       return {
         available: false,
         name: 'Audiveris',
-        detail: `Audiveris 不可用。请运行 npm run setup:omr，再运行 npm run doctor；或设置 AUDIVERIS_BIN 为可执行文件。${error instanceof Error ? error.message : ''}`,
+        detail: prefix.length
+          ? '内置识谱引擎未能启动。请重新安装 ScoreCraft。'
+          : `Audiveris 不可用。请运行 npm run setup:omr，再运行 npm run doctor；或设置 AUDIVERIS_BIN 为可执行文件。${error instanceof Error ? error.message : ''}`,
       };
     }
   }
@@ -282,7 +358,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         await writeFile(archiveInput, await readFile(selection.archive), { mode: 0o600, flag: 'wx' });
       } else args.push('-transcribe');
       args.push('-export', '-output', output, '--', archiveInput ?? input);
-      const result = await runProcess(bin, args, { timeoutMs: options.timeoutMs ?? 5 * 60_000, cwd: options.root });
+      const result = await invoke(args, options.timeoutMs ?? 5 * 60_000);
       if (result.code !== 0) {
         const diagnostic = await failureLog(output, result.output);
         const firstFailure = diagnostic

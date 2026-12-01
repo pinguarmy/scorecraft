@@ -31,17 +31,16 @@ function lowerBound(notes: readonly ScoreNote[], beat: number): number {
   return low;
 }
 
-function findMeasure(measures: readonly ScoreMeasure[], beat: number) {
+function firstMeasureEndingAfter(measures: readonly ScoreMeasure[], beat: number): number {
   let low = 0;
-  let high = measures.length - 1;
-  while (low <= high) {
+  let high = measures.length;
+  while (low < high) {
     const mid = (low + high) >>> 1;
-    const m = measures[mid];
-    if (beat < m.startBeat) high = mid - 1;
-    else if (beat >= m.startBeat + m.duration) low = mid + 1;
-    else return m;
+    const measure = measures[mid];
+    if (measure.startBeat + measure.duration <= beat) low = mid + 1;
+    else high = mid;
   }
-  return undefined;
+  return low;
 }
 
 /** Local per-part instruments. Synthetic presets are explicit registry choices only. */
@@ -356,10 +355,20 @@ export class ScorePlayer {
       }
     }
     if (this.metronome) {
-      for (let beat = Math.ceil(from - 1e-7); beat < until; beat++) {
-        const measure = findMeasure(active.measures, beat);
-        const accent = measure && Math.abs(beat - measure.startBeat) < 0.001;
-        this.tone(accent ? 96 : 89, 100, this.anchorTime + ((beat - this.anchorBeat) * 60) / this.tempo, 0.025, true);
+      const epsilon = 1e-7;
+      // A pickup or odd meter can place a downbeat between global quarter beats.
+      for (let i = firstMeasureEndingAfter(active.measures, from - epsilon); i < active.measures.length; i++) {
+        const { startBeat, duration } = active.measures[i];
+        const measureUntil = Math.min(until, startBeat + duration);
+        if (startBeat >= until - epsilon) break;
+        for (
+          let offset = Math.max(0, Math.ceil(from - startBeat - epsilon));
+          startBeat + offset < measureUntil - epsilon;
+          offset++
+        ) {
+          const at = this.anchorTime + ((startBeat + offset - this.anchorBeat) * 60) / this.tempo;
+          this.tone(offset === 0 ? 96 : 89, 100, at, 0.025, true);
+        }
       }
     }
     this.scheduledUntil = until;

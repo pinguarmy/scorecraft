@@ -1,0 +1,6 @@
+/*
+ * Copyright (C) 2006 Sun Microsystems, Inc. All rights reserved.
+ * Copyright (C) 2010 Illya Yalovyy (yalovoy@gmail.com) 
+ * Use is subject to license terms.
+ */
+Source: https://repo1.maven.org/maven2/org/jdesktop/bsaf/bsaf/1.9.2/bsaf-1.9.2-sources.jar#org/jdesktop/application/Application.java

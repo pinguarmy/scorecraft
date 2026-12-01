@@ -1,4 +1,7 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { RequestHandler } from 'express';
+
+export const DESKTOP_PROXY_HEADER = 'x-scorecraft-desktop-proxy';
 
 /** The development front end (Vite) runs on this port and proxies /api to the local server. */
 const DEV_SERVER_PORT = '4380';
@@ -12,7 +15,8 @@ export function loopback(hostname: string): boolean {
  * (DNS rebinding) and, for /api, the Origin / Sec-Fetch-Site check that keeps other websites from
  * driving the local service. API responses are never cached.
  */
-export function requestGuard(): RequestHandler {
+export function requestGuard(desktopProxyToken?: string): RequestHandler {
+  const expected = desktopProxyToken === undefined ? undefined : Buffer.from(desktopProxyToken);
   return (req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -26,6 +30,17 @@ export function requestGuard(): RequestHandler {
     }
     if (!loopback(host.hostname)) {
       res.status(403).json({ message: '仅允许本机访问。' });
+      return;
+    }
+    if (expected) {
+      const supplied = req.headers[DESKTOP_PROXY_HEADER];
+      const token = typeof supplied === 'string' ? Buffer.from(supplied) : undefined;
+      if (host.hostname !== '127.0.0.1' || token?.length !== expected.length || !timingSafeEqual(token, expected)) {
+        res.status(403).end();
+        return;
+      }
+      if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+      next();
       return;
     }
     if (req.path.startsWith('/api/')) {

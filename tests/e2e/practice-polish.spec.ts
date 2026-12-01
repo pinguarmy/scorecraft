@@ -139,7 +139,13 @@ test('phone opens at the score, retains the single dock and can return to the li
     .toBe(true);
   await page.screenshot({ path: `${out}/mobile.png`, fullPage: false });
   await page.getByRole('button', { name: '谱库与导入', exact: true }).click();
-  await expect(page.locator('button.import-button')).toBeInViewport();
+  const importButton = page.getByRole('button', { name: '导入乐谱 ＋', exact: true });
+  await expect(importButton).toBeFocused();
+  // Check the final position, not a frame where the button is sliding through the viewport.
+  await page.locator('.library-content').evaluate(async (panel) => {
+    await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
+  });
+  await expect(importButton).toBeInViewport({ ratio: 1 });
   await writeFile(
     `${out}/ux-summary.json`,
     JSON.stringify(

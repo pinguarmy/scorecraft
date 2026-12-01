@@ -11,3 +11,6 @@ evidence/
 .env
 .env.*
 .claude/worktrees/
+/.desktop-stage/
+/desktop-build/
+/desktop-release/

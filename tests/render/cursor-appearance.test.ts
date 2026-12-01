@@ -15,7 +15,7 @@ const xml = `<score-partwise version="4.0"><part-list><score-part id="P"><part-n
 test('actual ScoreView retains thin red cursor on initial load, new document, and both follow modes', async () => {
   const bundled = await build({
     stdin: {
-      contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import ScoreView from './src/components/ScoreView'; import { OpenSheetMusicDisplay, CursorType } from 'opensheetmusicdisplay'; const root = createRoot(document.getElementById('app')); window.mount = (xml, followMode) => root.render(React.createElement(ScoreView, { xml, followMode, followEnabled: false, position: 0, playing: false, selectedNoteId: null, onSelectNote: () => {}, onSeek: () => {} })); const originalSetOptions = OpenSheetMusicDisplay.prototype.setOptions; OpenSheetMusicDisplay.prototype.setOptions = function(options) { window.currentOSMD = this; return originalSetOptions.call(this, options); }; window.OSMD = OpenSheetMusicDisplay; window.CursorType = CursorType;`,
+      contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import ScoreView from './src/components/ScoreView'; import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay'; const root = createRoot(document.getElementById('app')); window.mount = (xml, followMode) => root.render(React.createElement(ScoreView, { xml, followMode, followEnabled: false, position: 0, playing: false, selectedNoteId: null, onSelectNote: () => {}, onSeek: () => {} })); const originalRender = OpenSheetMusicDisplay.prototype.render; OpenSheetMusicDisplay.prototype.render = function() { originalRender.call(this); if (this.cursor?.cursorElement.closest('.score-render-host')) window.currentOSMD = this; };`,
       resolveDir: process.cwd(),
       loader: 'tsx',
     },
@@ -30,29 +30,9 @@ test('actual ScoreView retains thin red cursor on initial load, new document, an
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
     await page.setContent(
-      '<style>*{box-sizing:border-box}#app{width:760px;position:relative}.score-render-host{width:100%;padding:15px 25px 30px}.score-render-host svg{max-width:100%;height:auto}.score-render-host>div{max-width:100%}</style><div id="app"></div><div id="legacy"></div>',
+      '<style>*{box-sizing:border-box}#app{width:760px;position:relative}.score-render-host{width:100%;padding:15px 25px 30px}.score-render-host svg{max-width:100%;height:auto}.score-render-host>div{max-width:100%}</style><div id="app"></div>',
     );
     await page.addScriptTag({ content: bundled.outputFiles[0].text });
-    const legacy = await page.evaluate(() => {
-      const w = window as any;
-      const osmd = new w.OSMD(document.getElementById('legacy'), {
-        autoResize: false,
-        cursorsOptions: [{ type: w.CursorType.ThinLeft, color: '#bd4d35', alpha: 0.85, follow: false }],
-      });
-      const before = JSON.parse(JSON.stringify(osmd.cursorsOptions));
-      osmd.setOptions({ pageFormat: 'Endless' });
-      const after = JSON.parse(JSON.stringify(osmd.cursorsOptions));
-      osmd.clear();
-      return { before, after, standard: w.CursorType.Standard };
-    });
-    assert.equal(legacy.before[0].color, '#bd4d35');
-    assert.equal(
-      legacy.after[0].type,
-      legacy.standard,
-      'upstream partial options reset cursor style rather than retaining it',
-    );
-    assert.notEqual(legacy.after[0].color, '#bd4d35');
-
     const samples = [];
     for (const [index, mode] of ['scroll', 'page', 'scroll', 'page'].entries()) {
       // Changed XML identity also exercises reuse of the same OSMD instance for another score.
@@ -100,7 +80,7 @@ test('actual ScoreView retains thin red cursor on initial load, new document, an
       if (mode === 'page') assert.ok(sample.svgs > 1, 'real multiple native page SVGs must be exercised');
       samples.push({ mode, ...sample });
     }
-    console.log(JSON.stringify({ legacy, samples }));
+    console.log(JSON.stringify({ samples }));
   } finally {
     await browser.close();
   }

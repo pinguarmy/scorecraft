@@ -14,6 +14,7 @@ function run(contents: string[], otherParts: string[][] = []) {
     `<score-partwise>${[contents, ...otherParts].map(part).join('')}</score-partwise>`,
     'application/xml',
   ).documentElement;
+  assert.ok(root);
   const measures: ScoreMeasure[] = contents.map((_, i) => ({ number: i + 1, startBeat: i * 4, duration: 4 }));
   return buildRepeatPlayback(root, measures, contents.length * 4);
 }

@@ -1,0 +1,167 @@
+name: Desktop packages
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS ARM64
+            runner: macos-15
+            package: mac
+            arch: arm64
+          - name: macOS x64
+            runner: macos-15-intel
+            package: mac
+            arch: x64
+          - name: Windows x64
+            runner: windows-2025
+            package: win
+            arch: x64
+          - name: Linux x64
+            runner: ubuntu-24.04
+            package: linux
+            arch: x64
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Stage and package macOS app
+        if: runner.os == 'macOS'
+        run: |
+          npm run desktop:stage:mac -- ${{ matrix.arch }}
+          npm run desktop:package:mac -- ${{ matrix.arch }}
+
+      - name: Smoke test the app from the DMG
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          images=(desktop-release/*.dmg)
+          test "${#images[@]}" -eq 1
+          mountpoint="$RUNNER_TEMP/scorecraft-dmg"
+          install_path="$RUNNER_TEMP/ScoreCraft smoke install"
+          mkdir -p "$mountpoint" "$install_path"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "${images[0]}"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          ditto "$mountpoint/ScoreCraft.app" "$install_path/ScoreCraft.app"
+          node scripts/desktop/smoke.mjs "$install_path/ScoreCraft.app/Contents/MacOS/ScoreCraft" desktop-smoke-evidence
+
+      - name: Stage Windows recognition engine
+        if: runner.os == 'Windows'
+        run: npm run desktop:stage:win
+
+      - name: Verify staged Windows JVM and recognizer paths
+        if: runner.os == 'Windows'
+        run: node scripts/desktop/windows-unicode-probe.mjs .desktop-stage/win32-x64/omr desktop-smoke-evidence/windows-unicode-probe.json --require-audiveris
+
+      - name: Save Windows startup diagnostics before packaging
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-staged-recognizer
+          path: desktop-smoke-evidence/windows-unicode-probe.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Package Windows app
+        id: windows-package
+        if: runner.os == 'Windows'
+        run: npm run desktop:package:win:installer
+
+      - name: Smoke test the app from the portable ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop-smoke-evidence | Out-Null
+          $acp = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').ACP
+          "Windows ANSI code page: $acp" | Tee-Object -FilePath desktop-smoke-evidence/windows-code-page.txt
+          $archives = @(Get-ChildItem -Path desktop-release -Filter '*.zip' -File)
+          if ($archives.Count -ne 1) { throw 'Expected one Windows desktop ZIP' }
+          $installPath = Join-Path $env:RUNNER_TEMP '谱间 安装'
+          Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $installPath
+          $apps = @(Get-ChildItem -Path $installPath -Filter ScoreCraft.exe -File -Recurse)
+          if ($apps.Count -ne 1) { throw 'Expected one ScoreCraft.exe in the ZIP' }
+          node scripts/desktop/smoke.mjs $apps[0].FullName desktop-smoke-evidence/portable
+
+      - name: Smoke test the per-user Windows install
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.windows-package.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -Path desktop-release -Filter '*-setup.exe' -File)
+          if ($installers.Count -ne 1) { throw 'Expected one Windows desktop installer' }
+          $installPath = Join-Path $env:RUNNER_TEMP 'ScoreCraft NSIS smoke install'
+          if (Test-Path -LiteralPath $installPath) { throw "Install path already exists: $installPath" }
+          # NSIS requires /D to be last and unquoted, even when the path contains spaces.
+          $setup = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S /D=$installPath" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "ScoreCraft installer exited with $($setup.ExitCode)" }
+          node scripts/desktop/smoke.mjs (Join-Path $installPath 'ScoreCraft.exe') desktop-smoke-evidence/installer
+
+      - name: Stage and package Linux app
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth
+          npm run desktop:stage:linux
+          npm run desktop:package:linux
+
+      - name: Smoke test the installed Linux package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          packages=(desktop-release/*.deb)
+          test "${#packages[@]}" -eq 1
+          sudo apt-get install -y "$PWD/${packages[0]}"
+          app=/opt/ScoreCraft/scorecraft
+          test -x "$app"
+          test "$(readlink -f /usr/bin/scorecraft)" = "$app"
+          xvfb-run -a node scripts/desktop/smoke.mjs "$app" desktop-smoke-evidence
+
+      - name: Write checksums for tested downloads
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        run: node scripts/desktop/smoke-checksums.mjs ${{ matrix.package }}
+
+      - name: Save tested desktop downloads
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-downloads-${{ matrix.package }}-${{ matrix.arch }}
+          path: |
+            desktop-release/ScoreCraft-*.dmg
+            desktop-release/ScoreCraft-*.zip
+            desktop-release/ScoreCraft-*-setup.exe
+            desktop-release/ScoreCraft-*.deb
+            desktop-release/ScoreCraft-*.sha256
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Save smoke test evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-smoke-${{ matrix.package }}-${{ matrix.arch }}
+          path: desktop-smoke-evidence/
+          if-no-files-found: ignore
+          retention-days: 7

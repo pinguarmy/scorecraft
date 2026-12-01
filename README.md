@@ -1,8 +1,25 @@
 # 谱间 · ScoreCraft
 
-拿到一份乐谱，想先听一遍，或者只练其中几小节？谱间可以在浏览器里播放乐谱、单独听一个声部，也可以把选中的小节放慢、循环练。已有 MusicXML 或 MXL，直接导入就行；手头只有 PDF 或照片，可以装上 Audiveris，在本机把印刷五线谱转成可编辑的乐谱。
+拿到一份乐谱，想先听一遍，或者只练其中几小节？谱间可以播放乐谱、单独听一个声部，也可以把选中的小节放慢、循环练。已有 MusicXML 或 MXL，直接导入就行；手头只有 PDF 或照片，也可以在本机把印刷五线谱转成可编辑的乐谱。
+
+## 桌面版
+
+桌面发行包自带播放器、录音采样、Audiveris 和它需要的 Java 与英文识别模型。不需要另外装 Node、Java 或 Chrome。打开应用后，点「先试一页示例」，或者把自己的乐谱拖进左侧谱库。识谱在本机运行，不需要登录或联网。
+
+在[下载页](https://github.com/pinguarmy/scorecraft/releases/latest)找与你的系统和处理器匹配的文件：
+
+| 电脑 | 选哪个文件 | 怎么打开 |
+| --- | --- | --- |
+| Mac（M 系列） | `mac-arm64.dmg` 结尾 | 打开镜像，把 ScoreCraft 拖进「应用程序」 |
+| Mac（Intel） | `mac-x64.dmg` 结尾 | 同上 |
+| Windows（Intel / AMD 64 位） | `win-x64-setup.exe` 结尾 | 双击安装；也可以选便携 ZIP，完整解压后打开 `ScoreCraft.exe` |
+| Ubuntu 桌面（Intel / AMD 64 位） | `linux-amd64.deb` 结尾 | 用系统软件安装器打开，然后从应用菜单启动 |
+
+`scorecraft-source.zip` 是源码，不是桌面应用。安装、备份与维护者构建说明见[桌面版指南](<docs/DESKTOP.md>)。
 
 ## 先跑起来
+
+以下命令只适用于从源码运行网页版，桌面版用户不需要执行。
 
 从 [GitHub Releases](https://github.com/pinguarmy/scorecraft/releases/latest) 下载 `scorecraft-source.zip` 并解压，也可以克隆仓库。需要 [Node.js](https://nodejs.org/) 22.13 以上的 22.x，或 24 及更新版本。在项目目录运行：
 
@@ -35,7 +52,9 @@ npm start
 
 ## 文件放在哪
 
-谱间不需要账号、云存储或识谱 API 密钥。PDF 和照片只交给本机的 Audiveris，乐谱、练习设置和音色也不通过外部服务。首次安装 npm 依赖和 Audiveris 需要联网。
+谱间不需要账号、云存储或识谱 API 密钥。PDF 和照片只交给本机的 Audiveris，乐谱、练习设置和音色也不通过外部服务。桌面版只需下载发行包。源码版首次安装 npm 依赖和 Audiveris 需要联网。
+
+桌面版把谱库与扫描档案放在系统分配给当前用户的应用数据目录，与程序文件分开。替换新版应用时保留该目录。桌面版不会自动搬走已有网页版的谱库；重要校正版请先在原版导出 MusicXML。下面的相对路径是源码版的位置。
 
 - 保存的乐谱和练习设置在 `.data/library`，不会因最近记录被清除而删除。重要乐谱建议导出 MusicXML，并备份该目录。
 - 扫描原稿和识别结果在 `.data/jobs`。删除扫描不会删除已保存的校正版。程序启动时会清理超过 7 天的扫描任务。

@@ -1,3 +1,4 @@
+import type { Element } from '@xmldom/xmldom';
 import type { ScoreMeasure, ScorePlayback } from './types';
 
 const children = (element: Element, tag?: string): Element[] =>

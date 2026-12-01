@@ -1,10 +1,39 @@
-import { test, expect } from './helpers/test';
+import { test, expect, type Page } from './helpers/test';
 import { ensureReviewDetails, ensureNoteCorrection } from './helpers/workspace';
 
 const originalXml = (title: string, large = false) => {
   const padding = large ? `<!--${'Large authored padding '.repeat(20000)}-->` : '';
   return `<score-partwise><work><work-title>${title}</work-title></work>${padding}<part-list><score-part id="P"><part-name>Piano</part-name></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note></measure></part></score-partwise>`;
 };
+
+async function readOutboxTempo(page: Page, id: string): Promise<number | null> {
+  return page.evaluate(
+    async (documentId) =>
+      new Promise<number | null>((resolve, reject) => {
+        const request = indexedDB.open('scorecraft-library-outbox', 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains('pending-documents')) {
+            request.result.createObjectStore('pending-documents', { keyPath: 'id' });
+          }
+        };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const get = db.transaction('pending-documents', 'readonly').objectStore('pending-documents').get(documentId);
+          get.onerror = () => {
+            db.close();
+            reject(get.error);
+          };
+          get.onsuccess = () => {
+            const tempo = get.result?.document?.session?.tempo;
+            db.close();
+            resolve(typeof tempo === 'number' ? tempo : null);
+          };
+        };
+      }),
+    id,
+  );
+}
 
 test('A: delayed large score first PUT -> close/reload while in-flight -> IndexedDB outbox restores to UI as unsaved -> retry saves and reads back full XML', async ({
   browser,
@@ -143,4 +172,77 @@ test('B: two tabs open same score -> Tab A edits and saves -> Tab B edits older 
   expect(serverDoc.xml).not.toContain('<step>E</step>');
 
   await context.close();
+});
+
+test("a successful save in one window preserves another window's conflicting large-score session for recovery", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const pageA = await context.newPage();
+  const title = `Cross-window outbox recovery ${Date.now()}`;
+  let releaseA!: () => void;
+  const holdAResponse = new Promise<void>((resolve) => {
+    releaseA = resolve;
+  });
+  let savedAOnServer = false;
+
+  try {
+    await pageA.goto('/');
+    await pageA.getByLabel('导入乐谱文件').setInputFiles({
+      name: `${title}.musicxml`,
+      mimeType: 'application/xml',
+      buffer: Buffer.from(originalXml(title, true)),
+    });
+    await expect(pageA.locator('.score-heading h2')).toHaveText(title);
+    await expect(pageA.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    const list = await pageA.request.get('/api/library').then((response) => response.json());
+    const metadata = list.documents.find((item: { title: string }) => item.title === title);
+    expect(metadata).toBeTruthy();
+
+    const pageB = await context.newPage();
+    await pageB.goto('/');
+    await pageB.getByRole('button', { name: `打开乐谱：${title}`, exact: true }).click();
+    await expect(pageB.locator('.library-save-status')).toContainText('已保存到本机谱库');
+
+    // Persist A on the real server, but hold its browser response. B then writes
+    // from the old base version and conflicts while its snapshot is in IndexedDB.
+    await pageA.route('**/api/library/**', async (route) => {
+      const request = route.request();
+      if (request.method() !== 'PATCH') {
+        await route.continue();
+        return;
+      }
+      const body = request.postDataJSON();
+      if (body?.session?.tempo === 70) {
+        const response = await route.fetch();
+        savedAOnServer = true;
+        await holdAResponse;
+        await route.fulfill({ response });
+      } else {
+        await route.continue();
+      }
+    });
+    await pageA.getByRole('spinbutton', { name: '速度', exact: true }).fill('70');
+    await expect.poll(() => savedAOnServer).toBe(true);
+    await pageB.getByRole('spinbutton', { name: '速度', exact: true }).fill('90');
+    await expect(pageB.locator('.library-save-status')).toContainText('保存冲突');
+    await expect.poll(() => readOutboxTempo(pageB, metadata.id)).toBe(90);
+
+    releaseA();
+    await expect(pageA.locator('.library-save-status')).toContainText('已保存到本机谱库');
+    await expect.poll(() => readOutboxTempo(pageA, metadata.id)).toBe(90);
+
+    // Large scores have no localStorage fallback: reopening must use B's outbox.
+    await pageB.close();
+    const restored = await context.newPage();
+    await restored.goto('/');
+    const unsaved = restored.locator('.saved-document-list button').filter({ hasText: title });
+    await expect(unsaved.locator('.unsaved-badge')).toHaveText('未保存');
+    await unsaved.click();
+    await expect(restored.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('90');
+    await expect(restored.locator('.library-save-status')).toContainText('保存失败');
+  } finally {
+    releaseA();
+    await context.close();
+  }
 });

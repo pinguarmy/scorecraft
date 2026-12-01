@@ -1,34 +1,31 @@
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';
 
 const children = (element: Element, tag?: string): Element[] =>
   Array.from(element.childNodes).filter((node) => node.nodeType === 1 && (!tag || node.nodeName === tag)) as Element[];
-function documentForEdit(xml: string): Document {
+function documentForEdit(xml: string) {
   if (!xml.trim() || xml.length > 20 * 1024 * 1024) throw new Error('乐谱为空或超过 20 MB 限制。');
   if (/<!ENTITY\b/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml)) throw new Error('不支持带自定义实体的 XML。');
-  let problem = '';
   let doc: Document;
   try {
-    doc = new DOMParser({
-      errorHandler: (_level, message) => {
-        problem = String(message);
-      },
-    }).parseFromString(xml.replace(/<!DOCTYPE[^>]*>/gi, ''), 'application/xml');
+    doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(
+      xml.replace(/<!DOCTYPE[^>]*>/gi, ''),
+      'application/xml',
+    );
   } catch {
     throw new Error('MusicXML 格式无效，请检查文件是否完整。');
   }
   const root = doc.documentElement;
-  if (problem || !root || root.tagName !== 'score-partwise')
-    throw new Error('仅支持完整有效的 score-partwise MusicXML。');
+  if (!root || root.tagName !== 'score-partwise') throw new Error('仅支持完整有效的 score-partwise MusicXML。');
   const namespace = root.namespaceURI || '';
   if (namespace && namespace !== 'http://www.musicxml.org/ns/musicxml') throw new Error('不支持外部 XML 命名空间。');
   for (const element of [root, ...Array.from(root.getElementsByTagName('*'))])
     if ((element.namespaceURI || '') !== namespace) throw new Error('不支持外部 XML 命名空间。');
-  return doc;
+  return { doc, root };
 }
 /** Return only unclosed start elements. Closed lines and unrelated directions remain untouched. */
-function openStarts(doc: Document): Element[] {
+function openStarts(root: Element): Element[] {
   const open: Element[] = [];
-  for (const part of children(doc.documentElement, 'part')) {
+  for (const part of children(root, 'part')) {
     const scopes = new Map<string, Element[]>();
     for (const measure of children(part, 'measure')) {
       for (const direction of children(measure, 'direction')) {
@@ -65,8 +62,8 @@ export function updateTimeSignatureXml(
     throw new Error('拍号无效，分子须为 1 至 32 的整数，分母须为 1、2、4、8、16、32 或 64。');
   if (!options || !Number.isInteger(options.measure) || options.measure < 1)
     throw new Error('请选择从 1 开始的源小节序号。');
-  const doc = documentForEdit(xml);
-  const parts = children(doc.documentElement, 'part');
+  const { doc, root } = documentForEdit(xml);
+  const parts = children(root, 'part');
   const ids = options.sourcePartIds;
   if (ids && (!ids.length || new Set(ids).size !== ids.length || ids.some((id) => typeof id !== 'string' || !id)))
     throw new Error('源声部编号无效或重复。');
@@ -79,9 +76,7 @@ export function updateTimeSignatureXml(
     : parts;
   if (!selected.length) throw new Error('乐谱没有可校正的源声部。');
   const create = (name: string) =>
-    doc.documentElement.namespaceURI
-      ? doc.createElementNS(doc.documentElement.namespaceURI, name)
-      : doc.createElement(name);
+    root.namespaceURI ? doc.createElementNS(root.namespaceURI, name) : doc.createElement(name);
   for (const part of selected) {
     const measure = children(part, 'measure')[options.measure - 1];
     if (!measure) throw new Error('所选小节超出源声部范围。');
@@ -133,12 +128,12 @@ export function updateTimeSignatureXml(
   return new XMLSerializer().serializeToString(doc);
 }
 export function inspectOpenOctaveShifts(xml: string): number {
-  return openStarts(documentForEdit(xml)).length;
+  return openStarts(documentForEdit(xml).root).length;
 }
 /** Explicit user-reviewed correction only. Does not infer intended pitches or alter closed lines. */
 export function removeOpenOctaveShiftsXml(xml: string): string {
-  const doc = documentForEdit(xml);
-  const starts = openStarts(doc);
+  const { doc, root } = documentForEdit(xml);
+  const starts = openStarts(root);
   if (!starts.length) return xml;
   for (const start of starts) start.parentNode!.removeChild(start);
   return new XMLSerializer().serializeToString(doc);

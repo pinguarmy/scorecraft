@@ -1,3 +1,5 @@
+import type { Element, Node } from '@xmldom/xmldom';
+
 export const PLAYBACK_CAPABILITY_SUMMARY = '基础音高与节奏；部分演奏记号尚未还原';
 
 /** Disclose unsupported performance details without changing the source notation. */

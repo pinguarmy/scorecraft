@@ -19,10 +19,14 @@ export { RECOGNITION_REVISION, type Job } from './job-store.js';
 
 export type AppOptions = {
   root: string;
-  /** Where scan jobs are kept. Defaults to `<root>/.data/jobs`; must be inside the project directory. */
+  /** Trusted writable root. In source mode it defaults to the project root. */
+  storageRoot?: string;
+  /** Where scan jobs are kept. Must be inside the trusted writable root. */
   dataDir?: string;
-  /** Where saved scores are kept. Defaults to `<root>/.data/library`; must be inside the project directory. */
+  /** Where saved scores are kept. Must be inside the trusted writable root. */
   libraryDir?: string;
+  /** Private per-launch credential for the desktop protocol bridge. Never sent to the renderer. */
+  desktopProxyToken?: string;
   distDir?: string;
   engine?: RecognitionEngine;
   maxUploadBytes?: number;
@@ -34,7 +38,11 @@ export type AppOptions = {
 
 export async function createApp(options: AppOptions) {
   const root = path.resolve(options.root);
-  const prepared = await prepareDataRoot(root, path.resolve(options.dataDir ?? path.join(root, '.data/jobs')));
+  const storageRoot = path.resolve(options.storageRoot ?? root);
+  const prepared = await prepareDataRoot(
+    storageRoot,
+    path.resolve(options.dataDir ?? path.join(storageRoot, '.data/jobs')),
+  );
   const data = prepared.data;
   const canonicalRoot = prepared.root;
   const dist = path.resolve(options.distDir ?? path.join(root, 'dist'));
@@ -68,14 +76,14 @@ export async function createApp(options: AppOptions) {
 
   const app = express();
   app.disable('x-powered-by');
-  app.use(requestGuard());
+  app.use(requestGuard(options.desktopProxyToken));
   app.use(createInfoRouter({ root, engine, maxUploadBytes }));
   app.use(
     '/api/library',
     await createLibraryRouter({
       root: canonicalRoot,
       ...(options.libraryDir
-        ? { dataDir: path.resolve(canonicalRoot, path.relative(root, path.resolve(options.libraryDir))) }
+        ? { dataDir: path.resolve(canonicalRoot, path.relative(storageRoot, path.resolve(options.libraryDir))) }
         : {}),
     }),
   );
@@ -92,6 +100,7 @@ export async function createApp(options: AppOptions) {
     app,
     engine,
     close: () => queue.close(),
+    workerStopped: () => queue.workerStopped(),
     idle: () => queue.idle(),
   };
 }

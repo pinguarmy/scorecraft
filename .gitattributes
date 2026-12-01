@@ -1,3 +1,8 @@
+# Keep the downloadable corresponding source identical across release runners.
+* text=auto eol=lf
 # Keep the original formatting in upstream attribution files.
 public/audio/piano/README -text -whitespace
 public/audio/instruments/UPSTREAM-* -text -whitespace
+desktop/notices/** -text -whitespace
+# Unified diffs include single-space context lines.
+desktop/patches/*.patch text eol=lf -whitespace
