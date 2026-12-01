@@ -207,3 +207,55 @@ test('count-in remains clicks only, followed by sample sources and correct notat
     ),
   );
 });
+
+type CountInStall = { start: number; end: number; rms: number };
+type CountInBrowser = Window & {
+  __scorecraftAudioRms?: () => number;
+  __scorecraftAudio?: { events: { type: string; scheduledAt: number; observedAt: number }[] };
+  __countInStall?: CountInStall;
+};
+
+test('the fourth count-in click plays through a short main-thread stall', async ({ page }) => {
+  await prepare(page);
+  await page.evaluate(() => {
+    const browser = window as CountInBrowser;
+    const nativeStart = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when = 0) {
+      nativeStart.call(this, when);
+      if (this.type !== 'square') return;
+      OscillatorNode.prototype.start = nativeStart;
+      const context = this.context;
+      const timer = setInterval(() => {
+        if (context.currentTime < when + 0.55) return;
+        clearInterval(timer);
+        const start = context.currentTime - when;
+        const deadline = performance.now() + 1000;
+        // Block JS across the old scheduling window (0.63s–0.775s), not the audio clock.
+        while (context.currentTime < when + 0.79 && performance.now() < deadline) {
+          // Wait for the audio thread to reach the fourth click.
+        }
+        browser.__countInStall = { start, end: context.currentTime - when, rms: browser.__scorecraftAudioRms!() };
+      }, 5);
+    };
+  });
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const stall = await page.waitForFunction(() => (window as CountInBrowser).__countInStall);
+  const { start, end, rms } = (await stall.jsonValue())!;
+  expect(start, 'stall starts before the old scheduling window').toBeLessThan(0.63);
+  expect(end, 'stall ends after the maximum late-click tolerance').toBeGreaterThanOrEqual(0.79);
+  const clicks = await page.evaluate(() =>
+    (window as CountInBrowser).__scorecraftAudio!.events.filter((event) => event.type === 'square'),
+  );
+  await test.info().attach('count-in-stall.json', {
+    body: JSON.stringify({ start, end, rms, clicks }, null, 2),
+    contentType: 'application/json',
+  });
+  expect(clicks).toHaveLength(4);
+  for (const [index, click] of clicks.entries()) {
+    expect(click.scheduledAt - clicks[0].scheduledAt).toBeCloseTo(index * 0.25, 2);
+  }
+  expect(clicks[3].observedAt - clicks[0].scheduledAt).toBeLessThan(start);
+  expect(rms, 'fourth click was in the digital audio output while JS was blocked').toBeGreaterThan(0.001);
+});
