@@ -12,6 +12,8 @@
   --sage: #738578;
   --line: #dad6cc;
   --muted: #6b736d;
+  /* Small labels, units and text buttons on the paper tones: 4.7:1 on #ebe9e0, 5.1:1 on #f5f1e8. */
+  --text-quiet: #5f6958;
   --serif: 'Songti SC', 'STSong', 'Noto Serif CJK SC', Georgia, serif;
 }
 * {
@@ -220,7 +222,7 @@ button svg {
   letter-spacing: 1.6px;
   line-height: 1.6;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--text-quiet);
 }
 .edition {
   font-size: 10px;
@@ -393,7 +395,7 @@ button svg {
 }
 .text-button {
   padding: 0;
-  color: #65725f;
+  color: var(--text-quiet);
   font-size: 10px;
   line-height: 1.7;
 }
@@ -502,12 +504,12 @@ button svg {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #859080;
+  color: var(--text-quiet);
   font-size: 10px;
   gap: 15px;
 }
 .desk-topline > .eyebrow {
-  color: #667660;
+  color: var(--text-quiet);
 }
 .score-heading {
   display: flex;
@@ -790,7 +792,7 @@ button svg {
   justify-content: space-between;
   align-items: center;
   font-size: 9px;
-  color: #7b8572;
+  color: var(--text-quiet);
   margin-top: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -806,7 +808,7 @@ kbd {
   border-radius: 3px;
   padding: 1px 5px;
   font-size: 8px;
-  color: #818977;
+  color: var(--text-quiet);
   box-shadow: 0 1px 0 #d8d8c8;
 }
 .transport-row {
@@ -854,7 +856,7 @@ kbd {
 }
 .tempo-control > label {
   font-size: 10px;
-  color: #718066;
+  color: var(--text-quiet);
 }
 .tempo-control > div {
   display: flex;
@@ -880,7 +882,7 @@ kbd {
 }
 .tempo-control > div > span {
   font-size: 8px;
-  color: #859177;
+  color: var(--text-quiet);
 }
 .tempo-control > input[type='range'] {
   grid-column: 1 / 3;
@@ -894,7 +896,7 @@ kbd {
   align-items: center;
   gap: 6px;
   font-size: 10px;
-  color: #718266;
+  color: var(--text-quiet);
   padding: 8px 10px;
   margin-left: 14px;
   white-space: nowrap;
@@ -955,7 +957,7 @@ kbd {
 }
 .loop-range label {
   font-size: 9px;
-  color: #828b77;
+  color: var(--text-quiet);
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -963,7 +965,7 @@ kbd {
 }
 .loop-range > span {
   padding-bottom: 10px;
-  color: #9ba18e;
+  color: var(--text-quiet);
   font-size: 10px;
 }
 .loop-range input {
@@ -983,7 +985,7 @@ kbd {
   justify-content: space-between;
   width: 100%;
   padding: 14px 0 0;
-  color: #738267;
+  color: var(--text-quiet);
   font-size: 10px;
 }
 .switch {
@@ -1015,7 +1017,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #6f8064;
+  color: var(--text-quiet);
   font-size: 10px;
 }
 .stepper {
@@ -1029,7 +1031,7 @@ kbd {
   width: 28px;
   height: 30px;
   font-size: 15px;
-  color: #748868;
+  color: var(--text-quiet);
 }
 .stepper output {
   display: flex;
@@ -1042,7 +1044,7 @@ kbd {
 }
 .stepper small {
   font-size: 8px;
-  color: #88957b;
+  color: var(--text-quiet);
 }
 .parts-list {
   margin-top: 16px;
@@ -1201,7 +1203,7 @@ kbd {
   display: block;
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
   font-size: 8px;
-  color: #8b997e;
+  color: var(--text-quiet);
   margin-top: 5px;
 }
 .inspector-foot {
@@ -1415,11 +1417,11 @@ html:has(.shortcut-dialog[open]) {
 .inspector-foot,
 .about-panel,
 .note-placeholder {
-  color: #6d7764;
+  color: var(--text-quiet);
 }
 .empty-score > .eyebrow,
 .part-number,
 .export-buttons span,
 .original-preview summary > span {
-  color: #737d69;
+  color: var(--text-quiet);
 }

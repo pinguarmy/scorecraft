@@ -32,7 +32,7 @@ details.export-settings > summary > small {
   padding-left: 10px;
   font-size: 11px;
   font-weight: 400;
-  color: #6d7764;
+  color: var(--text-quiet);
 }
 details.practice-disclosure > summary::after,
 details.sound-settings > summary::after,
@@ -146,7 +146,7 @@ details.export-settings > :not(summary) {
   flex-direction: column;
   gap: 6px;
   font-size: 11px;
-  color: #6d7764;
+  color: var(--text-quiet);
 }
 .meter-fields input,
 .meter-fields select {
@@ -177,7 +177,7 @@ details.export-settings > :not(summary) {
   padding: 10px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  color: #6d7764;
+  color: var(--text-quiet);
   font-size: 12px;
 }
 .score-follow-controls select {
@@ -259,7 +259,7 @@ details.export-settings > :not(summary) {
 .tempo-presets > span {
   flex: 1;
   font-size: 11px;
-  color: #6d7764;
+  color: var(--text-quiet);
 }
 .tempo-presets .button {
   min-height: 32px;
@@ -270,7 +270,7 @@ details.export-settings > :not(summary) {
   flex-basis: 100%;
   font-size: 10px;
   line-height: 1.7;
-  color: #6d7764;
+  color: var(--text-quiet);
 }
 .measure-jump {
   display: grid;

@@ -96,10 +96,40 @@ function parseXml(xml: string): XmlDocument {
     throw new Error(t('Invalid MusicXML. Check that the file is complete.'));
   return doc;
 }
+function xmlEncoding(bytes: Uint8Array): string {
+  const [a, b, c, d] = bytes;
+  // UTF-32 is not supported by TextDecoder; its LE BOM starts with the UTF-16LE BOM.
+  if ((a === 0xff && b === 0xfe && c === 0 && d === 0) || (a === 0 && b === 0 && c === 0xfe && d === 0xff))
+    return 'utf-32';
+  if (a === 0xff && b === 0xfe) return 'utf-16le';
+  if (a === 0xfe && b === 0xff) return 'utf-16be';
+  if (a === 0xef && b === 0xbb && c === 0xbf) return 'utf-8';
+
+  // Without a BOM, inspect only the leading ASCII-compatible XML declaration, not the score text.
+  if (a === 0x3c && b === 0x3f && c === 0x78 && d === 0x6d && bytes[4] === 0x6c) {
+    const end = bytes.indexOf(0x3e, 5);
+    if (end !== -1 && bytes[end - 1] === 0x3f) {
+      const declaration = new TextDecoder('ascii').decode(bytes.subarray(0, end + 1));
+      const encoding =
+        /^<\?xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(['"])1\.\d+\1[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(['"])([A-Za-z][A-Za-z0-9._-]*)\2/.exec(
+          declaration,
+        )?.[3];
+      if (encoding) return encoding;
+    }
+  }
+  return 'utf-8';
+}
+
 function decoded(bytes: Uint8Array): string {
-  const encoding =
-    bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
-  return new TextDecoder(encoding).decode(bytes);
+  try {
+    return new TextDecoder(xmlEncoding(bytes), { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(
+      t(
+        'The XML encoding is unsupported or the file does not match it. Re-export the score as UTF-8 MusicXML and try again.',
+      ),
+    );
+  }
 }
 function inputXml(input: string | ArrayBuffer | Uint8Array): string {
   if (typeof input === 'string') return input;
