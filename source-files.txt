@@ -297,6 +297,7 @@ tests/e2e/saved-library-recovery.spec.ts
 tests/e2e/saved-library-retry.spec.ts
 tests/e2e/saved-library.spec.ts
 tests/e2e/scan-review-journey.spec.ts
+tests/e2e/scan-review-paging.spec.ts
 tests/e2e/update.spec.ts
 tests/e2e/workspace-flow.spec.ts
 tests/e2e/workspace.spec.ts
