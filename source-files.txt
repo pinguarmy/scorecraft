@@ -253,6 +253,7 @@ src/music/player.ts
 src/music/repeats.ts
 src/music/score-details.ts
 src/music/types.ts
+src/practice/library-size.ts
 src/practice/library.ts
 src/practice/session.ts
 src/styles/01-base-and-components.css
@@ -274,6 +275,7 @@ tests/e2e/correction-history.spec.ts
 tests/e2e/cursor.spec.ts
 tests/e2e/engine-guidance.spec.ts
 tests/e2e/excerpt-count-in.spec.ts
+tests/e2e/export-encoding.spec.ts
 tests/e2e/follow-cover.spec.ts
 tests/e2e/follow-ups.spec.ts
 tests/e2e/helpers/test.ts

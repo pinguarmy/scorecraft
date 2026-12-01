@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { exportMidi, scoreToWav, transposeXml } from '../music';
 import type { Score } from '../music';
 import type { InstrumentId } from '../music/instruments';
+import { musicXmlBackup } from '../practice/library-size';
 import { exportFileBase } from './score-helpers';
 import type { SetNotice } from './types';
 
@@ -67,7 +68,11 @@ export function useScoreExport(score: Score | null, settings: ExportSettings, se
         ? t('{filename}-measures-{start}-{end}', { filename, start: loopStart, end: loopEnd })
         : filename;
       if (format === 'xml') {
-        download(transposeXml(score.xml, transpose), 'application/vnd.recordare.musicxml+xml', `${filename}.musicxml`);
+        download(
+          musicXmlBackup(transposeXml(score.xml, transpose)),
+          'application/vnd.recordare.musicxml+xml',
+          `${filename}.musicxml`,
+        );
       }
       if (format === 'midi') download(exportMidi(score, options), 'audio/midi', `${audioFilename}.mid`);
       if (format === 'wav') download(await scoreToWav(score, options), 'audio/wav', `${audioFilename}.wav`);
