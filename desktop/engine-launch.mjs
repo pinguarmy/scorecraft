@@ -18,9 +18,11 @@ export function readBundledEngine(omrRoot, targetPlatform = process.platform) {
     if (!st.isFile() || !st.size) throw new Error(`识谱组件文件缺失：${relative}`);
     return filename;
   }
-  const bin = file(manifest.java);
+  const windows = targetPlatform === 'win32';
+  const java = file(manifest.java);
   if (
-    path.basename(bin) !== (targetPlatform === 'win32' ? 'java.exe' : 'java') ||
+    (windows ? manifest.java !== 'java/bin/java.exe' : path.basename(java) !== 'java') ||
+    (windows && manifest.launcher !== 'bin/scorecraft-omr.exe') ||
     !Array.isArray(manifest.classpath) ||
     !manifest.classpath.length ||
     !manifest.classpath.every((entry) => typeof entry === 'string' && entry.endsWith('.jar'))
@@ -29,12 +31,15 @@ export function readBundledEngine(omrRoot, targetPlatform = process.platform) {
   }
   const classpath = manifest.classpath.map(file);
   const tessdata = path.dirname(file('tessdata/eng.traineddata'));
-  return { bin, classpath, tessdata };
+  const bin = windows ? file(manifest.launcher) : java;
+  return { bin, java, classpath, tessdata };
 }
 
-/** Launch the shipped JVM directly, including on Windows. Never look for tools in the user's PATH. */
+/** Launch the shipped JVM in-process on Windows via its native UTF-8 launcher. Never search PATH. */
 export function bundledEngineOptions(resourcesPath, userData) {
-  const { bin, classpath, tessdata } = readBundledEngine(path.join(resourcesPath, 'omr'));
+  const omrRoot = path.join(resourcesPath, 'omr');
+  const windows = process.platform === 'win32';
+  const { bin, classpath, tessdata } = readBundledEngine(omrRoot);
   const home = path.join(userData, 'recognizer');
   const config = path.join(home, 'config');
   const cache = path.join(home, 'cache');
@@ -54,7 +59,8 @@ export function bundledEngineOptions(resourcesPath, userData) {
     TMP: temp,
     TEMP: temp,
     TMPDIR: temp,
-    TESSDATA_PREFIX: tessdata,
+    // The Windows Tesseract DLL uses narrow fopen; keep the model path ASCII relative to its cwd.
+    TESSDATA_PREFIX: windows ? 'tessdata' : tessdata,
   };
   for (const key of [
     'LANG',
@@ -68,7 +74,7 @@ export function bundledEngineOptions(resourcesPath, userData) {
   ]) {
     if (process.env[key]) env[key] = process.env[key];
   }
-  env.PATH = process.platform === 'win32' ? path.join(env.SystemRoot || 'C:\\Windows', 'System32') : '/usr/bin:/bin';
+  env.PATH = windows ? path.join(env.SystemRoot || 'C:\\Windows', 'System32') : '/usr/bin:/bin';
   const argsPrefix = [
     '-Djpackage.app-version=5.11.0',
     '--add-exports=java.desktop/sun.awt.image=ALL-UNNAMED',
@@ -90,5 +96,5 @@ export function bundledEngineOptions(resourcesPath, userData) {
     classpath.join(path.delimiter),
     'Audiveris',
   ];
-  return { bin, argsPrefix, env };
+  return { bin, argsPrefix, env, ...(windows ? { root: omrRoot } : {}) };
 }

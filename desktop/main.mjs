@@ -40,12 +40,15 @@ function configureUserData() {
 function desktopEngine(userData) {
   try {
     return createAudiverisEngine({
-      ...bundledEngineOptions(process.resourcesPath, userData),
       root: userData,
+      ...bundledEngineOptions(process.resourcesPath, userData),
       signal: engineAbort.signal,
+      ...(process.env.SCORECRAFT_DESKTOP_ENGINE_DIAGNOSTICS === '1'
+        ? { onProbeFailure: (diagnostic) => console.error('[desktop engine probe]', JSON.stringify(diagnostic)) }
+        : {}),
     });
-  } catch (error) {
-    console.error('Invalid bundled recognition engine:', error);
+  } catch {
+    console.error('[desktop engine probe] bundled engine layout unavailable');
     const detail = '内置识谱组件不完整。请重新安装 ScoreCraft。';
     return {
       health: async () => ({ available: false, name: 'Audiveris', detail }),

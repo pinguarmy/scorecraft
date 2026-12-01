@@ -100,6 +100,8 @@ export type EngineOptions = {
   /** A complete child environment, when provided by the desktop launcher. */
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
+  /** Diagnostic sink for bundled-engine probes; contains fixed categories, never paths or subprocess output. */
+  onProbeFailure?: (diagnostic: { stage: string; exitCode?: number; categories: string[] }) => void;
   timeoutMs?: number;
   probeTimeoutMs?: number;
 };
@@ -141,7 +143,7 @@ export function runProcess(
       termination = message;
       try {
         if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGKILL');
-        // The Windows desktop command is java.exe itself, not a shell or wrapper.
+        // The Windows desktop launcher loads the JVM in its own process, not a child shell.
         else child.kill('SIGKILL');
       } catch {
         /* process may already have exited */
@@ -255,17 +257,24 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   let checkedAt = 0;
   let checking: Promise<EngineHealth> | undefined;
   async function probe(): Promise<EngineHealth> {
+    let stage = 'executable';
+    let lastResult: Awaited<ReturnType<typeof invoke>> | undefined;
+    const runProbe = async (flag: string) => {
+      stage = flag;
+      lastResult = undefined;
+      return (lastResult = await invoke([flag], options.probeTimeoutMs ?? 30_000));
+    };
     try {
       // A bare AUDIVERIS_BIN may resolve through PATH; absolute paths must be executable.
       if (path.isAbsolute(bin)) await access(bin, constants.X_OK);
-      const timeout = options.probeTimeoutMs ?? 30_000;
-      const result = await invoke(['-help'], timeout);
+      const result = await runProbe('-help');
       if (result.code !== 0 || !/Audiveris/i.test(result.output))
         throw new Error(`batch 帮助未成功返回，退出码 ${result.code}`);
-      const languages = await invoke(['-batch'], timeout);
+      const languages = await runProbe('-batch');
       if (languages.code !== 0 || !/Installed OCR languages:[^\r\n]*\beng\b/.test(languages.output))
         throw new Error('缺少可用的英文文字识别模型，请运行 npm run setup:omr -- --ocr-only。');
-      const versionResult = await invoke(['-version'], timeout);
+      const versionResult = await runProbe('-version');
+      if (prefix.length && versionResult.code !== 0) throw new Error('内置识谱引擎未能返回版本。');
       const version =
         versionResult.output.match(/Version:\s*v?(\d+\.\d+(?:\.\d+)?)/i)?.[1] ??
         versionResult.output.match(/Audiveris\s+(?:version\s+)?v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
@@ -278,6 +287,37 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
           : '本机 Audiveris batch 可用；识别文件不会上传到外部服务。',
       };
     } catch (error) {
+      if (options.onProbeFailure && !signal?.aborted) {
+        const output = lastResult?.output ?? '';
+        const reason = error instanceof Error ? error.message : '';
+        const categories = [
+          [
+            'java-home',
+            /could not find java\.dll|could not find java se runtime environment|could not open.*jvm\.cfg/i,
+          ],
+          ['vm-boot', /error occurred during initialization of vm|could not create the java virtual machine/i],
+          ['launcher', /scorecraft-omr:|command line encoding conversion failure/i],
+          ['main-class', /could not find or load main class|classnotfoundexception/i],
+          ['native-library', /unsatisfiedlinkerror|could not load.*(?:dll|dylib|\.so)/i],
+          ['ocr-model', /could not initialize TessBaseAPI|failed loading language|tessdata|no OCR languages/i],
+        ] as const;
+        const matches = categories.filter(([, pattern]) => pattern.test(output)).map(([name]) => name);
+        options.onProbeFailure({
+          stage,
+          ...(lastResult ? { exitCode: lastResult.code } : {}),
+          categories: matches.length
+            ? matches
+            : [
+                stage === 'executable'
+                  ? 'inaccessible'
+                  : /超时/.test(reason)
+                    ? 'timeout'
+                    : lastResult
+                      ? 'unexpected-output'
+                      : 'spawn',
+              ],
+        });
+      }
       return {
         available: false,
         name: 'Audiveris',

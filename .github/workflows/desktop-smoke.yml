@@ -127,10 +127,10 @@ jobs:
           packages=(desktop-release/*.deb)
           test "${#packages[@]}" -eq 1
           sudo apt-get install -y "$PWD/${packages[0]}"
-          package=$(dpkg-deb -f "${packages[0]}" Package)
-          mapfile -t apps < <(dpkg -L "$package" | awk '/^\/opt\/.*\/scorecraft$/')
-          test "${#apps[@]}" -eq 1
-          xvfb-run -a node scripts/desktop/smoke.mjs "${apps[0]}" desktop-smoke-evidence
+          app=/opt/ScoreCraft/scorecraft
+          test -x "$app"
+          test "$(readlink -f /usr/bin/scorecraft)" = "$app"
+          xvfb-run -a node scripts/desktop/smoke.mjs "$app" desktop-smoke-evidence
 
       - name: Write checksums for tested downloads
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository

@@ -8,6 +8,8 @@ import { createApp } from '../../server/app.js';
 import { createAudiverisEngine, runProcess } from '../../server/engine.js';
 // @ts-expect-error The desktop entry is bundled separately from the TypeScript server.
 import { createProtocolHandler } from '../../desktop/runtime-protocol.mjs';
+// @ts-expect-error The desktop entry is bundled separately from the TypeScript server.
+import { readBundledEngine } from '../../desktop/engine-launch.mjs';
 
 const disabledEngine = {
   health: async () => ({ available: false, name: 'Audiveris' as const }),
@@ -103,6 +105,39 @@ test('engine forwards the exact trusted argument prefix and environment to all p
     await readFile(path.join(root, 'invocations'), 'utf8'),
     /^-help\n-batch\n-version\n-batch .*study & literal\.pdf\n$/,
   );
+});
+
+test('Windows runtime requires the fixed bundled launcher and keeps the verified vendor JVM path distinct', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'scorecraft-win-launcher-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const name of ['java/bin/java.exe', 'bin/scorecraft-omr.exe', 'app/audiveris.jar', 'tessdata/eng.traineddata']) {
+    const file = path.join(root, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, 'fixture');
+  }
+  const manifest = { java: 'java/bin/java.exe', classpath: ['app/audiveris.jar'] };
+  for (const launcher of [undefined, 'java/bin/java.exe', '../scorecraft-omr.exe']) {
+    await writeFile(path.join(root, 'engine.json'), JSON.stringify({ ...manifest, launcher }));
+    assert.throws(() => readBundledEngine(root, 'win32'), /不完整或平台不匹配/);
+  }
+  await writeFile(path.join(root, 'engine.json'), JSON.stringify({ ...manifest, launcher: 'bin/scorecraft-omr.exe' }));
+  const engine = readBundledEngine(root, 'win32');
+  assert.equal(engine.java, path.join(root, 'java/bin/java.exe'));
+  assert.equal(engine.bin, path.join(root, 'bin/scorecraft-omr.exe'));
+});
+
+test('failed bundled probes report the step and category without revealing subprocess output', async () => {
+  const failures: unknown[] = [];
+  const engine = createAudiverisEngine({
+    root: process.cwd(),
+    bin: process.execPath,
+    argsPrefix: ['-e', 'console.error("Could not find java.dll in PRIVATE_PATH"); process.exit(1)', '--'],
+    onProbeFailure: (diagnostic) => failures.push(diagnostic),
+  });
+  const result = await engine.health();
+  assert.equal(result.available, false);
+  assert.doesNotMatch(result.detail ?? '', /PRIVATE_PATH/);
+  assert.deepEqual(failures, [{ stage: '-help', exitCode: 1, categories: ['java-home'] }]);
 });
 
 test('desktop cancellation rejects a live child without waiting for the normal recognition timeout', async () => {

@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { ENGLISH_MODEL_SHA256, ENGLISH_MODEL_URL } from '../setup-audiveris.mjs';
+import { buildWindowsLauncher } from './build-windows-launcher.mjs';
 import { audiverisOmissions, omitJaiCoreFromApp } from './jai-omission.mjs';
 import { installJavaRuntime, javaDistribution } from './java-distribution.mjs';
 
@@ -30,6 +31,7 @@ const MODEL_LICENSE = {
 };
 const CACHE_DIR = fileURLToPath(new URL('../../.tools/downloads/', import.meta.url));
 const JAVA = 'java/bin/java.exe';
+const LAUNCHER = 'bin/scorecraft-omr.exe';
 const TARGET = 'win32-x64';
 const MARKER = 'stage.json';
 
@@ -79,26 +81,12 @@ async function prepareMsi() {
 
 async function extractMsi(msi, destination) {
   const options = { timeout: 180_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true };
-  if (process.platform === 'win32') {
-    const program = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'msiexec.exe');
-    // Administrative extraction copies files; it does not install Audiveris.
-    await exec(program, ['/a', `"${msi}"`, '/qn', '/norestart', `TARGETDIR="${destination}"`], {
-      ...options,
-      windowsVerbatimArguments: true,
-    });
-  } else {
-    try {
-      await exec('msiextract', ['-C', destination, msi], options);
-    } catch (error) {
-      if (error.code === 'ENOENT') {
-        throw new Error(
-          'msiextract is required on this host (macOS: brew install msitools; Debian/Ubuntu: apt install msitools).',
-          { cause: error },
-        );
-      }
-      throw error;
-    }
-  }
+  const program = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'msiexec.exe');
+  // Administrative extraction copies files; it does not install Audiveris.
+  await exec(program, ['/a', `"${msi}"`, '/qn', '/norestart', `TARGETDIR="${destination}"`], {
+    ...options,
+    windowsVerbatimArguments: true,
+  });
   return join(destination, 'Audiveris');
 }
 
@@ -160,7 +148,7 @@ async function stageApp(root, destination) {
   await Promise.all(
     classpath.map(async (relative) => copyFile(await requireFile(root, relative), join(destination, relative))),
   );
-  return { java: JAVA, classpath };
+  return { java: JAVA, launcher: LAUNCHER, classpath };
 }
 
 async function verifyJava(root) {
@@ -211,6 +199,11 @@ async function main() {
     throw new Error('Usage: node scripts/desktop/stage-win-omr.mjs <absolute output dir> [x64]');
   }
   if (arch !== 'x64') throw new Error(`Unsupported Windows OMR architecture: ${arch} (expected x64)`);
+  if (process.platform !== 'win32' || process.arch !== 'x64') {
+    throw new Error(
+      'Staging the Windows OMR package requires a native x64 Windows Node.js host and MSVC with the Windows SDK.',
+    );
+  }
   const output = resolve(outputArgument);
   if (output === parse(output).root) throw new Error('Refusing to stage into the filesystem root');
   await checkOutput(output);
@@ -226,6 +219,9 @@ async function main() {
     const engine = await stageApp(upstream, appRoot);
     await installJavaRuntime(TARGET, join(appRoot, 'java'), workspace);
     await verifyJava(appRoot);
+    await buildWindowsLauncher(appRoot);
+    const launcher = await requireFile(appRoot, LAUNCHER);
+    await assertPe64(launcher);
     await addNotices(appRoot);
     await writeFile(join(appRoot, 'engine.json'), `${JSON.stringify(engine, null, 2)}\n`);
     const marker = {
@@ -235,6 +231,7 @@ async function main() {
       installer: MSI,
       englishModel: MODEL,
       java: javaDistribution(TARGET),
+      launcher: { path: LAUNCHER, sha256: await hashFile(launcher) },
       audiverisOmissions,
     };
     await writeFile(join(appRoot, MARKER), `${JSON.stringify(marker, null, 2)}\n`);

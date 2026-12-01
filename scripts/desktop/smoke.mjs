@@ -22,7 +22,7 @@ const appUrl = 'scorecraft://app/';
 const win = process.platform === 'win32';
 
 // Use the OS process table, not a fake launcher or a test-only hook in the app.
-async function javaChild(parent, java) {
+async function engineChild(parent, executable) {
   if (win) {
     const powerShell = path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
     const { stdout } = await exec(
@@ -31,22 +31,22 @@ async function javaChild(parent, java) {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `Get-CimInstance Win32_Process -Filter 'ParentProcessId = ${parent}' | Where-Object { $_.CommandLine -like '*-export*' } | ForEach-Object { $_.ExecutablePath }`,
+        `[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process -Filter 'ParentProcessId = ${parent}' | Where-Object { $_.CommandLine -like '*-export*' } | ForEach-Object { $_.ExecutablePath }`,
       ],
       { windowsHide: true, timeout: 10_000 },
     );
-    return stdout.split(/\r?\n/).some((candidate) => candidate.toLowerCase() === java.toLowerCase());
+    return stdout.split(/\r?\n/).some((candidate) => candidate.toLowerCase() === executable.toLowerCase());
   }
   const { stdout } = await exec('/bin/ps', ['-axww', '-o', 'ppid=,command='], { timeout: 10_000 });
   return stdout.split('\n').some((line) => {
     const [_, ppid, command] = line.match(/^\s*(\d+)\s+(.*)$/) ?? [];
-    return Number(ppid) === parent && command.startsWith(`${java} `) && /(?:^|\s)-export(?:\s|$)/.test(command);
+    return Number(ppid) === parent && command.startsWith(`${executable} `) && /(?:^|\s)-export(?:\s|$)/.test(command);
   });
 }
 
-async function observeJava(parent, java, signal) {
+async function observeEngine(parent, executable, signal) {
   while (!signal.aborted) {
-    if (await javaChild(parent, java)) return true;
+    if (await engineChild(parent, executable)) return true;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   return false;
@@ -60,7 +60,12 @@ function cleanEnvironment(userData) {
   );
   // No developer toolchain or system Java on the search path. On Windows, absolute
   // paths are used for the app, the bundled JVM and the process table query.
-  return { ...env, PATH: userData, SCORECRAFT_DESKTOP_USER_DATA: userData };
+  return {
+    ...env,
+    PATH: userData,
+    SCORECRAFT_DESKTOP_USER_DATA: userData,
+    SCORECRAFT_DESKTOP_ENGINE_DIAGNOSTICS: '1',
+  };
 }
 
 async function getJSON(page, url) {
@@ -138,14 +143,18 @@ async function installedFiles(app, executable, userData) {
   await bundled('tessdata/eng.traineddata');
   const java = await bundled(manifest.java);
   let javaRuntime;
+  let launcher = java;
   if (win) {
+    assert.equal(manifest.launcher, 'bin/scorecraft-omr.exe');
+    assert.equal(manifest.java, 'java/bin/java.exe');
+    launcher = await bundled(manifest.launcher);
     // Keep the native result tied to the Windows JDK that is actually shipped.
     const release = await readFile(await bundled('java/release'), 'utf8');
     assert.match(release, /^IMPLEMENTOR="Microsoft"\r?$/m);
     javaRuntime = /^JAVA_RUNTIME_VERSION="([^\n"\r]+)"\r?$/m.exec(release)?.[1];
     assert.ok(javaRuntime, 'Packaged Microsoft JDK release metadata must identify the runtime version');
   }
-  return { pid: running.pid, version: running.version, java, javaRuntime };
+  return { pid: running.pid, version: running.version, java, javaRuntime, launcher };
 }
 
 async function verifyPlayback(page, output) {
@@ -221,7 +230,7 @@ async function verifyPlayback(page, output) {
 
 async function recognize(page, engine, filename) {
   const controller = new AbortController();
-  const seen = observeJava(engine.pid, engine.java, controller.signal).then(
+  const seen = observeEngine(engine.pid, engine.launcher, controller.signal).then(
     (observed) => ({ observed }),
     (error) => ({ error }),
   );
@@ -245,7 +254,11 @@ async function recognize(page, engine, filename) {
     controller.abort();
     const child = await seen;
     if (child.error) throw child.error;
-    assert.equal(child.observed, true, `No bundled JVM with -export observed for ${filename}: ${engine.java}`);
+    assert.equal(
+      child.observed,
+      true,
+      `No bundled recognition process with -export observed for ${filename}: ${engine.launcher}`,
+    );
     return { id: job.id, ...notationIn(data) };
   } finally {
     controller.abort();
@@ -390,6 +403,7 @@ async function run(executable, output, profile) {
     const result = {
       audiveris: health.engine.version,
       java: engine.java,
+      launcher: engine.launcher,
       javaRuntime: engine.javaRuntime,
       sourceVersion,
       audio,

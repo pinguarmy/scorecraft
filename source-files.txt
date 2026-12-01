@@ -17,6 +17,8 @@ desktop/assets/icon.svg
 desktop/engine-launch.mjs
 desktop/main.mjs
 desktop/runtime-protocol.mjs
+desktop/windows-launcher.c
+desktop/windows-launcher.manifest
 docs/ARCHITECTURE.md
 docs/DESKTOP.md
 docs/JAVA_DISTRIBUTION.md
@@ -119,6 +121,7 @@ public/samples/first-light.pdf
 public/samples/first-light.png
 public/samples/repeat-study.musicxml
 scripts/check-source-manifest.mjs
+scripts/desktop/build-windows-launcher.mjs
 scripts/desktop/electron-builder.config.mjs
 scripts/desktop/jai-omission.mjs
 scripts/desktop/java-distribution-source.mjs
