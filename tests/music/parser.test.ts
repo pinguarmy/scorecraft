@@ -149,6 +149,42 @@ test('pickup duration, tempo/time changes and repeats are honest', async () => {
   assert.equal(score.warnings.length, 2);
 });
 
+test('mixed-denominator time signatures use every beats/beat-type pair for timing and tied corrections', async () => {
+  // 2/4 + 3/8 is 3.5 quarter notes. The first tie spans a barline.
+  // The second ends early: the implicit silence in bar 3 breaks the tie.
+  const meter =
+    '<attributes><divisions>4</divisions><time><beats>2</beats><beat-type>4</beat-type><beats>3</beats><beat-type>8</beat-type></time></attributes>';
+  const xml = wrap(
+    `<measure number="1">${meter}<note><rest measure="yes"/><duration>14</duration></note></measure>` +
+      `<measure number="2">${note('C', 14, '<tie type="start"/>')}</measure>` +
+      `<measure number="3">${note('C', 4, '<tie type="stop"/>')}${note('E', 4, '<tie type="start"/>')}</measure>` +
+      `<measure number="4">${note('E', 4, '<tie type="stop"/>')}</measure>`,
+  );
+  const score = await readScore(xml);
+  assert.equal(score.beatsPerMeasure, 3.5);
+  assert.deepEqual(
+    score.measures.map(({ startBeat, duration }) => [startBeat, duration]),
+    [
+      [0, 3.5],
+      [3.5, 3.5],
+      [7, 3.5],
+      [10.5, 3.5],
+    ],
+  );
+  assert.equal(score.totalBeats, 14);
+  assert.ok(!score.warnings.some((warning) => warning.includes('时值超过拍号')));
+  const correctedTie = await readScore(updateNoteXml(score.xml, 'p0-m2-n0', 62));
+  const correctedGap = await readScore(updateNoteXml(correctedTie.xml, 'p0-m2-n1', 65));
+  assert.deepEqual(
+    correctedGap.parts[0].notes.map(({ midi, beat, duration }) => [midi, beat, duration]),
+    [
+      [62, 3.5, 4.5],
+      [65, 8, 1],
+      [64, 10.5, 1],
+    ],
+  );
+});
+
 test('malformed, unsafe and unsupported XML fail with actionable errors', async () => {
   await assert.rejects(readScore('<score-partwise><part></score-partwise>'), /格式无效/);
   await assert.rejects(readScore('<score-partwise><part id=P1/></score-partwise>'), /格式无效/);

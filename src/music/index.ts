@@ -36,6 +36,24 @@ const value = (el: XmlElement, name: string, fallback = 0) => {
   const n = Number(text(first(el, name), String(fallback)));
   return Number.isFinite(n) ? n : fallback;
 };
+/** MusicXML can place several beats/beat-type pairs in one time signature. */
+function quarterBeatsPerMeasure(attributes: XmlElement): number | undefined {
+  const time = first(attributes, 'time');
+  if (!time) return;
+  const numerators = children(time, 'beats');
+  const denominators = children(time, 'beat-type');
+  if (!numerators.length || numerators.length !== denominators.length) return;
+  let total = 0;
+  for (let i = 0; i < numerators.length; i++) {
+    const beats = text(numerators[i])
+      .split('+')
+      .reduce((sum, group) => sum + Number(group), 0);
+    const length = (beats * 4) / Number(text(denominators[i]));
+    if (length <= 0 || !Number.isFinite(length)) return;
+    total += length;
+  }
+  return Number.isFinite(total) ? total : undefined;
+}
 function parseXml(xml: string): XmlDocument {
   if (!xml.trim() || xml.length > MAX_XML) throw new Error('乐谱为空或超过 20 MB 限制。');
   // MusicXML's ordinary public DOCTYPE is safe; external entity declarations are not.
@@ -105,14 +123,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
       for (const element of children(measure)) {
         if (element.tagName === 'attributes') {
           divisions = Math.max(1, value(element, 'divisions', divisions));
-          const time = first(element, 'time');
-          if (time) {
-            const numerator = text(first(time, 'beats'), '4')
-              .split('+')
-              .reduce((sum, beat) => sum + (Number(beat) || 0), 0);
-            const next = (numerator * 4) / value(time, 'beat-type', 4);
-            if (next > 0 && Number.isFinite(next)) meter = next;
-          }
+          meter = quarterBeatsPerMeasure(element) ?? meter;
         } else if (element.tagName === 'backup') cursor = Math.max(0, cursor - value(element, 'duration') / divisions);
         else if (element.tagName === 'forward') {
           cursor += value(element, 'duration') / divisions;
@@ -170,7 +181,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     const phraseNotes = new Map<string, { stream: string; staccato: boolean }>();
     const slurEvents: { scope: string; stream: string; beat: number; type: string }[] = [];
     let divisions = 1;
-    let beatsPerMeasure = 4;
     let velocity = 84;
     children(partEl, 'measure').forEach((measureEl, measureIndex) => {
       const measureStart = measures[measureIndex].startBeat;
@@ -181,19 +191,12 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
       for (const el of children(measureEl)) {
         if (el.tagName === 'attributes') {
           divisions = Math.max(1, value(el, 'divisions', divisions));
-          const time = first(el, 'time');
-          if (time) {
-            const beatText = text(first(time, 'beats'), '4');
-            const numerator = beatText.split('+').reduce((sum, beat) => sum + (Number(beat) || 0), 0);
-            const denominator = value(time, 'beat-type', 4);
-            const next = (numerator * 4) / denominator;
-            if (next > 0 && Number.isFinite(next)) {
-              beatsPerMeasure = next;
-              if (!initialTimeSeen) {
-                initialBeats = next;
-                initialTimeSeen = true;
-              } else if (next !== initialBeats) warn('乐谱包含拍号变化；小节范围已保留，节拍器按四分音符计拍。');
-            }
+          const meter = quarterBeatsPerMeasure(el);
+          if (meter !== undefined) {
+            if (!initialTimeSeen) {
+              initialBeats = meter;
+              initialTimeSeen = true;
+            } else if (meter !== initialBeats) warn('乐谱包含拍号变化；小节范围已保留，节拍器按四分音符计拍。');
           }
           if (first(el, 'transpose')) warn('移调乐器目前按谱面音高播放，未应用乐器移调。');
         } else if (el.tagName === 'backup') cursor = Math.max(0, cursor - value(el, 'duration') / divisions);
@@ -526,14 +529,7 @@ export function updateNoteXml(xml: string, noteId: string, midi: number): string
       for (const element of children(measure)) {
         if (element.tagName === 'attributes') {
           divisions = Math.max(1, value(element, 'divisions', divisions));
-          const time = first(element, 'time');
-          if (time) {
-            const numerator = text(first(time, 'beats'), '4')
-              .split('+')
-              .reduce((sum, beat) => sum + (Number(beat) || 0), 0);
-            const next = (numerator * 4) / value(time, 'beat-type', 4);
-            if (next > 0 && Number.isFinite(next)) meter = next;
-          }
+          meter = quarterBeatsPerMeasure(element) ?? meter;
         } else if (element.tagName === 'backup') cursor = Math.max(0, cursor - value(element, 'duration') / divisions);
         else if (element.tagName === 'forward') {
           cursor += value(element, 'duration') / divisions;

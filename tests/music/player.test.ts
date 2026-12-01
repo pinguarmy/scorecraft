@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readScore } from '../../src/music/index';
 import { ScorePlayer } from '../../src/music/player';
 import type { Score } from '../../src/music/types';
 
@@ -21,7 +22,10 @@ class FakeOscillator {
   stopped = false;
   connect() {}
   disconnect() {}
-  start() {}
+  starts: number[] = [];
+  start(at: number) {
+    this.starts.push(at);
+  }
   stop() {
     this.stopped = true;
   }
@@ -280,6 +284,48 @@ test('distinct per-part samples load only unmuted banks and instrument changes p
     globalThis.AudioContext = old;
     globalThis.fetch = fetchBefore;
     FakeContext.rate = 44100;
+  }
+});
+
+test('metronome starts each bar on its own quarter-note grid, including after an eighth-note pickup and on repeat', async () => {
+  const input = await readScore(`<score-partwise version="4.0">
+    <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1">
+      <measure number="0" implicit="yes">
+        <attributes><divisions>2</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
+        <direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type></direction>
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+      </measure>
+      <measure number="1">
+        <note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration></note>
+        <barline><repeat direction="backward"/></barline>
+      </measure>
+    </part>
+  </score-partwise>`);
+  const old = globalThis.AudioContext;
+  globalThis.AudioContext = FakeContext as unknown as typeof AudioContext;
+  const player = new ScorePlayer();
+  try {
+    player.load(input);
+    player.setMetronome(true);
+    await player.play();
+    const context = FakeContext.instance;
+    for (const time of [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]) {
+      context.currentTime = time;
+      (player as unknown as { tick(): void }).tick();
+    }
+    assert.deepEqual(
+      context.oscillators.map((osc) => osc.starts[0]),
+      [0, 0.25, 0.75, 1.25, 1.5, 2],
+    );
+    const accent = context.oscillators[0].frequency.value;
+    assert.deepEqual(
+      context.oscillators.map((osc) => osc.frequency.value === accent),
+      [true, true, false, true, true, false],
+    );
+  } finally {
+    player.dispose();
+    globalThis.AudioContext = old;
   }
 });
 
