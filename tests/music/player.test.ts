@@ -499,6 +499,47 @@ test('longer music horizon never schedules beyond loop end and seek cancels prio
   }
 });
 
+test('explicit seeks outside an active loop pause at the target and keep the loop armed', async () => {
+  const old = globalThis.AudioContext;
+  globalThis.AudioContext = FakeContext as unknown as typeof AudioContext;
+  let position = 0;
+  let playing = false;
+  const pausedAt: number[] = [];
+  const player = new ScorePlayer({
+    onPosition: (beat) => (position = beat),
+    onState: (active) => {
+      playing = active;
+      if (!active) pausedAt.push(position);
+    },
+  });
+  try {
+    player.load(score);
+    player.setLoop(1, 3, true);
+    for (const target of [0, 3, 5]) {
+      await player.play();
+      assert.equal(position, 1, 'restart at the inclusive loop start');
+      player.seek(2);
+      assert.equal(playing, true, 'inside the loop continues playing');
+      const context = FakeContext.instance;
+      const sourceCount = context.sources.length;
+      const voice = context.sources.at(-1)!;
+
+      player.seek(target);
+      assert.equal(playing, false);
+      assert.equal(position, target);
+      assert.equal(pausedAt.at(-1), target, 'pause observers can save the actual destination');
+      assert(voice.stops.includes(undefined), 'silence previously scheduled audio');
+      assert.equal(context.sources.length, sourceCount, 'do not schedule audio outside the loop');
+    }
+    player.seek(8);
+    assert.equal(position, 8, 'the end of the score is still addressable while paused');
+    assert.equal(playing, false);
+  } finally {
+    player.dispose();
+    globalThis.AudioContext = old;
+  }
+});
+
 test('pause cancels pending async play and no score means no audio work', async () => {
   const old = globalThis.AudioContext;
   globalThis.AudioContext = FakeContext as unknown as typeof AudioContext;

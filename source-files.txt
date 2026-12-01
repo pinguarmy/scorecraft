@@ -287,6 +287,7 @@ tests/e2e/novice-practice.spec.ts
 tests/e2e/playback-keyboard.spec.ts
 tests/e2e/practice-audio.spec.ts
 tests/e2e/practice-journey.spec.ts
+tests/e2e/practice-loop-seek.spec.ts
 tests/e2e/practice-polish.spec.ts
 tests/e2e/print-score.spec.ts
 tests/e2e/responsive-access.spec.ts
