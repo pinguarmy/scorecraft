@@ -16,6 +16,13 @@ const mk = (title: string) => ({
   ),
 });
 
+async function importSaved(page: Page, title: string) {
+  await page.getByLabel('Import score file').setInputFiles(mk(title));
+  // The outgoing document can still say Saved while its replacement is opening.
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
+}
+
 async function firstNote(page: Page) {
   await ensureNoteCorrection(page);
   await page.locator('#note-select').selectOption({ index: 1 });
@@ -36,8 +43,7 @@ test('leaving an edited protected preview asks first; clean previews and practic
 }) => {
   await page.goto('/');
   for (const name of [`Leave A ${run}`, `Leave B ${run}`]) {
-    await page.getByLabel('Import score file').setInputFiles(mk(name));
-    await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
+    await importSaved(page, name);
   }
   const { documents } = await page.request.get('/api/library').then((r) => r.json());
   const id = documents.find((item: { title: string }) => item.title === `Leave A ${run}`).id;
@@ -132,10 +138,8 @@ test('leaving an edited protected preview asks first; clean previews and practic
 
 test('editable library scores never get the leave prompt', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Import score file').setInputFiles(mk(`Editable A ${run}`));
-  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
-  await page.getByLabel('Import score file').setInputFiles(mk(`Editable B ${run}`));
-  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
+  await importSaved(page, `Editable A ${run}`);
+  await importSaved(page, `Editable B ${run}`);
   await page.getByRole('button', { name: `Open score: Editable A ${run}` }).click();
   await expect(page.locator('.score-heading h2')).toHaveText(`Editable A ${run}`);
   await editPitch(page, '67', 'Changed C4 to G4');
@@ -147,8 +151,7 @@ test('editable library scores never get the leave prompt', async ({ page }) => {
 test('the leave prompt is available in Chinese', async ({ page, context }) => {
   await page.goto('/');
   for (const name of [`Leave 甲${run}`, `Leave 乙${run}`]) {
-    await page.getByLabel('Import score file').setInputFiles(mk(name));
-    await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
+    await importSaved(page, name);
   }
   const p = await context.newPage();
   await p.addInitScript(() => {
