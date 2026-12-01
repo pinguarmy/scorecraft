@@ -270,6 +270,7 @@ src/styles/index.css
 src/styles/language-setting.css
 src/styles/library-discovery.css
 tests/browser.ts
+tests/e2e/correction-history.spec.ts
 tests/e2e/cursor.spec.ts
 tests/e2e/engine-guidance.spec.ts
 tests/e2e/excerpt-count-in.spec.ts
