@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { liveNumber, settleNumber } from '../../src/app/number-draft';
 
-const tempo = { min: 30, max: 240 };
+const tempo = { min: 20, max: 400 };
 
 test('typing toward a valid tempo never commits a clamped intermediate value', () => {
-  // "1" and "12" on the way to "120" are kept as drafts, not snapped to 30.
+  // "1" and "12" on the way to "120" are kept as drafts, not snapped to 20.
   assert.deepEqual(
     ['1', '12', '120'].map((draft) => liveNumber(draft, tempo)),
     [null, null, 120],
   );
   assert.equal(liveNumber('', tempo), null);
-  assert.equal(liveNumber('241', tempo), null);
+  assert.equal(liveNumber('401', tempo), null);
   assert.equal(liveNumber('88.5', tempo), null);
   assert.equal(liveNumber(' 72 ', tempo), 72);
 });
@@ -19,20 +19,20 @@ test('typing toward a valid tempo never commits a clamped intermediate value', (
 test('settling a draft keeps valid values, clamps numbers and restores blanks with a hint', () => {
   assert.deepEqual(settleNumber('120', tempo, 88), { value: 120, message: '' });
   assert.deepEqual(settleNumber('12', tempo, 88), {
-    value: 30,
-    message: 'Enter a whole number from 30 to 240. Changed to 30.',
+    value: 20,
+    message: 'Enter a whole number from 20 to 400. Changed to 20.',
   });
-  assert.deepEqual(settleNumber('300', tempo, 88), {
-    value: 240,
-    message: 'Enter a whole number from 30 to 240. Changed to 240.',
+  assert.deepEqual(settleNumber('450', tempo, 88), {
+    value: 400,
+    message: 'Enter a whole number from 20 to 400. Changed to 400.',
   });
   assert.deepEqual(settleNumber('88.6', tempo, 88), {
     value: 89,
-    message: 'Enter a whole number from 30 to 240. Changed to 89.',
+    message: 'Enter a whole number from 20 to 400. Changed to 89.',
   });
   assert.deepEqual(settleNumber('', tempo, 88), {
     value: 88,
-    message: 'Enter a whole number from 30 to 240. Restored to 88.',
+    message: 'Enter a whole number from 20 to 400. Restored to 88.',
   });
 });
 

@@ -1,4 +1,5 @@
 import { t } from '../i18n/catalogs/music';
+import { clampTempo } from '../music/tempo';
 export type PracticeSession = {
   tempo: number;
   transpose: number;
@@ -83,15 +84,11 @@ function normalizeXml(raw: string): string {
 export function sanitizeSession(value: unknown, bounds: SessionBounds): PracticeSession {
   const raw = value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 
-  // Tempo: clamp 30..240 from bounds.tempo as default
+  // Practice tempo uses whole BPM, even when the score marks a fractional tempo.
   const fallbackTempo =
-    typeof bounds?.tempo === 'number' && Number.isFinite(bounds.tempo)
-      ? Math.max(30, Math.min(240, Math.round(bounds.tempo)))
-      : 88;
+    typeof bounds?.tempo === 'number' && Number.isFinite(bounds.tempo) ? clampTempo(Math.round(bounds.tempo)) : 88;
   const tempo =
-    typeof raw?.tempo === 'number' && Number.isFinite(raw.tempo)
-      ? Math.max(30, Math.min(240, Math.round(raw.tempo)))
-      : fallbackTempo;
+    typeof raw?.tempo === 'number' && Number.isFinite(raw.tempo) ? clampTempo(Math.round(raw.tempo)) : fallbackTempo;
 
   // Transpose: integer -12..12
   const transpose =
@@ -330,7 +327,7 @@ export async function loadDocuments(storage: StorageLike): Promise<RecentDocumen
       const practice = JSON.parse(v1PracticeRaw);
       if (practice && typeof practice === 'object') {
         if (typeof practice.tempo === 'number' && Number.isFinite(practice.tempo)) {
-          legacyTempo = Math.max(30, Math.min(240, Math.round(practice.tempo)));
+          legacyTempo = clampTempo(Math.round(practice.tempo));
         }
         if (typeof practice.transpose === 'number' && Number.isFinite(practice.transpose)) {
           legacyTranspose = Math.max(-12, Math.min(12, Math.round(practice.transpose)));
