@@ -359,7 +359,9 @@ export function createLibrarySaver(
       const error = err instanceof Error ? err : new Error(String(err));
       entry.outboxError = t('Offline backup failed ({detail}). Export a MusicXML copy now.', { detail: error.message });
       onOutboxError?.(id, error);
-      if (entry.failed || entry.conflict) {
+      // This asynchronous error may arrive after the practice-only status was shown.
+      if (entry.tooLarge) blockIfTooLarge(id, entry);
+      else if (entry.failed || entry.conflict) {
         onState({
           id,
           status: entry.conflict ? 'conflict' : 'error',
