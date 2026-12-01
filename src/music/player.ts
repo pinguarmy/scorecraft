@@ -3,6 +3,7 @@ import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { getPlaybackScore, playbackToSource, sourceToPlayback } from './playback';
 import { PIANO_MASTER_GAIN } from './piano';
 import { playbackMidi } from './sounding-pitch';
+import { clampTempo } from './tempo';
 import {
   loadInstrumentBank,
   scheduleInstrumentNote,
@@ -21,6 +22,7 @@ type Callbacks = {
 };
 type CountIn = { startTime: number; endTime: number; duration: number; nextClick: number; remaining: number };
 type PartSchedule = { sortedNotes: ScoreNote[]; cursor: number; maxDuration: number };
+const AUDIO_LOOKAHEAD_SECONDS = 0.65;
 
 function lowerBound(notes: readonly ScoreNote[], beat: number): number {
   let low = 0;
@@ -263,7 +265,7 @@ export class ScorePlayer {
       const count = this.counting;
       const elapsed = Math.max(0, ((this.context.currentTime - count.startTime) * this.tempo) / 60);
       if (this.context.currentTime < count.endTime) {
-        const until = Math.min(count.duration, elapsed + (0.12 * this.tempo) / 60);
+        const until = Math.min(count.duration, elapsed + (AUDIO_LOOKAHEAD_SECONDS * this.tempo) / 60);
         count.nextClick = Math.max(count.nextClick, Math.ceil(elapsed - (0.025 * this.tempo) / 60));
         // Reuse the same audio-clock lookahead as music. Missed clicks are skipped,
         // not bunched together after a background-tab scheduler delay.
@@ -326,7 +328,7 @@ export class ScorePlayer {
     const from = this.scheduledUntil;
     // Audio nodes run on the audio clock even when notation/layout blocks the
     // main thread briefly. Keep UI position on `now`, not this future horizon.
-    const until = Math.min(end, now + (0.65 * this.tempo) / 60);
+    const until = Math.min(end, now + (AUDIO_LOOKAHEAD_SECONDS * this.tempo) / 60);
     const active = this.activeScore()!;
     const scheduleData = this.activeScheduleData();
     const isWindowStart = from === this.anchorBeat;
@@ -452,7 +454,7 @@ export class ScorePlayer {
   }
   setTempo(bpm: number): void {
     if (!Number.isFinite(bpm)) return;
-    const next = Math.min(400, Math.max(20, bpm));
+    const next = clampTempo(bpm);
     if (next === this.tempo) return;
     if (this.counting || this.loading) this.pause();
     const beat = this.currentBeat();

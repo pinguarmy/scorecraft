@@ -4,6 +4,7 @@ import { t } from '../i18n/catalogs/app';
 import type { Score, ScoreNote } from '../music/types';
 import { isInstrumentId } from '../music/instruments';
 import type { InstrumentId } from '../music/instruments';
+import { clampTempo } from '../music/tempo';
 
 const pitchNames = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 
@@ -50,13 +51,13 @@ export function effectiveMutedParts(score: Score, solo: string | null, muted: st
   return solo ? score.parts.filter((p) => p.id !== solo).map((p) => p.id) : muted;
 }
 
-/** Return the base tempo and the 75% and 100% presets, clamping each preset to 30–240 BPM. */
+/** Return the parsed base tempo and its playable whole-BPM presets. */
 export function tempoPresets(score: Score | null) {
   const baseTempo = score && Number.isFinite(score.tempo) && score.tempo > 0 ? score.tempo : 100;
   return {
     baseTempo,
-    slowTempo: Math.max(30, Math.min(240, Math.round(baseTempo * 0.75))),
-    fullTempo: Math.max(30, Math.min(240, Math.round(baseTempo))),
+    slowTempo: clampTempo(Math.round(baseTempo * 0.75)),
+    fullTempo: clampTempo(Math.round(baseTempo)),
   };
 }
 
@@ -89,12 +90,19 @@ export function practiceSummary({ score, solo, muted, loop, loopStart, loopEnd, 
   return { text: `${parts} · ${range} · ${key}`, allPartsMuted };
 }
 
-/** Label a note in the dropdown with its pitch, part and beat within the measure. */
+/** A note that plays through a drum number in the file, so it has no pitch to correct. */
+export const isPercussionNote = (note: ScoreNote): note is ScoreNote & { percussion: number } =>
+  note.percussion !== undefined;
+
+/** Name a mapped percussion note by its MIDI key, never as a pitch such as C2. */
+export const percussionName = (key: number) => t('Percussion key {key}', { key });
+
+/** Label a note in the dropdown with its pitch (or percussion key), part and beat within the measure. */
 export function noteLabel(score: Score | null, note: ScoreNote) {
   const part = score?.parts.find((p) => p.id === note.partId);
   const beat = note.beat - (score?.measures[note.measure - 1]?.startBeat || 0) + 1;
   return t('{pitch} · {part} · beat {beat}', {
-    pitch: pitchName(note.midi),
+    pitch: isPercussionNote(note) ? percussionName(note.percussion) : pitchName(note.midi),
     part: part?.name || note.partId,
     beat: Number(beat.toFixed(2)),
   });

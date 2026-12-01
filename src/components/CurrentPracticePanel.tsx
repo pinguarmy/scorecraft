@@ -28,6 +28,8 @@ export function CurrentPracticePanel({
   const { loop, loopStart, loopEnd, transpose, metronome, countIn, muted, solo, followRepeats } = practice;
   const measureCount = score?.measures.length || 1;
   const quickMeasureCount = quickLoopLength || 4;
+  const slowIsExact = slowTempo === baseTempo * 0.75;
+  const fullIsExact = fullTempo === baseTempo;
   const startField = useNumberField({
     value: loopStart,
     min: 1,
@@ -60,21 +62,23 @@ export function CurrentPracticePanel({
         <span>{t('Base tempo: {tempo} BPM', { tempo: baseTempo })}</span>
         <button
           className="button quiet"
-          aria-label={t('Slow to 75% of base tempo')}
+          aria-label={
+            slowIsExact ? t('Slow to 75% of base tempo') : t('Set tempo to {tempo} BPM', { tempo: slowTempo })
+          }
           title={`${slowTempo} BPM`}
           disabled={!score}
           onClick={() => practice.setTempo(slowTempo)}
         >
-          75%
+          {slowIsExact ? '75%' : `${slowTempo} BPM`}
         </button>
         <button
           className="button quiet"
-          aria-label={t('Restore base tempo')}
+          aria-label={fullIsExact ? t('Restore base tempo') : t('Set tempo to {tempo} BPM', { tempo: fullTempo })}
           title={`${fullTempo} BPM`}
           disabled={!score}
           onClick={() => practice.setTempo(fullTempo)}
         >
-          100%
+          {fullIsExact ? '100%' : `${fullTempo} BPM`}
         </button>
         <small
           title={t(

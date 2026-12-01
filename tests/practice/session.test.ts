@@ -139,7 +139,7 @@ test('sanitizeSession clamps tempo, bounds loop range, clamps position, and stri
 
   const clean = sanitizeSession(dirty, bounds);
 
-  assert.equal(clean.tempo, 240, 'tempo clamped to 240');
+  assert.equal(clean.tempo, 400, 'tempo clamped to 400');
   assert.equal(clean.transpose, -12, 'transpose clamped to -12');
   assert.equal(clean.metronome, false, 'metronome must strictly require true');
   assert.deepEqual(clean.muted, ['P1'], 'muted parts deduplicated and filtered to existing part IDs');
@@ -166,7 +166,7 @@ test('sanitizeSession clamps tempo, bounds loop range, clamps position, and stri
 
   assert.equal(cleanValid.metronome, true);
   assert.equal(cleanValid.loop, true);
-  assert.equal(cleanValid.tempo, 30);
+  assert.equal(cleanValid.tempo, 20);
   assert.equal(cleanValid.transpose, 12);
   assert.equal(cleanValid.loopStart, 1);
   assert.equal(cleanValid.loopEnd, 1);

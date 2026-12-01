@@ -6,6 +6,7 @@ export const t = createTranslator({
   'Base tempo: {tempo} BPM': '基准速度 {tempo} BPM',
   'Slow to 75% of base tempo': '放慢至基准速度75%',
   'Restore base tempo': '恢复基准速度',
+  'Set tempo to {tempo} BPM': '将速度设为 {tempo} BPM',
   'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.':
     '识别未提供速度时使用默认值，并非原稿核实速度。',
   'Percentages are relative to the base tempo.': '按谱内基准速度调整。',
@@ -173,6 +174,11 @@ export const t = createTranslator({
   'Duration: {duration} beat · MIDI {midi}': '时值 {duration} 拍 · MIDI {midi}',
   'Duration: {duration} beats · MIDI {midi}': '时值 {duration} 拍 · MIDI {midi}',
   'Change to': '改为',
+  'Unpitched percussion': '无固定音高打击乐',
+  'Duration: {duration} beat': '时值 {duration} 拍',
+  'Duration: {duration} beats': '时值 {duration} 拍',
+  'This note has no pitch to correct. It plays the drum number written in the file (MIDI percussion key {key}), and ScoreCraft does not remap drums. Pitched notes in this score can still be corrected.':
+    '这个音符没有音高可校正：它按文件里写明的鼓号（MIDI 打击乐键 {key}）播放，谱间不会重新映射鼓件。本曲中有音高的音符仍可校正。',
   'Apply pitch correction': '应用音高校正',
   'Choose a note from the list above.': '从上方列表精确选择音符。',
   'Click the score to help locate it.': '点击谱面可辅助定位。',

@@ -188,6 +188,68 @@ test('one bar uses audio clock clicks with metronome off, held source, exact mus
     h.close();
   }
 });
+test('at 240 BPM a stall before beat four does not interrupt the click grid', async () => {
+  const h = harness();
+  try {
+    h.player.setTempo(240);
+    h.player.setCountIn(true);
+    await h.player.play();
+    h.tick(0.18);
+    h.tick(0.4);
+    h.tick(0.58);
+    // No JS timer runs during beat four. Its click is already on the audio clock.
+    h.tick(0.79);
+    assert.deepEqual(
+      clicks().map((v) => v.starts[0]),
+      [0, 0.25, 0.5, 0.75],
+    );
+    assert.deepEqual(h.counts, [4, 3, 2, 1]);
+    assert.equal(music().length, 0);
+    h.tick(1);
+    assert.equal(music()[0].starts[0], 1);
+  } finally {
+    h.close();
+  }
+});
+test('at 20 BPM a stall past unqueued beats does not bunch overdue clicks', async () => {
+  const h = harness();
+  try {
+    h.player.setTempo(20);
+    h.player.setCountIn(true);
+    await h.player.play();
+    h.tick(2.8);
+    h.tick(8.8); // The click at 6s was never queued. The one at 9s is still due.
+    assert.deepEqual(
+      clicks().map((v) => v.starts[0]),
+      [0, 3, 9],
+    );
+    assert.deepEqual(h.counts, [4, 2]);
+    assert.equal(music().length, 0);
+    h.tick(12);
+    assert.equal(music()[0].starts[0], 12);
+  } finally {
+    h.close();
+  }
+});
+test('at 400 BPM four clicks fit one bar without an extra beat at the music boundary', async () => {
+  const h = harness();
+  try {
+    h.player.setTempo(400);
+    h.player.setCountIn(true);
+    await h.player.play();
+    assert.deepEqual(
+      clicks().map((v) => v.starts[0]),
+      [0, 0.15, 0.3, 0.45],
+    );
+    assert.deepEqual(h.counts, [4]);
+    assert.equal(music().length, 0);
+    h.tick(0.6);
+    assert.equal(clicks().length, 4);
+    assert.equal(music()[0].starts[0], 0.6);
+  } finally {
+    h.close();
+  }
+});
 test('fractional source bar and seek choose containing source duration, truncating final interval', async () => {
   const h = harness({
     ...score,
@@ -245,6 +307,10 @@ test('pause stop seek load and dispose cancel clicks and never start music past 
       h.player.setCountIn(true);
       await h.player.play();
       h.tick(0.6);
+      assert(
+        clicks().some((v) => v.starts[0] > 0.6),
+        `${action}: at least one click is queued ahead`,
+      );
       if (action === 'seek') h.player.seek(2);
       else if (action === 'load') h.player.load(score);
       else h.player[action]();
