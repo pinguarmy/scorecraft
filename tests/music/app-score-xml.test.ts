@@ -64,6 +64,39 @@ test('editScoreMetadata edits existing elements in place and keeps unrelated met
   assert.equal(doc.getElementsByTagName('note').length, 4);
 });
 
+test('editScoreMetadata keeps a default MusicXML namespace and orders a new header around movement and credits', () => {
+  const ns = 'http://www.musicxml.org/ns/musicxml';
+  const source = bare
+    .replace('<score-partwise version="4.0">', `<score-partwise version="4.0" xmlns="${ns}">`)
+    .replace(
+      '<part-list>',
+      '<movement-title>Second</movement-title><identification><encoding><software>x</software></encoding></identification><credit page="1"/><part-list>',
+    );
+  const result = editScoreMetadata(source, { title: 'T', composer: 'C' }, dom);
+  assert.equal(result.includes('xmlns=""'), false);
+  const root = parse(result).documentElement;
+  assert.ok(root);
+  const elements = Array.from(root.childNodes).filter((node): node is XmldomElement => node.nodeType === 1);
+  assert.deepEqual(
+    elements.map((el) => [el.localName, el.namespaceURI]).slice(0, 5),
+    ['work', 'movement-title', 'identification', 'credit', 'part-list'].map((name) => [name, ns]),
+  );
+  const identification = elements[2];
+  assert.deepEqual(
+    Array.from(identification.childNodes)
+      .filter((node): node is XmldomElement => node.nodeType === 1)
+      .map((el) => el.localName),
+    ['creator', 'encoding'],
+  );
+  assert.equal(parse(result).getElementsByTagNameNS(ns, 'creator').length, 1);
+  assert.equal(parse(result).getElementsByTagNameNS(ns, 'work-title')[0].textContent, 'T');
+});
+
+test('editScoreMetadata leaves unqualified MusicXML unqualified', () => {
+  const result = editScoreMetadata(bare, { title: 'T', composer: 'C' }, dom);
+  assert.equal(result.includes('xmlns'), false);
+});
+
 test('editScoreMetadata rejects a document the parser marked as broken', () => {
   const broken: XmlDom = { ...dom, parse: () => dom.parse('<html><parsererror>bad</parsererror></html>') };
   assert.throws(
