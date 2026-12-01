@@ -11,7 +11,7 @@ import {
 } from '../music';
 import type { Score } from '../music';
 import { updatePartNameXml } from '../music/part-labels';
-import { pitchName } from './score-helpers';
+import { isPercussionNote, pitchName } from './score-helpers';
 import { editScoreMetadata, readInitialMeter, sourcePartName } from './score-xml';
 import type { ActiveDocument, SetNotice } from './types';
 
@@ -251,7 +251,8 @@ export function useScoreCorrections({
   }, []);
 
   async function correctNote() {
-    if (!score || !selectedNote || !Number.isInteger(editPitch) || editPitch < 0 || editPitch > 127) return;
+    if (!score || !selectedNote || isPercussionNote(selectedNote)) return;
+    if (!Number.isInteger(editPitch) || editPitch < 0 || editPitch > 127) return;
     try {
       const previous = score.xml;
       const corrected = await readScore(updateNoteXml(score.xml, selectedNote.id, editPitch), 'corrected.musicxml');

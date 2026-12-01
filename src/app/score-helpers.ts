@@ -89,12 +89,19 @@ export function practiceSummary({ score, solo, muted, loop, loopStart, loopEnd, 
   return { text: `${parts} · ${range} · ${key}`, allPartsMuted };
 }
 
-/** Label a note in the dropdown with its pitch, part and beat within the measure. */
+/** A note that plays through a drum number in the file, so it has no pitch to correct. */
+export const isPercussionNote = (note: ScoreNote): note is ScoreNote & { percussion: number } =>
+  note.percussion !== undefined;
+
+/** Name a mapped percussion note by its MIDI key, never as a pitch such as C2. */
+export const percussionName = (key: number) => t('Percussion key {key}', { key });
+
+/** Label a note in the dropdown with its pitch (or percussion key), part and beat within the measure. */
 export function noteLabel(score: Score | null, note: ScoreNote) {
   const part = score?.parts.find((p) => p.id === note.partId);
   const beat = note.beat - (score?.measures[note.measure - 1]?.startBeat || 0) + 1;
   return t('{pitch} · {part} · beat {beat}', {
-    pitch: pitchName(note.midi),
+    pitch: isPercussionNote(note) ? percussionName(note.percussion) : pitchName(note.midi),
     part: part?.name || note.partId,
     beat: Number(beat.toFixed(2)),
   });

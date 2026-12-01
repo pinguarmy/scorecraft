@@ -292,6 +292,7 @@ tests/e2e/migration.spec.ts
 tests/e2e/multi-instruments.spec.ts
 tests/e2e/novice-practice.spec.ts
 tests/e2e/open-continuity.spec.ts
+tests/e2e/percussion-review.spec.ts
 tests/e2e/playback-keyboard.spec.ts
 tests/e2e/practice-audio.spec.ts
 tests/e2e/practice-journey.spec.ts
@@ -341,6 +342,7 @@ tests/practice/instruments.test.ts
 tests/practice/library-size.test.ts
 tests/practice/library.test.ts
 tests/practice/locale.test.ts
+tests/practice/percussion-note-review.test.ts
 tests/practice/recovery.test.ts
 tests/practice/scan-diff.test.ts
 tests/practice/session.test.ts

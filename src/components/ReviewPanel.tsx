@@ -3,7 +3,7 @@ import { t as scanT } from '../i18n/catalogs/scan-review';
 import { useState } from 'react';
 import type { RefObject } from 'react';
 import type { Score } from '../music';
-import { noteLabel, pitchName } from '../app/score-helpers';
+import { isPercussionNote, noteLabel, percussionName, pitchName } from '../app/score-helpers';
 import type { Original } from '../app/types';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { useScanComparison } from '../app/useScanComparison';
@@ -307,42 +307,62 @@ function NoteCorrection({ score, currentMeasureIndex, notes, history, comparison
           ))}
         </select>
         {selectedNote ? (
-          <div className="note-editor">
-            <div className="note-original">
-              <span>{scanT('Current pitch')}</span>
-              <strong>{pitchName(selectedNote.midi)}</strong>
-              {scanMidi !== undefined && scanMidi !== selectedNote.midi && (
-                <small className="scan-diff-note">
-                  {scanT('Scan result pitch')}: {pitchName(scanMidi)}
+          isPercussionNote(selectedNote) ? (
+            <div className="note-editor">
+              <div className="note-original">
+                <span>{t('Unpitched percussion')}</span>
+                <strong>{percussionName(selectedNote.percussion)}</strong>
+                <small>
+                  {t(selectedNote.duration === 1 ? 'Duration: {duration} beat' : 'Duration: {duration} beats', {
+                    duration: selectedNote.duration,
+                  })}
                 </small>
-              )}
-              <small>
+              </div>
+              <p className="micro-copy" role="status" data-testid="percussion-note-info">
                 {t(
-                  selectedNote.duration === 1
-                    ? 'Duration: {duration} beat · MIDI {midi}'
-                    : 'Duration: {duration} beats · MIDI {midi}',
-                  { duration: selectedNote.duration, midi: selectedNote.midi },
+                  'This note has no pitch to correct. It plays the drum number written in the file (MIDI percussion key {key}), and ScoreCraft does not remap drums. Pitched notes in this score can still be corrected.',
+                  { key: selectedNote.percussion },
                 )}
-              </small>
+              </p>
             </div>
-            <label className="field-label" htmlFor="correct-pitch">
-              {t('Change to')} <span>{pitchName(editPitch)}</span>
-            </label>
-            <select id="correct-pitch" value={editPitch} onChange={(e) => notes.setEditPitch(Number(e.target.value))}>
-              {Array.from({ length: 128 }, (_, midi) => (
-                <option key={midi} value={midi}>
-                  {pitchName(midi)} · MIDI {midi}
-                </option>
-              ))}
-            </select>
-            <button
-              className="button ink full-width"
-              onClick={() => void notes.correct()}
-              disabled={selectedNote.midi === editPitch}
-            >
-              {t('Apply pitch correction')}
-            </button>
-          </div>
+          ) : (
+            <div className="note-editor">
+              <div className="note-original">
+                <span>{scanT('Current pitch')}</span>
+                <strong>{pitchName(selectedNote.midi)}</strong>
+                {scanMidi !== undefined && scanMidi !== selectedNote.midi && (
+                  <small className="scan-diff-note">
+                    {scanT('Scan result pitch')}: {pitchName(scanMidi)}
+                  </small>
+                )}
+                <small>
+                  {t(
+                    selectedNote.duration === 1
+                      ? 'Duration: {duration} beat · MIDI {midi}'
+                      : 'Duration: {duration} beats · MIDI {midi}',
+                    { duration: selectedNote.duration, midi: selectedNote.midi },
+                  )}
+                </small>
+              </div>
+              <label className="field-label" htmlFor="correct-pitch">
+                {t('Change to')} <span>{pitchName(editPitch)}</span>
+              </label>
+              <select id="correct-pitch" value={editPitch} onChange={(e) => notes.setEditPitch(Number(e.target.value))}>
+                {Array.from({ length: 128 }, (_, midi) => (
+                  <option key={midi} value={midi}>
+                    {pitchName(midi)} · MIDI {midi}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="button ink full-width"
+                onClick={() => void notes.correct()}
+                disabled={selectedNote.midi === editPitch}
+              >
+                {t('Apply pitch correction')}
+              </button>
+            </div>
+          )
         ) : (
           <div className="note-placeholder">
             <Icon name="pen" size={24} />
