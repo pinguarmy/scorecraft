@@ -45,29 +45,35 @@ export function editScoreMetadata(
   const doc = dom.parse(xml);
   if (doc.getElementsByTagName('parsererror').length) throw new Error(t('Could not parse the original MusicXML.'));
   const root = doc.documentElement;
+  // Added elements join the root's namespace, so a default xmlns is not reset with xmlns="".
+  const create = (name: string) =>
+    root.namespaceURI ? doc.createElementNS(root.namespaceURI, name) : doc.createElement(name);
+  // Place a new element before the first sibling that MusicXML orders after it; otherwise append.
+  const insertBefore = (parent: Element, node: Element, laterNames: string[]) =>
+    parent.insertBefore(node, elementChildren(parent).find((el) => laterNames.includes(el.tagName)) ?? null);
   let work = elementChildren(root).find((el) => el.tagName === 'work');
   if (!work) {
-    work = doc.createElement('work');
+    work = create('work');
     root.insertBefore(work, root.firstChild);
   }
   let title = elementChildren(work).find((el) => el.tagName === 'work-title');
   if (!title) {
-    title = doc.createElement('work-title');
-    work.appendChild(title);
+    title = create('work-title');
+    insertBefore(work, title, ['opus']);
   }
   title.textContent = drafts.title.trim().slice(0, 200) || t('Untitled score');
   let identification = elementChildren(root).find((el) => el.tagName === 'identification');
   if (!identification) {
-    identification = doc.createElement('identification');
-    root.insertBefore(identification, work.nextSibling);
+    identification = create('identification');
+    insertBefore(root, identification, ['defaults', 'credit', 'part-list', 'part']);
   }
   let composer = elementChildren(identification).find(
     (el) => el.tagName === 'creator' && el.getAttribute('type') === 'composer',
   );
   if (!composer) {
-    composer = doc.createElement('creator');
+    composer = create('creator');
     composer.setAttribute('type', 'composer');
-    identification.appendChild(composer);
+    insertBefore(identification, composer, ['rights', 'encoding', 'source', 'relation', 'miscellaneous']);
   }
   composer.textContent = drafts.composer.trim().slice(0, 200);
   return dom.serialize(doc);

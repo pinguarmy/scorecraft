@@ -253,8 +253,14 @@ test('the fourth count-in click plays through a short main-thread stall', async 
     contentType: 'application/json',
   });
   expect(clicks).toHaveLength(4);
-  for (const [index, click] of clicks.entries()) {
-    expect(click.scheduledAt - clicks[0].scheduledAt).toBeCloseTo(index * 0.25, 2);
+  // The first click starts immediately and may be a few milliseconds late.
+  // Anchor the bar to the next click, which was queued for a future audio time.
+  expect(clicks[1].scheduledAt).toBeGreaterThan(clicks[1].observedAt);
+  const barStart = clicks[1].scheduledAt - 0.25;
+  expect(clicks[0].scheduledAt - barStart).toBeGreaterThanOrEqual(-1e-7);
+  expect(clicks[0].scheduledAt - barStart).toBeLessThanOrEqual(0.025);
+  for (const [i, click] of clicks.slice(1).entries()) {
+    expect(click.scheduledAt - barStart).toBeCloseTo((i + 1) * 0.25, 5);
   }
   expect(clicks[3].observedAt - clicks[0].scheduledAt).toBeLessThan(start);
   expect(rms, 'fourth click was in the digital audio output while JS was blocked').toBeGreaterThan(0.001);
