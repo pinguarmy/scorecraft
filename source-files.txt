@@ -112,6 +112,7 @@ public/audio/piano/README
 public/audio/piano/README.md
 public/audio/piano/source-manifest.json
 public/favicon.svg
+public/licenses/score-rendering.txt
 public/samples/README.md
 public/samples/first-light.musicxml
 public/samples/first-light.pdf

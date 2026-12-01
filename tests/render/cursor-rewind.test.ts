@@ -5,14 +5,20 @@ import { chromium } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
-// Original 60-bar example. Repeated incomplete endings reproduce an OMR-like
-// forward jump even when OSMD's CursorIgnoreRepetitions is true.
+// Incomplete, duplicate first endings inside a written repeat reproduce an
+// OMR-like forward jump even when OSMD's CursorIgnoreRepetitions is true.
 const bars = Array.from(
   { length: 60 },
   (_, index) =>
     `<measure number="${index + 1}">${index === 0 ? '<attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : ''}${[1, 21, 56].includes(index) ? '<barline location="left"><ending number="1" type="start"/></barline>' : ''}${index % 3 === 0 ? '<print new-system="yes"/>' : ''}<note><rest/><duration>4</duration><voice>1</voice><type>quarter</type></note><note><pitch><step>C</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>half</type><dot/></note><backup><duration>16</duration></backup><note><pitch><step>E</step><octave>4</octave></pitch><duration>16</duration><voice>2</voice><type>whole</type></note></measure>`,
 ).join('');
 const xml = `<score-partwise version="4.0"><part-list><score-part id="P"><part-name>Original rewind check</part-name></score-part></part-list><part id="P">${bars}</part></score-partwise>`;
+const repeatedXml = xml
+  .replace(
+    '<measure number="1">',
+    '<measure number="1"><barline location="left"><repeat direction="forward"/></barline>',
+  )
+  .replace('</measure></part>', '<barline location="right"><repeat direction="backward"/></barline></measure></part>');
 
 test('source-order cursor cannot follow an ending jump and rewinds from late bars or end without changing repeat data', async () => {
   const compiled = ts.transpileModule(await readFile('src/components/render-compat.ts', 'utf8'), {
@@ -87,16 +93,10 @@ test('source-order cursor cannot follow an ending jump and rewinds from late bar
             entries.length === after[i][side].length && entries.every((entry, j) => entry === after[i][side][j]),
         ),
       );
-      const writtenRepeat = source
-        .replace(/<barline location="left"><ending number="1" type="start"\/><\/barline>/g, '')
-        .replace(
-          '<measure number="1">',
-          '<measure number="1"><barline location="left"><repeat direction="forward"/></barline>',
-        )
-        .replace(
-          '</measure></part>',
-          '<barline location="right"><repeat direction="backward"/></barline></measure></part>',
-        );
+      const writtenRepeat = source.replace(
+        /<barline location="left"><ending number="1" type="start"\/><\/barline>/g,
+        '',
+      );
       await osmd.load(new DOMParser().parseFromString(writtenRepeat, 'application/xml'));
       osmd.render();
       osmd.cursor.show();
@@ -112,7 +112,7 @@ test('source-order cursor cannot follow an ending jump and rewinds from late bar
         originalMarkupUnchanged:
           source === new XMLSerializer().serializeToString(new DOMParser().parseFromString(source, 'application/xml')),
       };
-    }, xml);
+    }, repeatedXml);
     assert.ok(output.nativeJump > 4, `fixture must reproduce native forward jump, got ${output.nativeJump}`);
     assert.equal(output.wasEnd, true);
     assert.equal(output.restored, true, 'original repeat instruction objects and order are restored');

@@ -1,5 +1,4 @@
 import type { MusicSheet, OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
-import type { MultiExpression } from 'opensheetmusicdisplay/build/dist/src/MusicalScore/VoiceData/Expressions/MultiExpression';
 
 export type CanonicalMeasure = { number: number; startBeat: number; duration: number };
 
@@ -61,10 +60,9 @@ export function alignCursorToSvg(osmd: OpenSheetMusicDisplay): void {
   image.style.height = `${Number(image.getAttribute('height')) * Math.abs(ctm.d)}px`;
 }
 
-/** OSMD 1.9.9's CursorIgnoreRepetitions only suppresses backwards jumps.
- * Incomplete/alternate endings can still jump forwards over source measures.
- * Playback owns all repeat semantics, so hide traversal instructions only during
- * this synchronous cursor operation, then restore the original display model.
+/** OSMD can still take an explicit forward jump with CursorIgnoreRepetitions.
+ * Playback owns repeat semantics, so hide jump instructions during the synchronous
+ * cursor move, then restore them for engraving.
  */
 function inSourceOrder<T>(sheet: MusicSheet, visit: () => T): T {
   const saved: Array<{
@@ -83,7 +81,7 @@ function inSourceOrder<T>(sheet: MusicSheet, visit: () => T): T {
   }
 }
 
-/** Move the actual iterator: OSMD clone() aliases voice-entry arrays in 1.9.9. */
+/** Move the actual iterator on the printed score, independently of playback order. */
 export function syncSourceCursor(
   osmd: OpenSheetMusicDisplay,
   sourceBeat: number,
@@ -119,43 +117,20 @@ export function syncSourceCursor(
   });
 }
 
-export type RenderCompatibilityResult = { repairedOctaveShifts: number; warnings: string[] };
-
-/** Repair only the disposable OSMD display model, never the source XML or Score.
- * OSMD 1.9.9 already treats an open ottava as continuing to the last measure,
- * but its layout fallback calls Fraction.lte(undefined) when no end expression
- * exists. Supply that same end-of-score boundary explicitly, retaining every
- * note, staff, expression start, pitch and duration. The user must verify OMR.
+/** OSMD draws unterminated octave shifts to the end of the score without
+ * changing their source expressions. Flag the missing stop for review.
  */
-export function repairOpenOctaveShifts(sheet: MusicSheet): RenderCompatibilityResult {
-  const measures = sheet.SourceMeasures;
-  const last = measures[measures.length - 1];
-  if (!last) return { repairedOctaveShifts: 0, warnings: [] };
-  let repairedOctaveShifts = 0;
-  for (const measure of measures) {
-    measure.StaffLinkedExpressions.forEach((expressions, staffIndex) => {
-      for (const expression of expressions) {
+export function openOctaveShiftWarnings(sheet: MusicSheet): string[] {
+  let openShifts = 0;
+  for (const measure of sheet.SourceMeasures) {
+    for (const expressions of measure.StaffLinkedExpressions) {
+      for (const expression of expressions ?? []) {
         const shift = expression.OctaveShiftStart;
-        if (!shift || shift.ParentEndMultiExpression) continue;
-        // MultiExpression is declared but not exported by OSMD's UMD runtime.
-        // Reuse the actual loaded expression class, without patching prototypes.
-        const Expression = expression.constructor as new (
-          measure: typeof last,
-          timestamp: typeof last.Duration,
-        ) => MultiExpression;
-        const end = new Expression(last, last.Duration.clone());
-        end.StaffNumber = staffIndex + 1;
-        shift.ParentEndMultiExpression = end;
-        repairedOctaveShifts++;
+        if (shift && !shift.ParentEndMultiExpression) openShifts++;
       }
-    });
+    }
   }
-  return {
-    repairedOctaveShifts,
-    warnings: repairedOctaveShifts
-      ? [
-          `识别结果有 ${repairedOctaveShifts} 处八度移位线缺少结束标记。仅为排版将线延伸至谱尾，未修改原始乐谱、音符或播放音高，也不能确认缺失标记的原意，请对照原稿核对。`,
-        ]
-      : [],
-  };
+  return openShifts
+    ? [`乐谱有 ${openShifts} 处八度移位线缺少结束标记。谱面将线绘至谱尾，播放仍使用文件中的音高。请对照原稿核对。`]
+    : [];
 }
