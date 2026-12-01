@@ -136,7 +136,16 @@ async function installedFiles(app, executable, userData) {
   assert.ok(manifest.classpath.length > 0);
   await Promise.all(manifest.classpath.map(bundled));
   await bundled('tessdata/eng.traineddata');
-  return { pid: running.pid, version: running.version, java: await bundled(manifest.java) };
+  const java = await bundled(manifest.java);
+  let javaRuntime;
+  if (win) {
+    // Keep the native result tied to the Windows JDK that is actually shipped.
+    const release = await readFile(await bundled('java/release'), 'utf8');
+    assert.match(release, /^IMPLEMENTOR="Microsoft"\r?$/m);
+    javaRuntime = /^JAVA_RUNTIME_VERSION="([^\n"\r]+)"\r?$/m.exec(release)?.[1];
+    assert.ok(javaRuntime, 'Packaged Microsoft JDK release metadata must identify the runtime version');
+  }
+  return { pid: running.pid, version: running.version, java, javaRuntime };
 }
 
 async function verifyPlayback(page, output) {
@@ -381,6 +390,7 @@ async function run(executable, output, profile) {
     const result = {
       audiveris: health.engine.version,
       java: engine.java,
+      javaRuntime: engine.javaRuntime,
       sourceVersion,
       audio,
       scans,

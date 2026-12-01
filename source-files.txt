@@ -130,6 +130,7 @@ scripts/desktop/smoke.mjs
 scripts/desktop/stage-linux-omr.mjs
 scripts/desktop/stage-mac-omr.mjs
 scripts/desktop/stage-win-omr.mjs
+scripts/desktop/windows-unicode-probe.mjs
 scripts/dev.mjs
 scripts/doctor.mjs
 scripts/inspect-audio.mjs

@@ -67,13 +67,21 @@ jobs:
           ditto "$mountpoint/ScoreCraft.app" "$install_path/ScoreCraft.app"
           node scripts/desktop/smoke.mjs "$install_path/ScoreCraft.app/Contents/MacOS/ScoreCraft" desktop-smoke-evidence
 
-      - name: Stage and package Windows app
+      - name: Stage Windows recognition engine
+        if: runner.os == 'Windows'
+        run: npm run desktop:stage:win
+
+      - name: Diagnose staged Windows JVM Unicode paths
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node scripts/desktop/windows-unicode-probe.mjs .desktop-stage/win32-x64/omr desktop-smoke-evidence/windows-unicode-probe.json
+          if ($LASTEXITCODE -ne 0) { Write-Warning "Windows Unicode diagnostic exited with $LASTEXITCODE"; exit 0 }
+
+      - name: Package Windows app
         id: windows-package
         if: runner.os == 'Windows'
-        run: |
-          npm run desktop:stage:win
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run desktop:package:win:installer
+        run: npm run desktop:package:win:installer
 
       - name: Smoke test the app from the portable ZIP
         if: runner.os == 'Windows'
@@ -84,7 +92,7 @@ jobs:
           "Windows ANSI code page: $acp" | Tee-Object -FilePath desktop-smoke-evidence/windows-code-page.txt
           $archives = @(Get-ChildItem -Path desktop-release -Filter '*.zip' -File)
           if ($archives.Count -ne 1) { throw 'Expected one Windows desktop ZIP' }
-          $installPath = Join-Path $env:RUNNER_TEMP 'ScoreCraft smoke install'
+          $installPath = Join-Path $env:RUNNER_TEMP '谱间 安装'
           Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $installPath
           $apps = @(Get-ChildItem -Path $installPath -Filter ScoreCraft.exe -File -Recurse)
           if ($apps.Count -ne 1) { throw 'Expected one ScoreCraft.exe in the ZIP' }
