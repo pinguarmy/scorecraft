@@ -17,6 +17,7 @@ import {
 } from '../api/scorecraft';
 import type { Health, ScanJob, ScanResult } from '../api/scorecraft';
 import { scoreBounds } from './score-helpers';
+import { isDesktopApp, recognitionErrorMessage, recognitionUnavailableMessage } from './engine-guidance';
 import type { DocumentLibrary } from './useDocumentLibrary';
 import type { ScanJobsState } from './useScanJobs';
 import type { ToolsSection } from './useMobileTools';
@@ -76,6 +77,7 @@ export function useScoreOpening({
 }: Options) {
   const { ensureDocuments, librarySaver, libraryStates, recentRef, findPendingSnapshot } = library;
   const { refreshScans, deletedJobs, setRetryingJob } = scans;
+  const desktop = isDesktopApp();
 
   /** 中止上一个打开流程，返回本次流程的控制器和编号。 */
   function beginRequest() {
@@ -237,9 +239,7 @@ export function useScoreOpening({
         throw new Error(`文件超过后端上限 ${Math.round(health.limits.maxUploadBytes / 1024 / 1024)} MB。`);
       }
       if (health && !health.engine.available) {
-        throw new Error(
-          `本地 Audiveris 尚未就绪。${health.engine.detail || '请在终端执行 npm run setup:omr，然后重新启动服务。'} MusicXML 文件仍可直接导入。`,
-        );
+        throw new Error(recognitionUnavailableMessage(health, desktop));
       }
       setBusy('正在提交本地 Audiveris 识别…');
       const queued = await submitRecognition(file, controller.signal);
@@ -257,7 +257,8 @@ export function useScoreOpening({
       }
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
-        setNotice({ kind: 'error', text: e instanceof Error ? e.message : '导入失败，请重试。' });
+        const message = e instanceof Error ? e.message : '导入失败，请重试。';
+        setNotice({ kind: 'error', text: recognitionErrorMessage(message, desktop) });
       }
     } finally {
       if (generation.current === token) setBusy('');
@@ -295,7 +296,10 @@ export function useScoreOpening({
       }
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
-        setNotice({ kind: 'error', text: `跳过封面重试失败：${e instanceof Error ? e.message : String(e)}` });
+        setNotice({
+          kind: 'error',
+          text: `跳过封面重试失败：${recognitionErrorMessage(e instanceof Error ? e.message : String(e), desktop)}`,
+        });
       }
     } finally {
       if (generation.current === token) setBusy('');

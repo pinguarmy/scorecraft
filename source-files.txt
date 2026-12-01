@@ -220,6 +220,7 @@ src/styles/10-follow-ups.css
 src/styles/index.css
 tests/browser.ts
 tests/e2e/cursor.spec.ts
+tests/e2e/engine-guidance.spec.ts
 tests/e2e/excerpt-count-in.spec.ts
 tests/e2e/follow-cover.spec.ts
 tests/e2e/follow-ups.spec.ts
