@@ -210,8 +210,8 @@ async function verifyVendorApp(stage, nativeArch, appHash) {
   await verifyMachO(join(stage, bundle, 'Contents/MacOS/Audiveris'), nativeArch);
 }
 
-async function verifyRuntime(stage, target, nativeArch) {
-  await verifyJavaRuntime(target, join(stage, javaHome));
+async function verifyRuntime(stage, target, nativeArch, requireSourceNotice = true) {
+  await verifyJavaRuntime(target, join(stage, javaHome), { requireSourceNotice });
   await checkBundleLinks(join(stage, javaHome));
   for (const relativeFile of [java, libjvm]) {
     const file = join(stage, relativeFile);
@@ -249,7 +249,7 @@ async function verifyExisting(stage, manifest, [nativeArch, , appHash, pristineC
     await checkBundleLinks(appDir);
     await verifyConfig(appDir, manifest.audiverisOmissions ? omittedCfgHash : pristineCfgHash);
     if (manifest.audiverisOmissions) await assertJaiCoreOmitted(appDir);
-    await verifyRuntime(stage, `darwin-${manifest.arch}`, nativeArch);
+    await verifyRuntime(stage, `darwin-${manifest.arch}`, nativeArch, !!manifest.java.sourceAsset);
     engine = await readEngine(stage, nativeArch);
   }
   for (const [path, expected] of [
@@ -296,7 +296,11 @@ async function main() {
     audiveris: { ...dmg, source: audiverisSource, license: audiverisLicense },
     englishModel: { ...model, license: tessdataLicense },
   };
-  const previousManifest = { ...legacyManifest, java: javaDistribution(targetName) };
+  const javaReceipt = javaDistribution(targetName);
+  const priorJavaReceipt = { ...javaReceipt };
+  delete priorJavaReceipt.sourceAsset;
+  const preNoticeManifest = { ...legacyManifest, java: priorJavaReceipt };
+  const previousManifest = { ...legacyManifest, java: javaReceipt };
   const manifest = { ...previousManifest, audiverisOmissions };
   const canonicalOutput = resolve(output);
   if (dirname(canonicalOutput) === canonicalOutput) throw new Error('Refusing to stage at filesystem root');
@@ -314,7 +318,7 @@ async function main() {
       if (error.code !== 'ENOENT') throw error;
     });
     const markerContent = entry?.isFile() ? await readFile(marker, 'utf8') : null;
-    replaceManifest = [legacyManifest, previousManifest].find(
+    replaceManifest = [legacyManifest, preNoticeManifest, previousManifest].find(
       (oldManifest) => markerContent === `${JSON.stringify(oldManifest, null, 2)}\n`,
     );
     await verifyExisting(outputPath, replaceManifest ?? manifest, target);

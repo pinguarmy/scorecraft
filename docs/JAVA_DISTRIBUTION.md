@@ -1,27 +1,41 @@
 # Java runtime and corresponding source
 
-ScoreCraft 0.7.0 packages Eclipse Temurin 25.0.3+9 (OpenJDK) on macOS Apple silicon, macOS Intel, Windows x64 and Linux x64. Java runs Audiveris locally. The installer includes the runtime, so the app does not download Java at startup. The runtime keeps the vendor's copyright, warranty and third-party license notices in `omr/java/legal/`, including `java.base/LICENSE` and `java.base/ASSEMBLY_EXCEPTION`.[5][6]
+ScoreCraft 0.7.0 includes OpenJDK 25.0.3+9 to run Audiveris locally. macOS (Apple silicon and Intel) and Linux x64 use Eclipse Temurin. Windows x64 uses the Microsoft Build of OpenJDK. The app does not download Java at startup. The packaged runtime retains its copyright, warranty and third-party notices in `omr/java/legal/`, including `java.base/LICENSE` and `java.base/ASSEMBLY_EXCEPTION`.[5][13][14]
 
-## Download or rebuild
+## Source downloads
 
-Download **`ScoreCraft-Temurin-25.0.3+9-corresponding-source.tar.gz`** from the [ScoreCraft v0.7.0 release](https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0), next to the installers. The source download is separate, free, and does not require a vendor account or request. Check it against the release's `SHA256SUMS` before extracting.
+Download the archive that matches your platform from the [ScoreCraft v0.7.0 release](https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0), next to the installers. No vendor request or account is needed. Check the archive against the release's `SHA256SUMS` before extracting.
 
-The archive contains:
+| Platform | Corresponding source archive |
+| --- | --- |
+| macOS or Linux | `ScoreCraft-Temurin-25.0.3+9-corresponding-source.tar.gz` |
+| Windows | `ScoreCraft-Microsoft-OpenJDK-25.0.3+9-corresponding-source.tar.gz` |
 
-- Adoptium's full `OpenJDK25U-jdk-sources_25.0.3_9.tar.gz` release asset, tied to OpenJDK revision `cda0a1776184913ea2359ccb7c074004cc72190e` (`jdk-25.0.3+9_adopt`). It includes HotSpot, the Java modules, bundled library sources such as FreeType and zlib, interfaces, build scripts and `doc/building.md`. It is not the class-library-only `src.zip`.[5][6]
-- Temurin's build and packaging scripts at `a612825ee82a20ac872d60958c349854c1f29a8e`, including the trust-store source and generation scripts; and the Adoptium Jenkins pipeline snapshot for the recorded `v2026.04.01` release branch at `564ca22ec41f71df2cb6dd6774383fec6212abca`.[7][8]
-- The four original JRE metadata files and software bills of materials. The metadata names the source and build-script commits, the JRE hash, and the exact configure and make invocations. `PROVENANCE.json` gives the download URLs and SHA-256 hashes of all input files.[5][7]
-- GNU GCC 14.2.0 source for the Linux `libgcc` and `libstdc++` runtime code. Adoptium's Linux build metadata identifies the toolchain and static linking; the runtime keeps the GCC license and exception in `legal/java.base/gcc.md`. The toolchain recipes are in the OpenJDK `make/devkit` and Adoptium `pipelines/build/devkit` directories.[5][8][9] The GCC Runtime Library Exception covers eligible combinations of its runtime library with independently licensed code.[10]
+### Eclipse Temurin on macOS and Linux
 
-Start with the nested OpenJDK archive's `doc/building.md` and the Temurin build archive's `README.md`. Pick the metadata for your platform to identify the boot JDK, toolchain and build arguments. Paths in the metadata refer to Adoptium's machines; replace them with your local paths. Adoptium also publishes Linux x64 verification instructions covering the toolchain and binary comparison.[7][11]
+- Adoptium's full release source archive matches OpenJDK revision `cda0a1776184913ea2359ccb7c074004cc72190e` (`jdk-25.0.3+9_adopt`). It includes HotSpot, Java modules, interfaces, bundled library sources such as FreeType and zlib, build scripts and `doc/building.md`. It is not the class-library-only `src.zip`.[5][6]
+- The exact Temurin build and packaging scripts are from `a612825ee82a20ac872d60958c349854c1f29a8e`, including the trust-store source and generation scripts. The Adoptium Jenkins pipeline snapshot is from release branch `v2026.04.01` at `564ca22ec41f71df2cb6dd6774383fec6212abca`.[7][8]
+- The three original JRE metadata files and software bills of materials record the binary hash, source and build commits, and exact configure and make invocations. `PROVENANCE.json` records the packaged JREs and the URLs and SHA-256 hashes of all source inputs.[5][7]
+- The archive also includes GNU GCC 14.2.0 sources for the `libgcc` and `libstdc++` runtime code identified in Linux's JRE legal notices and build metadata. Linux's JRE preserves the GCC license and Runtime Library Exception in `legal/java.base/gcc.md`. The toolchain recipes are in OpenJDK's `make/devkit` and Adoptium's `pipelines/build/devkit` directories.[5][8][9] The GCC Runtime Library Exception applies to eligible combinations of its runtime library with independently licensed code.[10]
+
+Start with the nested OpenJDK archive's `doc/building.md` and the Temurin build archive's `README.md`. Pick the metadata for your platform to identify the boot JDK, toolchain and build arguments. Replace the paths from Adoptium's build machines with your local paths. Adoptium also documents Linux x64 toolchain setup and binary comparison.[7][11]
+
+### Microsoft Build of OpenJDK on Windows
+
+The JDK is the complete official Microsoft Windows x64 ZIP, with all vendor files unchanged. ScoreCraft adds its own source notice alongside them. Microsoft's official FAQ answers “How are these binaries licensed?” with “General Public License 2.0 with Classpath Exception (GPLv2+CE).” The Microsoft C/C++ runtime DLLs remain with that original JDK distribution. ScoreCraft does not extract them for use in another JVM.[13][14] Microsoft's separate Visual Studio redistributable terms apply to separately acquired or redistributed Visual C++ runtime files.[12]
+
+The archive contains the full Microsoft release source at `7a05ec815bae26c959a47577a4490630822712a1`. The shipped JDK's `release` file identifies that revision as `SOURCE=".:git:7a05ec815bae"` and identifies Microsoft build `13877124`. `PROVENANCE.json` records the official binary and source URLs, hashes and the FAQ license statement. The exact source tree includes the Microsoft patch index, OpenJDK compilation and installation recipes (`configure`, `Makefile`, `make/`), and the Windows build instructions in `doc/building.md`.[13][14][15]
+
+The shipped JVM identifies Visual Studio 2022 version 17.14. Start with a JDK 24 boot compiler, the compatible Windows SDK, and the Windows instructions in `doc/building.md`. Configure a release build, then run `make images`; the `jdk` image is the runtime folder ScoreCraft stages. Microsoft describes its builds as following the Adoptium build scripts, but the Windows ZIP does not identify a separate build-wrapper revision or the exact CI flags. These instructions are not a claim that a local build reproduces Microsoft's signed files byte for byte.[15][16]
 
 ## Release checklist
 
-1. Assemble the asset at packaging time with `node scripts/desktop/java-distribution-source.mjs <release-asset-dir>`. The command checks each input against a pinned SHA-256 hash and matches each platform's upstream metadata to the packaged runtime and source revisions. `SCORECRAFT_OMR_CACHE` optionally supplies previously downloaded inputs; the same checks apply. Use a fresh output directory or move the prior asset aside before assembling a new one.
-2. Publish the source archive and its checksum on the same public release page as all corresponding binary downloads. Verify the public downloads and keep the matching source accessible for as long as the binaries are offered. A distributor using a different download page should provide equivalent source access there as well. This follows GPLv2 §3(a) and its final paragraph on equivalent access. It does not use a written offer or pass through someone else's offer.[1]
-3. Keep the original Java licenses, exceptions, copyright and warranty notices. Java is a separate executable and the app launches it for OCR. For the Windows bundle, preserve the original unmodified Microsoft runtime DLLs and verify separate Visual C++ redistribution rights. The OpenJDK license does not grant those rights.[1][12]
+1. Assemble both source archives at packaging time with `node scripts/desktop/java-distribution-source.mjs <release-asset-dir>`. The command verifies inputs against pinned SHA-256 hashes. It matches each Temurin JRE's upstream metadata to the packaged artifact and source revision, and checks that the exact Microsoft source archive contains the license and build recipes. `SCORECRAFT_OMR_CACHE` optionally supplies previously downloaded inputs. Use a fresh output directory so the script does not overwrite existing assets.
+2. Publish both archives and their checksums on the same public release page as the corresponding binaries. Verify the public downloads and keep the exact source available for as long as the binaries are offered. If you offer the binaries elsewhere, provide equivalent source access from that download location as well. This follows GPLv2 §3(a) and its final paragraph on equivalent access. Do not substitute a vendor email or a generic OpenJDK source ZIP.[1]
+3. Preserve the vendor licenses, copyright and warranty notices. Java is a separate executable that ScoreCraft launches for OCR.[1]
 
-The Audiveris installers used as packaging inputs contain a different runtime: Azul Zulu 25.34+17 CRaC. The matching Azul license page offers source on request. Neither Azul's public API and package listings nor the public CRaC tags provide a verified complete source for that build. Stock OpenJDK source is not a substitute. ScoreCraft stages only the Audiveris application payload and replaces the Azul runtime with the separately pinned Temurin runtime.[2][3][4][5]
+The Audiveris installers used as packaging inputs include Azul Zulu 25.34+17 CRaC. Azul's matching license page offers source on request.[2] The Azul metadata API, package listings and public CRaC tags did not identify a verified complete source archive for this build.[3][4] ScoreCraft stages the Audiveris application payload separately and does not ship that Azul runtime.
+
 ## Sources
 
 [1] https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html — GNU GPL v2
@@ -36,3 +50,7 @@ The Audiveris installers used as packaging inputs contain a different runtime: A
 [10] https://www.gnu.org/licenses/gcc-exception-3.1.en.html — GCC Runtime Library Exception 3.1
 [11] https://adoptium.net/en-GB/docs/reproducible-verification-builds/reproduce-linux-x64 — Temurin reproducible builds on Linux x64
 [12] https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution — Microsoft Visual Studio 2022 distributable files
+[13] https://learn.microsoft.com/en-us/java/openjdk/faq — Microsoft OpenJDK FAQ: binary license
+[14] https://learn.microsoft.com/en-us/java/openjdk/older-releases — Microsoft OpenJDK 25.0.3 binary and source links
+[15] https://github.com/microsoft/openjdk-jdk25u/tree/release/jdk-25.0.3_9 — Microsoft OpenJDK release source and build recipes
+[16] https://learn.microsoft.com/en-us/java/openjdk/overview — Microsoft OpenJDK build and distribution overview

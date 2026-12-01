@@ -186,7 +186,8 @@ async function addNotices(root) {
     join(licenses, 'Audiveris-SOURCE.txt'),
     `Audiveris ${VERSION} (AGPL-3.0)\nCorresponding Audiveris source: ${APP_SOURCE}\n` +
       `Official Windows x64 installer: ${MSI.url}\nSHA-256: ${MSI.sha256}\n` +
-      'Bundled Temurin Java runtime notices: ../java/legal/\nDependency notices are preserved in the upstream jars under ../app/.\n',
+      'Bundled Java notices: ../java/legal/ and ../java/SCORECRAFT-SOURCE.txt\n' +
+      'Dependency notices are preserved in the upstream jars under ../app/.\n',
   );
 }
 

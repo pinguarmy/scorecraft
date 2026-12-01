@@ -15,11 +15,27 @@ export const JAVA_BUILD_COMMIT = 'a612825ee82a20ac872d60958c349854c1f29a8e';
 export const JAVA_UPSTREAM_DOWNLOAD = `https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${encodeURIComponent(JAVA_VERSION)}`;
 export const JAVA_SOURCE_RELEASE = 'https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0';
 export const JAVA_SOURCE_ASSET = `ScoreCraft-Temurin-${JAVA_VERSION}-corresponding-source.tar.gz`;
-const sourceNotice =
-  `Eclipse Temurin ${JAVA_VERSION} (OpenJDK)\n\n` +
-  'See legal/java.base/LICENSE and ASSEMBLY_EXCEPTION for license terms, exceptions and warranty disclaimer.\n' +
-  `Get the corresponding source code and build scripts from the ScoreCraft release:\n${JAVA_SOURCE_RELEASE}\n` +
-  `Download: ${JAVA_SOURCE_ASSET}\n`;
+export const WINDOWS_JAVA_SOURCE_ASSET = `ScoreCraft-Microsoft-OpenJDK-${JAVA_VERSION}-corresponding-source.tar.gz`;
+const windowsJava = {
+  vendor: 'Microsoft',
+  version: JAVA_VERSION,
+  name: 'microsoft-jdk-25.0.3-windows-x64.zip',
+  sha256: 'ba3ce9fa6ebb921eccda29b08c2bad26b5f8839080931096c73f306e0dd9856f',
+  url: 'https://aka.ms/download-jdk/microsoft-jdk-25.0.3-windows-x64.zip',
+  sourceRelease: JAVA_SOURCE_RELEASE,
+  sourceAsset: WINDOWS_JAVA_SOURCE_ASSET,
+  sourceCommit: '7a05ec815bae26c959a47577a4490630822712a1',
+};
+
+function javaSourceNotice(asset) {
+  const product = asset.vendor === 'Microsoft' ? 'Microsoft Build of OpenJDK' : 'Eclipse Temurin';
+  return (
+    `${product} ${JAVA_VERSION} (OpenJDK)\n\n` +
+    'See legal/java.base/LICENSE and ASSEMBLY_EXCEPTION for license terms, exceptions and warranty disclaimer.\n' +
+    `Get the corresponding source code and build scripts from the ScoreCraft release:\n${JAVA_SOURCE_RELEASE}\n` +
+    `Download: ${asset.sourceAsset}\n`
+  );
+}
 const targets = new Map([
   [
     'darwin-arm64',
@@ -30,16 +46,13 @@ const targets = new Map([
     ['x64_mac', 'tar.gz', 'Darwin', 'x86_64', '594bf4e7d15b622157a54915de7e458c208e3363d61a5e488d8abfbda9aff3e5'],
   ],
   [
-    'win32-x64',
-    ['x64_windows', 'zip', 'Windows', 'x86_64', 'a183e7280220ad5f6fe94ecbf025a5f10fc5797a0b18c600ed8f813c8158c530'],
-  ],
-  [
     'linux-x64',
     ['x64_linux', 'tar.gz', 'Linux', 'x86_64', '487ad434d8b121ae3902d5ad9cb830cd8e1f75fefad6e2ba80f89d60e3db95d7'],
   ],
 ]);
 
 export function javaDistribution(target) {
+  if (target === 'win32-x64') return { ...windowsJava };
   const asset = targets.get(target);
   if (!asset) throw new Error(`Unsupported Java runtime target: ${target}`);
   const [suffix, extension, , , sha256] = asset;
@@ -92,22 +105,26 @@ export async function fetchJavaAsset(asset, destination) {
   });
 }
 
-export async function verifyJavaRuntime(target, javaHome) {
+export async function verifyJavaRuntime(target, javaHome, { requireSourceNotice = true } = {}) {
   const asset = javaDistribution(target);
-  const [, , os, arch] = targets.get(target);
+  const windows = target === 'win32-x64';
+  const [, , os, arch] = windows ? [null, null, 'Windows', 'x86_64'] : targets.get(target);
   const release = new Set((await readFile(join(javaHome, 'release'), 'utf8')).split(/\r?\n/));
   for (const field of [
     `IMPLEMENTOR="${asset.vendor}"`,
-    `IMPLEMENTOR_VERSION="Temurin-${JAVA_VERSION}"`,
+    `IMPLEMENTOR_VERSION="${windows ? 'Microsoft-13877124' : `Temurin-${JAVA_VERSION}`}"`,
     `JAVA_RUNTIME_VERSION="${JAVA_VERSION}-LTS"`,
-    `SOURCE=".:git:${JAVA_SOURCE_COMMIT.slice(0, 12)}"`,
-    `BUILD_SOURCE="git:${JAVA_BUILD_COMMIT}"`,
+    `SOURCE=".:git:${asset.sourceCommit.slice(0, 12)}"`,
+    ...(asset.buildCommit ? [`BUILD_SOURCE="git:${asset.buildCommit}"`] : []),
     `OS_NAME="${os}"`,
     `OS_ARCH="${arch}"`,
   ]) {
     if (!release.has(field)) throw new Error(`Unexpected Java release metadata for ${target}: missing ${field}`);
   }
-  if ((await readFile(join(javaHome, 'SCORECRAFT-SOURCE.txt'), 'utf8')) !== sourceNotice) {
+  if (
+    requireSourceNotice &&
+    (await readFile(join(javaHome, 'SCORECRAFT-SOURCE.txt'), 'utf8')) !== javaSourceNotice(asset)
+  ) {
     throw new Error(`Missing or invalid Java source notice for ${target}`);
   }
   const java = target === 'win32-x64' ? 'java.exe' : 'java';
@@ -118,6 +135,7 @@ export async function verifyJavaRuntime(target, javaHome) {
     'lib/modules',
     'legal/java.base/LICENSE',
     'legal/java.base/ASSEMBLY_EXCEPTION',
+    ...(windows ? ['bin/msvcp140.dll', 'bin/vcruntime140.dll', 'bin/vcruntime140_1.dll', 'bin/ucrtbase.dll'] : []),
   ]) {
     const entry = await stat(join(javaHome, file));
     if (!entry.isFile() || !entry.size || (file === 'bin/java' && !(entry.mode & 0o111))) {
@@ -131,7 +149,7 @@ export async function installJavaRuntime(target, destination, scratch) {
   if (!isAbsolute(destination) || !isAbsolute(scratch) || (await fileIfPresent(destination))) {
     throw new Error('Java installation requires absolute paths and a new Java Home destination');
   }
-  const work = await mkdtemp(join(scratch, 'temurin-'));
+  const work = await mkdtemp(join(scratch, 'java-'));
   try {
     const archive = join(work, asset.name);
     await fetchJavaAsset(asset, archive);
@@ -143,9 +161,9 @@ export async function installJavaRuntime(target, destination, scratch) {
       timeout: 120_000,
       windowsHide: true,
     });
-    const root = join(extracted, `jdk-${JAVA_VERSION}-jre`);
+    const root = join(extracted, `jdk-${JAVA_VERSION}${target === 'win32-x64' ? '' : '-jre'}`);
     const javaHome = target.startsWith('darwin-') ? join(root, 'Contents', 'Home') : root;
-    await writeFile(join(javaHome, 'SCORECRAFT-SOURCE.txt'), sourceNotice, { flag: 'wx' });
+    await writeFile(join(javaHome, 'SCORECRAFT-SOURCE.txt'), javaSourceNotice(asset), { flag: 'wx' });
     await verifyJavaRuntime(target, javaHome);
     await rename(javaHome, destination);
     console.log(`Staged ${asset.vendor} ${asset.version} (${target}, SHA-256 ${asset.sha256})`);
