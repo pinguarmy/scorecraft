@@ -11,6 +11,7 @@ import { ENGLISH_MODEL_SHA256, ENGLISH_MODEL_URL } from '../setup-audiveris.mjs'
 import { buildWindowsLauncher } from './build-windows-launcher.mjs';
 import { audiverisOmissions, omitJaiCoreFromApp } from './jai-omission.mjs';
 import { installJavaRuntime, javaDistribution } from './java-distribution.mjs';
+import { buildWindowsAudiverisOverlay, windowsAudiverisOverlay } from './patch-win-audiveris.mjs';
 
 const exec = promisify(execFile);
 const VERSION = '5.11.0';
@@ -32,6 +33,8 @@ const MODEL_LICENSE = {
 const CACHE_DIR = fileURLToPath(new URL('../../.tools/downloads/', import.meta.url));
 const JAVA = 'java/bin/java.exe';
 const LAUNCHER = 'bin/scorecraft-omr.exe';
+const VENDOR_APP_JAR = 'app/audiveris.jar';
+const VENDOR_APP_SHA256 = '47d8e482d6566ebb64d5e8bd121f6a381ca8cef27521000b861885a19413b428';
 const TARGET = 'win32-x64';
 const MARKER = 'stage.json';
 
@@ -135,7 +138,7 @@ async function stageApp(root, destination) {
       return `app/${match[1]}`;
     });
   if (
-    classpath[0] !== 'app/audiveris.jar' ||
+    classpath[0] !== VENDOR_APP_JAR ||
     new Set(classpath).size !== classpath.length ||
     !classpath.some((entry) => /^app\/tesseract-.*-windows-x86_64\.jar$/.test(entry)) ||
     !classpath.some((entry) => /^app\/leptonica-.*-windows-x86_64\.jar$/.test(entry))
@@ -174,6 +177,9 @@ async function addNotices(root) {
     join(licenses, 'Audiveris-SOURCE.txt'),
     `Audiveris ${VERSION} (AGPL-3.0)\nCorresponding Audiveris source: ${APP_SOURCE}\n` +
       `Official Windows x64 installer: ${MSI.url}\nSHA-256: ${MSI.sha256}\n` +
+      'The unmodified upstream audiveris.jar is loaded after a Windows profile compatibility JAR.\n' +
+      'The source and build script for that JAR are in the corresponding ScoreCraft v0.7.0 source release:\n' +
+      'https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0\n' +
       'Bundled Java notices: ../java/legal/ and ../java/SCORECRAFT-SOURCE.txt\n' +
       'Dependency notices are preserved in the upstream jars under ../app/.\n',
   );
@@ -219,6 +225,13 @@ async function main() {
     const engine = await stageApp(upstream, appRoot);
     await installJavaRuntime(TARGET, join(appRoot, 'java'), workspace);
     await verifyJava(appRoot);
+    const overlayPath = await buildWindowsAudiverisOverlay(appRoot, engine.classpath);
+    const overlay = await requireFile(appRoot, overlayPath);
+    const vendorJar = await requireFile(appRoot, VENDOR_APP_JAR);
+    if ((await hashFile(vendorJar)) !== VENDOR_APP_SHA256) {
+      throw new Error('The original Audiveris JAR changed while staging the compatibility overlay');
+    }
+    engine.classpath.unshift(overlayPath);
     await buildWindowsLauncher(appRoot);
     const launcher = await requireFile(appRoot, LAUNCHER);
     await assertPe64(launcher);
@@ -232,6 +245,13 @@ async function main() {
       englishModel: MODEL,
       java: javaDistribution(TARGET),
       launcher: { path: LAUNCHER, sha256: await hashFile(launcher) },
+      audiverisOverlay: {
+        path: overlayPath,
+        sha256: await hashFile(overlay),
+        vendorJar: VENDOR_APP_JAR,
+        vendorJarSha256: VENDOR_APP_SHA256,
+        source: windowsAudiverisOverlay,
+      },
       audiverisOmissions,
     };
     await writeFile(join(appRoot, MARKER), `${JSON.stringify(marker, null, 2)}\n`);

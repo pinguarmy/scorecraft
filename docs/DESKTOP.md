@@ -20,7 +20,7 @@
 npm run desktop:stage:mac
 npm run desktop:package:mac
 # Intel Mac：两个命令均加 -- x64
-# Windows x64 安装程序和便携版：在 Windows 上构建（使用 Visual Studio C++ 构建工具和 Windows SDK）
+# Windows x64 安装程序和便携版：在 Windows 上构建（需要 Git、Visual Studio C++ 构建工具和 Windows SDK）
 npm run desktop:stage:win
 npm run desktop:package:win:installer
 # Ubuntu x64：在 Linux 上构建 .deb

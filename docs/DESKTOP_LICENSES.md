@@ -23,7 +23,7 @@ Audiveris 5.11.0 is AGPL-3.0-or-later.[2] The official release metadata pins the
 | Windows x64 | `Audiveris-5.11.0-windows-x86_64.msi` | `ac221b0d39a90e32b7f43dbf9f5d5a45ff8b5424076af21b65278955688dac71` |
 | Linux x64 | `Audiveris-5.11.0-ubuntu22.04-x86_64.deb` | `ae714594f40e54b1a4951fc3f914f08ae38fe5d07b7f2283b1a904fdb6e0a318` |
 
-The 5.11.0 tag is commit `9e1e55cd2746037d059345881c53e6a6754bffbd`.[7] ScoreCraft preserves the used application JARs and changes the payload only by omitting unused `jai-core-1.1.3.jar` and removing that entry from the generated classpath. The included ScoreCraft staging scripts and the OMR source archive record this repackaging step.
+The 5.11.0 tag is commit `9e1e55cd2746037d059345881c53e6a6754bffbd`.[7] ScoreCraft preserves the original application JARs it uses and omits the unused `jai-core-1.1.3.jar`. On Windows, one small additional AGPL JAR, `scorecraft-audiveris-compat.jar`, is loaded first. Its `WellKnowns` class uses the app's data, configuration and cache directories without relying on Windows Explorer to return a Documents folder. The matching source archives include the original source, the Windows patch and its build script; no original Audiveris JAR is rewritten.
 
 Sun's JAI terms are not AGPL. They require the legacy core and codec JARs together and add binary-only redistribution conditions.[11][12] ScoreCraft omits the unused legacy JAI implementation rather than accepting those conditions or trying to redistribute JAI source. The BSD-licensed `jai-imageio-core` and `jai-imageio-jpeg2000` components are different works and remain.
 

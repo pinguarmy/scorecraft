@@ -37,6 +37,7 @@ desktop/notices/LGPL-3.0.txt
 desktop/notices/Leptonica-BSD.txt
 desktop/notices/Tesseract-Apache-2.0.txt
 desktop/notices/apfloat-MIT.txt
+desktop/patches/audiveris-5.11.0-windows-profile.patch
 desktop/runtime-protocol.mjs
 desktop/windows-launcher.c
 desktop/windows-launcher.manifest
@@ -151,6 +152,7 @@ scripts/desktop/java-distribution.mjs
 scripts/desktop/notices-sources.mjs
 scripts/desktop/notices.mjs
 scripts/desktop/package.mjs
+scripts/desktop/patch-win-audiveris.mjs
 scripts/desktop/release-checksums.mjs
 scripts/desktop/smoke-checksums.mjs
 scripts/desktop/smoke.mjs

@@ -1,0 +1,21 @@
+--- a/app/src/main/java/org/audiveris/omr/WellKnowns.java
++++ b/app/src/main/java/org/audiveris/omr/WellKnowns.java
+@@ -456,6 +456,18 @@
+     //---------------------//
+     private static Path getFolderForWindows (FolderKind kind)
+     {
++        // ScoreCraft supplies its private recognizer directories in batch mode.
++        // Do not use the Windows shell to find Documents for an isolated run.
++        final String override = System.getProperty(switch (kind) {
++            case DATA -> "audiveris.data";
++            case CONFIG -> "audiveris.config";
++            case LOG -> "audiveris.cache";
++        });
++        if (override != null) {
++            final Path dir = Paths.get(override);
++            return (kind == FolderKind.LOG) ? dir.resolve("log") : dir;
++        }
++
+         // User Application Data
+         final String appdata = System.getenv("APPDATA");
+ 

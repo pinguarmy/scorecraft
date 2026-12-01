@@ -6,8 +6,11 @@ import path from 'node:path';
 import { bundledEngineOptions } from '../../desktop/engine-launch.mjs';
 
 const [omrArgument, reportArgument, ...extra] = process.argv.slice(2);
-if (process.platform !== 'win32' || !omrArgument || !reportArgument || extra.length) {
-  throw new Error('Usage (on Windows): node scripts/desktop/windows-unicode-probe.mjs <staged OMR dir> <report.json>');
+const requireAudiveris = extra.length === 1 && extra[0] === '--require-audiveris';
+if (process.platform !== 'win32' || !omrArgument || !reportArgument || (extra.length && !requireAudiveris)) {
+  throw new Error(
+    'Usage (on Windows): node scripts/desktop/windows-unicode-probe.mjs <staged OMR dir> <report.json> [--require-audiveris]',
+  );
 }
 
 const omr = await realpath(omrArgument);
@@ -216,8 +219,20 @@ const json = `${JSON.stringify(result, null, 2)}\n`;
 await mkdir(path.dirname(report), { recursive: true });
 await writeFile(report, json);
 console.log(json);
-if (!ansiCodePage || cases.some(({ passed }) => !passed)) {
-  console.warn(
-    'Windows Unicode probe found a mismatch or could not read the ACP. See its JSON report; packaged smoke remains required.',
-  );
+const unicodeFailed = !ansiCodePage || cases.some(({ passed }) => !passed);
+if (unicodeFailed) {
+  console.warn('Windows Unicode probe found a mismatch or could not read the ACP. See its JSON report.');
+}
+if (requireAudiveris) {
+  const help = audiveris.filter(({ flag, headless }) => flag === '-help' && headless !== false);
+  if (
+    unicodeFailed ||
+    help.length !== 3 ||
+    help.some(({ exitCode, stdout, stderr }) => exitCode !== 0 || !/Audiveris/i.test(`${stdout}\n${stderr}`))
+  ) {
+    console.error(
+      'Staged Windows recognition engine failed its Unicode or Audiveris startup check. See the JSON report.',
+    );
+    process.exitCode = 1;
+  }
 }

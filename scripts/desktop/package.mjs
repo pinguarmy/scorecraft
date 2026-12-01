@@ -128,6 +128,19 @@ async function checkEngine(stage, platform, arch, stageCommand) {
       ) {
         throw new Error('Missing or mismatched native Windows launcher receipt');
       }
+      const overlay = 'app/scorecraft-audiveris-compat.jar';
+      const vendorJar = 'app/audiveris.jar';
+      const receipt = marker.audiverisOverlay;
+      if (
+        classpath[0] !== path.join(omr, overlay) ||
+        classpath[1] !== path.join(omr, vendorJar) ||
+        receipt?.path !== overlay ||
+        receipt.vendorJar !== vendorJar ||
+        (await sha256(classpath[0])) !== receipt.sha256 ||
+        (await sha256(classpath[1])) !== receipt.vendorJarSha256
+      ) {
+        throw new Error('Missing or mismatched Windows Audiveris compatibility overlay');
+      }
     }
     const legacyJai = /^jai[-_](?:core|codec)[-_.].*\.jar$/i;
     if (

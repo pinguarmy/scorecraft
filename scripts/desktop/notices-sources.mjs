@@ -115,7 +115,8 @@ Use the actual staging implementation inside \`scorecraft/ScoreCraft-source.zip\
 1. Unpack the ScoreCraft source and follow \`scripts/desktop/stage-mac-omr.mjs\`, \`stage-win-omr.mjs\`, or \`stage-linux-omr.mjs\` for the target. Those scripts verify the pinned Audiveris installer and extract it in a private scratch directory.
 2. Each staging script calls \`omitJaiCoreFromApp\` from \`scripts/desktop/jai-omission.mjs\`. That script checks the audited Audiveris JAR, verifies the expected legacy JAI SHA-256, removes exactly the single \`jai-core-1.1.3.jar\` classpath line from \`Audiveris.cfg\`, and deletes exactly \`jai-core-1.1.3.jar\`.
 3. Preserve both \`jai-imageio-core-1.4.0.jar\` and \`jai-imageio-jpeg2000-1.4.0.jar\` unchanged. Do not modify any other JAR. The omission changes only the launcher configuration and removes the unused nonfree legacy JAI JAR.
-4. Keep the staging scripts' subsequent assertions and platform packaging steps. They confirm that legacy JAI is absent and that both ImageIO JARs remain.
+4. On Windows, the stager uses \`scripts/desktop/patch-win-audiveris.mjs\` and \`desktop/patches/audiveris-5.11.0-windows-profile.patch\` to build a separate AGPL compatibility JAR from the pinned upstream source. It lets Audiveris use ScoreCraft's writable folders when Explorer's Documents folder is unavailable. Keep it first on the Windows classpath, before the original Audiveris JAR.
+5. Keep the staged integrity checks and smoke tests. They confirm that legacy JAI is absent and both ImageIO JARs remain.
 
 No JAI source or binary is included in this source asset.
 
@@ -397,7 +398,14 @@ async function main() {
       ],
       omittedExactly: ['jai-core-1.1.3.jar'],
       preservedUnchanged: ['jai-imageio-core-1.4.0.jar', 'jai-imageio-jpeg2000-1.4.0.jar'],
-      otherJarModifications: 'None',
+      originalJarsModified: false,
+      windowsAdditionalJar: {
+        file: 'scorecraft-audiveris-compat.jar',
+        class: 'org.audiveris.omr.WellKnowns',
+        license: 'AGPL-3.0-or-later',
+        patch: 'desktop/patches/audiveris-5.11.0-windows-profile.patch',
+        build: 'scripts/desktop/patch-win-audiveris.mjs',
+      },
     },
     members: records.map((record) => ({
       path: record.path,

@@ -180,7 +180,7 @@ function pomCoordinates(entries) {
 }
 
 function selectionFor(jar) {
-  if (jar === 'audiveris.jar') return ['audiveris'];
+  if (jar === 'audiveris.jar' || jar === 'scorecraft-audiveris-compat.jar') return ['audiveris'];
   if (/^jai-core-1\.1\.3\.jar$/.test(jar)) return ['jaiLicense', 'jaiCopyright', 'jaiThirdParty', 'jaiDistribution'];
   if (/^apfloat-/.test(jar)) return ['apfloat'];
   if (/^bsaf-/.test(jar)) return ['lgpl21', 'header:bsaf'];
@@ -427,6 +427,7 @@ async function generate() {
       commit: AUDIVERIS_COMMIT,
       archive: `https://github.com/Audiveris/audiveris/archive/${AUDIVERIS_COMMIT}.tar.gz`,
       omittedUnusedNonfreeDependency: JAI_OMISSION,
+      ...(platform === 'win32' ? { windowsProfileCompatibilityOverlay: stage.audiverisOverlay } : {}),
     },
     nonJvmSourceAsset: `ScoreCraft-${packageJson.version}-omr-nonjvm-sources.zip`,
     java: stage.java || null,

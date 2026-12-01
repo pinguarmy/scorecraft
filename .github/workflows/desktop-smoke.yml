@@ -71,12 +71,18 @@ jobs:
         if: runner.os == 'Windows'
         run: npm run desktop:stage:win
 
-      - name: Diagnose staged Windows JVM Unicode paths
+      - name: Verify staged Windows JVM and recognizer paths
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          node scripts/desktop/windows-unicode-probe.mjs .desktop-stage/win32-x64/omr desktop-smoke-evidence/windows-unicode-probe.json
-          if ($LASTEXITCODE -ne 0) { Write-Warning "Windows Unicode diagnostic exited with $LASTEXITCODE"; exit 0 }
+        run: node scripts/desktop/windows-unicode-probe.mjs .desktop-stage/win32-x64/omr desktop-smoke-evidence/windows-unicode-probe.json --require-audiveris
+
+      - name: Save Windows startup diagnostics before packaging
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-staged-recognizer
+          path: desktop-smoke-evidence/windows-unicode-probe.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Package Windows app
         id: windows-package

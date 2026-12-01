@@ -4,3 +4,5 @@
 public/audio/piano/README -text -whitespace
 public/audio/instruments/UPSTREAM-* -text -whitespace
 desktop/notices/** -text -whitespace
+# Unified diffs include single-space context lines.
+desktop/patches/*.patch text eol=lf -whitespace

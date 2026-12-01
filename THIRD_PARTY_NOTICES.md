@@ -15,7 +15,7 @@ The installed app also carries ScoreCraft's source at `resources/scorecraft/.dat
 
 ## Audiveris and Java libraries
 
-Audiveris 5.11.0 is distributed under AGPL-3.0-or-later. The official 5.11.0 tag resolves to commit `9e1e55cd2746037d059345881c53e6a6754bffbd`.[2][7] ScoreCraft starts from the official release payload, preserves `audiveris.jar` and the other used JARs byte-for-byte, and removes the unused nonfree Sun JAI dependency described below.
+Audiveris 5.11.0 is distributed under AGPL-3.0-or-later. The official 5.11.0 tag resolves to commit `9e1e55cd2746037d059345881c53e6a6754bffbd`.[2][7] ScoreCraft starts from the official release payload, preserves `audiveris.jar` and the other used JARs byte-for-byte, and removes the unused nonfree Sun JAI dependency described below. Windows also ships `scorecraft-audiveris-compat.jar`, an AGPL-3.0-or-later build of the patched `WellKnowns` class that uses ScoreCraft's own data directories. Its upstream source, patch and build instructions are in the corresponding-source downloads.
 
 The OMR source archive includes the exact Audiveris source and source material for these copyleft or source-available components:
 
