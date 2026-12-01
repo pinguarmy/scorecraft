@@ -1,6 +1,95 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from './helpers/test';
-import { createAuthoredScoreXml } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureSoundDetails } from './helpers/workspace';
+
+test('switches the live instrument warning with the language and keeps the selected sound and practice settings', async ({
+  page,
+}) => {
+  const title = 'Current practice';
+  const part = 'Sound';
+  const filename = `${randomUUID()}-percussion.musicxml`;
+  // The drum kit supports the kick (GM 36) but not the cowbell (GM 56).
+  let noteIndex = 0;
+  const xml = createAuthoredScoreXml(title, {
+    parts: [{ id: 'P1', name: part }],
+  })
+    .replace('<work>', `<!-- ${filename} --><work>`)
+    .replace(
+      '</part-name>',
+      `</part-name>
+      <score-instrument id="P1-kick"><instrument-name>Kick</instrument-name></score-instrument>
+      <score-instrument id="P1-cowbell"><instrument-name>Cowbell</instrument-name></score-instrument>
+      <midi-instrument id="P1-kick"><midi-channel>10</midi-channel><midi-unpitched>37</midi-unpitched></midi-instrument>
+      <midi-instrument id="P1-cowbell"><midi-channel>10</midi-channel><midi-unpitched>57</midi-unpitched></midi-instrument>`,
+    )
+    .replace(/<pitch>.*?<\/pitch>\s*(<duration>4<\/duration>)/g, (_, duration: string) => {
+      const id = noteIndex++ === 0 ? 'P1-cowbell' : 'P1-kick';
+      return `<unpitched><display-step>C</display-step><display-octave>4</display-octave></unpitched>${duration}<instrument id="${id}"/>`;
+    });
+
+  await page.goto('/');
+  await page.getByLabel('Import score file').setInputFiles({
+    name: filename,
+    mimeType: 'application/xml',
+    buffer: Buffer.from(xml),
+  });
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('76');
+  await page.getByRole('spinbutton', { name: 'Loop end measure', exact: true }).fill('3');
+  await page.getByRole('button', { name: 'Loop these measures', exact: true }).click();
+  await page.getByRole('button', { name: 'Next measure', exact: true }).click();
+
+  const sound = await ensureSoundDetails(page);
+  await sound.getByRole('button', { name: /^Set instruments by part/ }).click();
+  const instrument = sound.locator('.part-instrument-field select');
+  await instrument.selectOption('drums');
+  const warning = sound.getByRole('status');
+  const englishWarning = `In ${part}, 1 notes have no supported GM percussion number`;
+  await expect(warning).toContainText(englishWarning);
+  await expect(instrument.locator('option:checked')).toHaveText('Electronic drums');
+  const position = page.getByRole('slider', { name: 'Playback position' });
+  await expect(position).toHaveValue('4');
+
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect(instrument.locator('option:checked')).toHaveText('电子鼓');
+  await expect(warning).toContainText(`${part}有 1 个音符缺少支持的 GM 打击乐编号`);
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await expect(instrument).toHaveAccessibleName(`声部乐器 ${part}`);
+  await expect(page.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('76');
+  await expect(page.getByRole('button', { name: '循环这几小节', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('spinbutton', { name: '循环结束小节', exact: true })).toHaveValue('3');
+  await expect(page.getByRole('slider', { name: '播放位置' })).toHaveValue('4');
+
+  await page.getByRole('combobox', { name: '语言' }).selectOption('en');
+  await expect(warning).toContainText(englishWarning);
+  await expect(instrument.locator('option:checked')).toHaveText('Electronic drums');
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('76');
+  await expect(page.getByRole('button', { name: 'Loop these measures', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(position).toHaveValue('4');
+
+  const activeRow = page.locator('.saved-document-list li:has(button.active)');
+  const docId = await activeRow.getAttribute('data-document-id');
+  expect(docId).toBeTruthy();
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/library/${docId}`)).json()).session)
+    .toMatchObject({ partInstruments: { P1: 'drums' }, tempo: 76, loop: true, loopEnd: 3, position: 4 });
+  await page.reload();
+  await page.locator(`.saved-document-list li[data-document-id="${docId}"] button`).click();
+  await ensureSoundDetails(page);
+  await expect(sound.getByLabel('Arrangement for the whole score').locator('option:checked')).toHaveText(
+    'Current arrangement',
+  );
+  await sound.getByRole('button', { name: /^Set instruments by part/ }).click();
+  await expect(instrument.locator('option:checked')).toHaveText('Electronic drums');
+  await expect(warning).toContainText(englishWarning);
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await expect(position).toHaveValue('4');
+});
 
 test.describe('Unsupported system language', () => {
   test.use({ locale: 'de-DE', timezoneId: 'UTC' });
