@@ -320,8 +320,13 @@ test('pause stop and a real tempo edit cancel pending music beyond the old count
     await clockAfter(page, started + 1.3);
     const after = (await events(page)).slice(before);
     expect(after.some((event) => event.type === 'sample')).toBeFalsy();
+    // The inspector logs start() calls, including clicks canceled before they can sound.
+    const canceledBeforeStart = after.filter(
+      (event) => event.type === 'square' && event.stoppedAt !== null && event.stoppedAt < event.scheduledAt,
+    );
+    expect(canceledBeforeStart.length, `${action} stops an already queued click before it sounds`).toBeGreaterThan(0);
     await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
-    checks.push({ action, scheduled: after, noLateMusic: true });
+    checks.push({ action, scheduled: after, canceledBeforeStart: canceledBeforeStart.length, noLateMusic: true });
   }
   await writeFile(
     `${out}/count-cancel-summary.json`,
