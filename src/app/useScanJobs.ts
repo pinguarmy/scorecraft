@@ -16,23 +16,25 @@ export function useScanJobs() {
   const [deleteJobId, setDeleteJobId] = useState<string | null>(null);
   const [deletingJob, setDeletingJob] = useState<string | null>(null);
   const [retryingJob, setRetryingJob] = useState<string | null>(null);
-  // Ignore late requests for original pages deleted during this session.
+  const latestRefresh = useRef(0);
+  // Ignore late list and original-page responses for scans deleted during this session.
   const deletedJobs = useRef(new Set<string>());
 
   const refreshScans = useCallback(async () => {
+    const requestId = ++latestRefresh.current;
     const requestedLocale = getLocale();
+    const isCurrent = () => requestId === latestRefresh.current && requestedLocale === getLocale();
     setScanBusy(true);
     setScanError('');
     try {
       const data = await listScanJobs();
-      if (requestedLocale !== getLocale()) return;
-      setScanJobs(data.jobs);
+      if (!isCurrent()) return;
+      setScanJobs(data.jobs.filter((job) => !deletedJobs.current.has(job.id)));
       setScanRetention(data.retentionDays);
     } catch (e) {
-      if (requestedLocale === getLocale())
-        setScanError(e instanceof Error ? e.message : t('Could not load archived scans.'));
+      if (isCurrent()) setScanError(e instanceof Error ? e.message : t('Could not load archived scans.'));
     } finally {
-      if (requestedLocale === getLocale()) setScanBusy(false);
+      if (isCurrent()) setScanBusy(false);
     }
   }, []);
 
