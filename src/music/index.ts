@@ -106,6 +106,31 @@ function pitchMidi(pitch: XmlElement): number {
   if (!(step in pitchClasses)) throw new Error(t('The score contains an invalid pitch.'));
   return (value(pitch, 'octave', 4) + 1) * 12 + pitchClasses[step] + value(pitch, 'alter');
 }
+
+/** Part-wide intervals at measure boundaries only. Numbered staves and mid-measure changes
+ * require applying attributes in musical order across voices, not XML document order. */
+function instrumentIntervals(part: XmlElement): Map<XmlElement, number> | undefined {
+  const changes = new Map<XmlElement, number>();
+  for (const measure of children(part, 'measure')) {
+    let atMeasureStart = true;
+    for (const el of children(measure)) {
+      if (el.tagName === 'note' || el.tagName === 'backup' || el.tagName === 'forward') atMeasureStart = false;
+      if (el.tagName !== 'attributes') continue;
+      for (const transpose of children(el, 'transpose')) {
+        if (!atMeasureStart || changes.has(measure) || transpose.hasAttribute('number') || first(transpose, 'double'))
+          return;
+        const chromatic = Number(text(first(transpose, 'chromatic'), 'NaN'));
+        const octave = first(transpose, 'octave-change');
+        const octaveChange = octave ? Number(text(octave, 'NaN')) : 0;
+        const interval = chromatic + 12 * octaveChange;
+        if (![chromatic, octaveChange, interval].every(Number.isSafeInteger)) return;
+        changes.set(measure, interval);
+      }
+    }
+  }
+  return changes;
+}
+
 export async function readScore(input: string | ArrayBuffer | Uint8Array, _filename?: string): Promise<Score> {
   const doc = parseXml(inputXml(input));
   const root = doc.documentElement!;
@@ -192,7 +217,12 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     const slurEvents: { scope: string; stream: string; beat: number; type: string }[] = [];
     let divisions = 1;
     let velocity = 84;
+    let instrumentInterval = 0;
+    const intervalsByMeasure = instrumentIntervals(partEl);
+    if (!intervalsByMeasure)
+      warn('Some parts use unsupported instrument transposition. Those parts play and export at written pitch.');
     children(partEl, 'measure').forEach((measureEl, measureIndex) => {
+      instrumentInterval = intervalsByMeasure?.get(measureEl) ?? instrumentInterval;
       const measureStart = measures[measureIndex].startBeat;
       let cursor = 0;
       let extent = 0;
@@ -209,8 +239,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             } else if (meter !== initialBeats)
               warn('The time signature changes. Measure boundaries are preserved; the metronome counts quarter notes.');
           }
-          if (first(el, 'transpose'))
-            warn('Transposing instruments play at written pitch; instrument transposition is not applied.');
         } else if (el.tagName === 'backup') cursor = Math.max(0, cursor - value(el, 'duration') / divisions);
         else if (el.tagName === 'forward') {
           cursor += value(el, 'duration') / divisions;
@@ -275,11 +303,12 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             continue;
           }
           const midi = percussion ?? pitchMidi(pitch!);
+          const interval = percussion === undefined ? instrumentInterval : 0;
           if (midi % 1) warn('Microtones play at the nearest semitone.');
           const ties = [...children(el, 'tie'), ...all(el, 'tied')];
           const tieStart = ties.some((t) => t.getAttribute('type') === 'start');
           const tieStop = ties.some((t) => t.getAttribute('type') === 'stop');
-          const tieKey = `${text(first(el, 'voice'), '1')}:${text(first(el, 'staff'), '1')}:${midi}`;
+          const tieKey = `${text(first(el, 'voice'), '1')}:${text(first(el, 'staff'), '1')}:${midi}:${interval}`;
           const prior = openTies.get(tieKey);
           const absolute = measureStart + start;
           const voice = text(first(el, 'voice'), '1');
@@ -308,6 +337,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
               beat: absolute,
               duration,
               midi: Math.max(0, Math.min(127, Math.round(midi))),
+              ...(interval ? { soundingMidi: Math.round(midi + interval) } : {}),
               velocity,
               ...(percussion !== undefined ? { percussion } : {}),
               ...(tieStart ? { tie: 'start' } : {}),

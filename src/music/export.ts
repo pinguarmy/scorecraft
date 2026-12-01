@@ -3,6 +3,7 @@ import type { Score } from './types';
 import { getPlaybackScore } from './playback';
 import { excerptScore } from './excerpt';
 import { renderPianoWav } from './piano-wav';
+import { playbackMidi } from './sounding-pitch';
 import { INSTRUMENTS, DEFAULT_INSTRUMENT, SUPPORTED_DRUM_NOTES, type InstrumentId } from './instruments';
 
 export type ExportOptions = {
@@ -149,7 +150,7 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
         if (drums && (percussion === undefined || !(SUPPORTED_DRUM_NOTES as readonly number[]).includes(drumKey)))
           continue;
         const noteChannel = drums ? 9 : channel;
-        const clampedMidi = drums ? drumKey : Math.max(0, Math.min(127, Math.round(note.midi + transpose)));
+        const clampedMidi = drums ? drumKey : playbackMidi(note, transpose);
         const velocity = Math.max(0, Math.min(127, Math.round(Number.isFinite(note.velocity) ? note.velocity : 84)));
         if (velocity === 0) continue; // Do not emit a zero-velocity Note On that could stop a sounding same-pitch note.
         const startTick = Math.max(0, Math.round(note.beat * TICKS_PER_BEAT));

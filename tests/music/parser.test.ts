@@ -100,6 +100,79 @@ test('transpose preserves IDs and corrects key and explicit accidental', async (
   assert.throws(() => transposeXml(original.xml, NaN), /transpos/i);
 });
 
+const clarinetInterval = '<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>';
+
+test('a part-wide MusicXML transposition persists until the next measure-boundary change', async () => {
+  const xml = wrap(
+    `<measure number="1">${attributes.replace('</attributes>', `${clarinetInterval}</attributes>`)}${note()}</measure>
+    <measure number="2">${note()}</measure>
+    <measure number="3"><attributes><transpose><chromatic>-2</chromatic><octave-change>-1</octave-change></transpose></attributes>${note()}</measure>
+    <measure number="4"><attributes><transpose><chromatic>0</chromatic></transpose></attributes>${note()}</measure>`,
+  )
+    .replace('</part-list>', '<score-part id="P2"><part-name>Piano</part-name></score-part></part-list>')
+    .replace(
+      '</score-partwise>',
+      `<part id="P2"><measure number="1">${attributes}${note()}</measure></part></score-partwise>`,
+    );
+  const score = await readScore(xml);
+  const pitches = (s: typeof score) => s.parts[0].notes.map(({ midi, soundingMidi }) => [midi, soundingMidi]);
+  assert.deepEqual(pitches(score), [
+    [60, 58],
+    [60, 58],
+    [60, 46],
+    [60, undefined],
+  ]);
+  assert.equal(score.parts[1].notes[0].midi, 60);
+  assert.equal(score.parts[1].notes[0].soundingMidi, undefined);
+  assert.ok(score.xml.includes(clarinetInterval));
+  assert.ok(!score.warnings.some((warning) => warning.includes('unsupported instrument transposition')));
+  assert.deepEqual(pitches(await readScore(score.xml)), pitches(score));
+
+  const corrected = await readScore(updateNoteXml(score.xml, score.parts[0].notes[0].id, 62));
+  assert.deepEqual(pitches(corrected)[0], [62, 60]);
+  assert.ok(corrected.xml.includes(clarinetInterval));
+});
+
+test('unsupported instrument transposition leaves the entire part at written pitch and warns', async () => {
+  for (const unsupported of [
+    '<transpose number="2"><chromatic>-2</chromatic></transpose>',
+    '<transpose><chromatic>0</chromatic><double/></transpose>',
+    '<transpose><chromatic>-1.5</chromatic></transpose>',
+    '<transpose><diatonic>-1</diatonic></transpose>',
+  ]) {
+    const score = await readScore(
+      wrap(
+        `<measure number="1">${attributes.replace('</attributes>', `${clarinetInterval}</attributes>`)}${note()}</measure>
+      <measure number="2"><attributes>${unsupported}</attributes>${note()}</measure>`,
+      ),
+    );
+    assert.deepEqual(
+      score.parts[0].notes.map((n) => [n.midi, n.soundingMidi]),
+      [
+        [60, undefined],
+        [60, undefined],
+      ],
+    );
+    assert.ok(score.warnings.some((warning) => warning.includes('unsupported instrument transposition')));
+  }
+  const midMeasure = await readScore(
+    wrap(`<measure number="1">${attributes}${note()}<attributes>${clarinetInterval}</attributes>${note()}</measure>`),
+  );
+  assert.ok(midMeasure.parts[0].notes.every((n) => n.soundingMidi === undefined));
+  assert.ok(midMeasure.warnings.some((warning) => warning.includes('unsupported instrument transposition')));
+});
+
+test('instrument transposition never shifts an explicitly mapped drum key', async () => {
+  const xml = wrap(
+    `<measure number="1">${attributes.replace('</attributes>', `${clarinetInterval}</attributes>`)}${note()}<note><unpitched><display-step>C</display-step><display-octave>4</display-octave></unpitched><duration>4</duration><instrument id="I1"/></note></measure>`,
+  ).replace('<midi-program>1</midi-program>', '<midi-unpitched>39</midi-unpitched>');
+  const [pitched, drum] = (await readScore(xml)).parts[0].notes;
+  assert.equal(pitched.soundingMidi, 58);
+  assert.equal(drum.midi, 38);
+  assert.equal(drum.percussion, 38);
+  assert.equal(drum.soundingMidi, undefined);
+});
+
 test('transposed scales use the target key spelling, including flats and octave boundaries', async () => {
   const source = wrap(
     `<measure number="1">${attributes.replace('<time>', '<key><fifths>0</fifths></key><time>')}${['C', 'D', 'E', 'F', 'G', 'A', 'B'].map((step) => note(step)).join('')}</measure>`,
