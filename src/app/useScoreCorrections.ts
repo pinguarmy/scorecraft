@@ -107,6 +107,7 @@ export function useScoreCorrections({
       const xml = editScoreMetadata(current.xml, { title: titleDraft, composer: composerDraft });
       const next = await readScore(xml, 'metadata.musicxml');
       if (scoreRef.current !== current) return;
+      if (xml !== current.xml) setUndo((items) => pushUndo(items, current.xml));
       activate(next, active.source, active.id, active.jobId, true);
       setNotice({
         kind: 'info',
