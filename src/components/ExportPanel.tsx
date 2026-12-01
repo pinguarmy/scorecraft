@@ -8,9 +8,11 @@ type Props = {
   exporter: ScoreExport;
   loopStart: number;
   loopEnd: number;
+  allPartsMuted: boolean;
+  onHearAllParts: () => void;
 };
 
-export function ExportPanel({ score, exporter, loopStart, loopEnd }: Props) {
+export function ExportPanel({ score, exporter, loopStart, loopEnd, allPartsMuted, onHearAllParts }: Props) {
   const { exportScope, exporting } = exporter;
   return (
     <details id="export-settings" className="practice-disclosure export-settings">
@@ -42,6 +44,16 @@ export function ExportPanel({ score, exporter, loopStart, loopEnd }: Props) {
             : t('Whole-score exports use the current repeat setting.')}{' '}
           {t('MusicXML always includes the whole score.')}
         </p>
+        {allPartsMuted && (
+          <div className="practice-silent-warning">
+            <span role="status">
+              {t('MIDI and WAV will contain no notes. MusicXML still includes the whole score.')}
+            </span>
+            <button className="text-button" type="button" onClick={onHearAllParts}>
+              {t('Unmute all parts')}
+            </button>
+          </div>
+        )}
         <div className="export-buttons">
           <button disabled={!score || exporting} onClick={() => void exporter.exportScore('xml')}>
             MusicXML<span>{t('Full score')}</span>

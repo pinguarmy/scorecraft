@@ -68,6 +68,8 @@ export const t = createTranslator({
   'Load a score to start practicing': '载入乐谱后开始练习',
   'End loop': '结束循环',
   'All parts are muted. You won’t hear any notes during playback.': '全部声部已静音，播放将没有乐谱声音。',
+  'MIDI and WAV will contain no notes. MusicXML still includes the whole score.':
+    '所有声部均已静音，导出的 MIDI 和 WAV 都没有音符。MusicXML 仍包含整首乐谱。',
   'Unmute all parts': '恢复全部声部',
   Tools: '工具',
   'Count-in: {count} beat left. Start at measure {measure}.': '预备拍 · 还剩 {count} 拍。第 {measure} 小节开始。',
