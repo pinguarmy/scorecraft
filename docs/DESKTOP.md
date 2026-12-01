@@ -44,7 +44,7 @@ SCORECRAFT_MAC_SIGNING=release npm run desktop:package:mac -- arm64
 # For an Intel build, use x64 instead of arm64.
 ```
 
-Release mode requires signing and notarization. The app must carry Apple's notarization ticket, and the app copied from the final DMG must pass verification before the package can be promoted to a stable release.
+Release mode signs both the app and the final DMG, submits each to Apple for notarization and attaches Apple's ticket to each one. The app copied from the final DMG must pass verification before the package can be promoted to a stable release.
 
 ## Verify the package
 
@@ -54,6 +54,6 @@ Test the app from the final installer or archive, not the development server. St
 2. Import a real PDF and PNG offline. Check that the running recognizer comes from the app's `omr` directory and that both results contain pitched notes. The first scan must work without fetching a model.
 3. Export MusicXML, MIDI and WAV. Open the files and check for actual notes or audio.
 4. Open the license notices and matching source from inside the app. Test upgrades separately with a copy of a previous library.
-5. For a stable Mac release, verify the trusted Developer ID signature of the final app, Apple notarization, and Gatekeeper acceptance. Download each final DMG and test a normal first launch on its target architecture with macOS security settings unchanged. A local launch or an unsigned CI smoke test does not meet this requirement.
+5. For a stable Mac release, download each final DMG and verify the trusted Developer ID signatures and notarization tickets on both the disk image and its app. Check that Gatekeeper accepts the app and test a normal first launch on its target architecture with macOS security settings unchanged. A local launch or an unsigned CI smoke test does not meet this requirement.
 
 Windows distributors should sign with their own code-signing identity; a signature does not guarantee that SmartScreen will show no warnings. Before offering any binary, follow the [redistribution and source checklist](DESKTOP_LICENSES.md) and preserve the [third-party notices](../THIRD_PARTY_NOTICES.md).
