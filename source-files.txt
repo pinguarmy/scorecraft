@@ -311,6 +311,7 @@ tests/e2e/scan-review-journey.spec.ts
 tests/e2e/scan-review-paging.spec.ts
 tests/e2e/transposing-instrument.spec.ts
 tests/e2e/update.spec.ts
+tests/e2e/workbench-text-contrast.spec.ts
 tests/e2e/workspace-flow.spec.ts
 tests/e2e/workspace.spec.ts
 tests/music/app-score-xml.test.ts
