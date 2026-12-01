@@ -31,7 +31,12 @@ test('active listening and loop settings stay visible with a safe silence recove
   for (const part of ['Right hand', 'Left hand'])
     await page.getByRole('button', { name: `Mute Piano · ${part}`, exact: true }).click();
   await expect(page.locator('.practice-state')).toContainText(/All parts are muted/);
-  await page.getByRole('button', { name: 'Unmute all parts', exact: true }).click();
+  const exports = page.locator('details.export-settings');
+  await exports.locator('summary').click();
+  await expect(exports).toContainText('MIDI and WAV will contain no notes. MusicXML still includes the whole score.');
+  await expect(exports.getByRole('button', { name: /^MusicXML/ })).toBeEnabled();
+  await exports.getByRole('button', { name: 'Unmute all parts', exact: true }).click();
+  await expect(exports).not.toContainText('will contain no notes');
   await expect(page.getByRole('button', { name: 'Unmute Piano · Right hand', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Unmute Piano · Left hand', exact: true })).toHaveCount(0);
   await page.screenshot({ path: `${out}/desktop.png`, fullPage: false });

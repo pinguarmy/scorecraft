@@ -534,7 +534,14 @@ export default function App() {
               currentMeasureIndex={currentMeasureIndex}
               corrections={corrections}
             />
-            <ExportPanel score={score} exporter={exporter} loopStart={loopStart} loopEnd={loopEnd} />
+            <ExportPanel
+              score={score}
+              exporter={exporter}
+              loopStart={loopStart}
+              loopEnd={loopEnd}
+              allPartsMuted={summary.allPartsMuted}
+              onHearAllParts={practice.hearAllParts}
+            />
           </div>
         </aside>
       </div>

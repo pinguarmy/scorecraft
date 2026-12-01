@@ -140,11 +140,12 @@ export function LibrarySidebar(props: Props) {
               )}
             </div>
           )}
-          <ul className="saved-document-list">
+          <ul className="saved-document-list" aria-busy={!props.sessionReady}>
             {found.visible.map((item) => (
               <li key={item.id} data-document-id={item.id}>
                 <button
                   className={activeDocumentId === item.id ? 'recent-item active' : 'recent-item'}
+                  disabled={!props.sessionReady}
                   aria-label={t('Open score: {title}', { title: item.title })}
                   aria-describedby={detail(item) ? `score-detail-${item.id}` : undefined}
                   aria-current={activeDocumentId === item.id ? 'true' : undefined}
