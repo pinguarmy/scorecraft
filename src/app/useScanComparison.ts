@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchJobScore, validJobId } from '../api/scorecraft';
+import { ApiError, fetchJobScore, validJobId } from '../api/scorecraft';
 import { readScore } from '../music';
 import type { Score } from '../music';
 import { compareWithScan } from './scan-diff';
 import type { ScanComparison } from './scan-diff';
 
-type Loaded = { jobId: string; scan: Score | null };
+type Loaded = { jobId: string; scan: Score } | { jobId: string; failure: 'unavailable' | 'failed' };
 
 export type ScanComparisonState =
-  { status: 'none' } | { status: 'loading' } | { status: 'unavailable' } | ({ status: 'ready' } & ScanComparison);
+  | { status: 'none' }
+  | { status: 'loading' }
+  | { status: 'unavailable' }
+  | { status: 'failed'; retry: () => void }
+  | ({ status: 'ready' } & ScanComparison);
 
 /**
  * Compare the open score with the unedited recognition result the local server keeps for a scan.
@@ -25,10 +29,17 @@ export function useScanComparison(jobId: string | undefined, reviewing: boolean,
     if (!needsFetch || !jobId) return;
     const controller = new AbortController();
     void (async () => {
-      const scan = await fetchJobScore(jobId, controller.signal)
-        .then(({ data }) => readScore(data, 'scan-result.musicxml'))
-        .catch(() => null);
-      if (!controller.signal.aborted) setLoaded({ jobId, scan });
+      try {
+        const { data } = await fetchJobScore(jobId, controller.signal);
+        const scan = await readScore(data, 'scan-result.musicxml');
+        if (!controller.signal.aborted) setLoaded({ jobId, scan });
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setLoaded({
+            jobId,
+            failure: error instanceof ApiError && [404, 410].includes(error.status) ? 'unavailable' : 'failed',
+          });
+      }
     })();
     return () => controller.abort();
   }, [needsFetch, jobId]);
@@ -36,7 +47,10 @@ export function useScanComparison(jobId: string | undefined, reviewing: boolean,
   return useMemo<ScanComparisonState>(() => {
     if (!usable || !score) return { status: 'none' };
     if (loaded?.jobId !== jobId) return { status: reviewing ? 'loading' : 'none' };
-    if (!loaded.scan) return { status: 'unavailable' };
+    if ('failure' in loaded)
+      return loaded.failure === 'failed'
+        ? { status: 'failed', retry: () => setLoaded(null) }
+        : { status: 'unavailable' };
     return { status: 'ready', ...compareWithScan(loaded.scan, score) };
   }, [usable, score, loaded, jobId, reviewing]);
 }

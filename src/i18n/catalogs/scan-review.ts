@@ -6,6 +6,8 @@ export const t = createTranslator({
   'Compare the current pitches with the retained scan result. Check the original page to decide which note is correct.':
     '这里对比的是当前音高和本机保留的识别音高。请对照原稿判断哪个音是对的。',
   'Comparing with the scan result…': '正在与扫描结果比对…',
+  'Could not read the scan result. Your edits are unchanged.': '未能读取扫描结果。你对乐谱的修改仍然保留。',
+  'Retry comparison': '重新比对',
   'The scan result is no longer available, so changes cannot be compared. You can still practice and export the saved score.':
     '识别结果已不可用，无法比对差异。仍可继续练习并导出已保存的乐谱。',
   'No pitch differences from the scan result ({count} notes compared).':
