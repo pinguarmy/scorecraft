@@ -6,12 +6,14 @@ import { t as sizeText } from '../i18n/catalogs/library-size';
 import type { Score } from '../music';
 import type { LibrarySaveState } from '../practice/library';
 import { formatMiB } from '../practice/library-size';
-import type { Notice, Original } from '../app/types';
+import type { PdfPageRange } from '../api/scorecraft';
+import type { Notice, Original, RetryablePdf } from '../app/types';
 import type { LibraryItem, ResumeTarget } from '../app/library-items';
 import { isDesktopApp } from '../app/engine-guidance';
 import { downloadScoreBackup } from '../app/useScoreExport';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { Icon } from './Icon';
+import { PdfRangeRetry } from './PdfRangeRetry';
 import { ResumePractice } from './ResumePractice';
 import '../styles/library-size.css';
 
@@ -46,6 +48,7 @@ type Props = {
   onShowLibrary: () => void;
   notice: Notice;
   onDismissNotice: () => void;
+  onRetryPages: (job: RetryablePdf, range: PdfPageRange) => void;
   busy: string;
   onCancelWaiting: () => void;
   original: Original | null;
@@ -142,7 +145,18 @@ export function ScoreDesk(props: Props) {
       {score && props.metadata.editing && <MetadataForm metadata={props.metadata} />}
       {props.notice && (
         <div className={`notice ${props.notice.kind}`} role={props.notice.kind === 'error' ? 'alert' : 'status'}>
-          <span>{props.notice.text}</span>
+          <div className="notice-body">
+            <span>{props.notice.text}</span>
+            {props.notice.failedPdf && (
+              <PdfRangeRetry
+                key={props.notice.failedPdf.id}
+                job={props.notice.failedPdf}
+                initiallyOpen={!!props.notice.failedPdf.pageRange}
+                disabled={!!props.busy}
+                onRetry={props.onRetryPages}
+              />
+            )}
+          </div>
           <button className="icon-button" aria-label={t('Dismiss notice')} onClick={props.onDismissNotice}>
             <Icon name="close" size={14} />
           </button>

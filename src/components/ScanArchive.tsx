@@ -1,8 +1,10 @@
 import { t } from '../i18n/catalogs/library-ui';
 import { getLocale } from '../i18n/runtime';
 import { useState } from 'react';
-import type { ScanJob } from '../api/scorecraft';
+import type { PdfPageRange, ScanJob } from '../api/scorecraft';
+import type { RetryablePdf } from '../app/types';
 import type { ScanJobsState } from '../app/useScanJobs';
+import { PdfRangeRetry } from './PdfRangeRetry';
 
 const statusLabels: Record<ScanJob['status'], string> = {
   queued: 'Queued',
@@ -14,6 +16,7 @@ const statusLabels: Record<ScanJob['status'], string> = {
 /** Offer to skip a PDF cover if recognition could not find a staff. */
 const canRetryWithoutCover = (job: ScanJob) =>
   job.status === 'error' &&
+  !job.pageRange &&
   /\.pdf$/i.test(job.originalName || '') &&
   /(?:五线谱|staff|staves|regular\s*staff)/i.test(job.message || '');
 
@@ -21,11 +24,12 @@ type Props = {
   scans: ScanJobsState;
   onOpenScan: (job: ScanJob) => void;
   onRetryWithoutCover: (job: ScanJob) => void;
+  onRetryPages: (job: RetryablePdf, range: PdfPageRange) => void;
   onDeleteScan: (job: ScanJob) => void;
 };
 
 /** Recognition jobs whose originals are still available from the local server. */
-export function ScanArchive({ scans, onOpenScan, onRetryWithoutCover, onDeleteScan }: Props) {
+export function ScanArchive({ scans, onOpenScan, onRetryWithoutCover, onRetryPages, onDeleteScan }: Props) {
   const { scanJobs, scanBusy, scanError, scanRetention, deleteJobId, setDeleteJobId, deletingJob, retryingJob } = scans;
   const [scanOpen, setScanOpen] = useState(false);
 
@@ -83,6 +87,13 @@ export function ScanArchive({ scans, onOpenScan, onRetryWithoutCover, onDeleteSc
                 <small>
                   {new Date(job.createdAt).toLocaleDateString(getLocale(), { month: 'long', day: 'numeric' })}
                 </small>
+                {job.pageRange && (
+                  <small>
+                    {job.pageRange.start === job.pageRange.end
+                      ? t('Original PDF page {page}', { page: job.pageRange.start })
+                      : t('Original PDF pages {start}–{end}', job.pageRange)}
+                  </small>
+                )}
                 {job.message && <p className="scan-message">{job.message}</p>}
                 {canRetryWithoutCover(job) && (
                   <button
@@ -92,6 +103,9 @@ export function ScanArchive({ scans, onOpenScan, onRetryWithoutCover, onDeleteSc
                   >
                     {retryingJob === job.id ? t('Retrying without the cover…') : t('Skip page 1 and retry')}
                   </button>
+                )}
+                {job.status === 'error' && !!job.originalUrl && /\.pdf$/i.test(job.originalName || '') && (
+                  <PdfRangeRetry job={job} onRetry={onRetryPages} disabled={!!retryingJob} />
                 )}
                 <div className="scan-actions">
                   <button

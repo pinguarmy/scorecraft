@@ -6,15 +6,18 @@ import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmld
 import path from 'node:path';
 import { assertPlainPath } from './job-files.js';
 import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
+import { isPdfPageRange, type PdfPageRange } from './pdf-pages.js';
 export { localizeEngineMessage } from './engine-messages.js';
 
 export type EngineHealth = { available: boolean; name: 'Audiveris'; version?: string; detail?: string };
+export type RecognitionSelection =
+  { skipFirstPage: true; pageCount?: number; archive?: string } | { pageRange: PdfPageRange };
 export interface RecognitionEngine {
   health(): Promise<EngineHealth>;
   recognize(
     input: string,
     output: string,
-    options?: { skipFirstPage?: boolean; pageCount?: number; archive?: string },
+    options?: RecognitionSelection,
   ): Promise<{
     file: string;
     warnings: string[];
@@ -344,18 +347,23 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     async recognize(input, output, selection) {
       await mkdir(output, { recursive: true, mode: 0o700 });
       const args = ['-batch', '-constant', 'org.audiveris.omr.sig.inter.AbstractTimeInter.optionalTimes=6/4, 7/8, 6/2'];
-      if (selection?.skipFirstPage) {
-        if (!Number.isInteger(selection.pageCount) || selection.pageCount! < 2 || selection.pageCount! > 500)
+      const cover = selection && 'skipFirstPage' in selection ? selection : undefined;
+      const range = selection && 'pageRange' in selection ? selection.pageRange : undefined;
+      if (cover) {
+        if (!Number.isInteger(cover.pageCount) || cover.pageCount! < 2 || cover.pageCount! > 500)
           throw new Error(engineMessage('skipUnsafe'));
-        args.push('-sheets', `2-${selection.pageCount}`);
+        args.push('-sheets', `2-${cover.pageCount}`);
+      } else if (range) {
+        if (!isPdfPageRange(range)) throw new Error(engineMessage('rangeUnsafe'));
+        args.push('-sheets', range.start === range.end ? String(range.start) : `${range.start}-${range.end}`);
       }
       let archiveInput: string | undefined;
-      if (selection?.archive) {
+      if (cover?.archive) {
         // Audiveris saves .omr and its export next to the input archive despite
         // -output. Keep its disposable copy INSIDE the result directory.
-        await inspectRecognitionArchive(selection.archive);
+        await inspectRecognitionArchive(cover.archive);
         archiveInput = path.join(output, 'recovery.omr');
-        await writeFile(archiveInput, await readFile(selection.archive), { mode: 0o600, flag: 'wx' });
+        await writeFile(archiveInput, await readFile(cover.archive), { mode: 0o600, flag: 'wx' });
       } else args.push('-transcribe');
       args.push('-export', '-output', output, '--', archiveInput ?? input);
       const result = await invoke(args, options.timeoutMs ?? 5 * 60_000);
@@ -407,7 +415,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       const file = await findResult(output);
       if (!file) throw new Error(engineMessage('noExport'));
       const warnings = [engineMessage('proofread')];
-      if (selection?.skipFirstPage) warnings.unshift(engineMessage('manualSkip', selection.pageCount!));
+      if (cover) warnings.unshift(engineMessage('manualSkip', cover.pageCount!));
       const diagnostic = await failureLog(output, result.output);
       if (/Missing support for|Could not initialize TessBaseAPI|Failed loading language/.test(diagnostic))
         warnings.push(engineMessage('ocrWarning'));

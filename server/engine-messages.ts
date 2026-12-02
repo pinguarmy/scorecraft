@@ -1,5 +1,5 @@
 type Locale = 'en' | 'zh-CN';
-type Slot = 'number' | 'pages' | 'detail';
+type Slot = 'number' | 'pages' | 'range' | 'detail';
 type Entry = readonly [english: string, chinese: string, slot?: Slot];
 
 // The Chinese templates also identify messages in jobs saved before English became the default.
@@ -90,6 +90,17 @@ const catalog = {
     'Could not verify the page count. It is not safe to skip the first page.',
     '无法确认原稿页数，不能安全跳过第一页。',
   ],
+  rangeUnsafe: ['The selected PDF page range is invalid.', '所选的 PDF 页码范围无效。'],
+  selectedPage: [
+    'This scan used only page {value} of the original PDF. The full PDF is still available.',
+    '本次仅识别原 PDF 的第 {value} 页。完整 PDF 仍可查看。',
+    'number',
+  ],
+  selectedRange: [
+    'This scan used only pages {value} of the original PDF. The full PDF is still available.',
+    '本次仅识别原 PDF 的第 {value} 页。完整 PDF 仍可查看。',
+    'range',
+  ],
   autoSkip: [
     'Automatically skipped page 1 because it contains no detectable staff lines. Only pages 2–{value} were exported. Your original file is intact. Check that page 1 is a cover or blank page.',
     '已自动跳过未检测到五线谱的第 1 页，仅导出已完成识别的第 2–{value} 页。完整原稿保留，请对照原稿确认第一页确为封面或空白页。',
@@ -143,6 +154,7 @@ function renderKnown(message: string, entry: Entry, locale: Locale): string | un
     if (!message.startsWith(prefix) || !message.endsWith(suffix)) continue;
     let value = message.slice(prefix.length, message.length - suffix.length);
     if (slot === 'number' && !/^-?\d+$/.test(value)) continue;
+    if (slot === 'range' && !/^\d+–\d+$/.test(value)) continue;
     if (slot === 'pages') {
       const separator = source === 0 ? ', ' : '、';
       const pages = value.split(separator);

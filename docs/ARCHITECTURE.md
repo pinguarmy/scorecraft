@@ -25,10 +25,14 @@ An error boundary around the page offers a reload if rendering fails. Web Audio 
 | [app.ts](../server/app.ts) | Sets up request checks, API routes, static files and error handling. |
 | [request-guard.ts](../server/request-guard.ts) | Sets security headers and checks the Host and Origin of local requests. |
 | [job-store.ts](../server/job-store.ts) and [recognition-queue.ts](../server/recognition-queue.ts) | Store and recover scan jobs, queue recognition and deduplicate repeated uploads and retries. |
-| [routes/](../server/routes) | Handle uploads, retries that skip a cover page, job queries and deletion, health checks and licenses. |
+| [routes/](../server/routes) | Handle uploads, PDF retries, job queries and deletion, health checks and licenses. |
 | [library.ts](../server/library.ts) | Saves corrected scores and practice settings and detects conflicting saves. |
 | [static-files.ts](../server/static-files.ts) | Serves the built interface and sets caching and content security policies. |
 | [http-errors.ts](../server/http-errors.ts) | Maps errors to HTTP status codes and consistent responses. |
+
+PDF range retries use one-based, inclusive page numbers from the retained PDF. The service checks the range against the PDF itself, then passes it to Audiveris without cropping the file. Each range has its own recognition profile; repeating the same range can reuse an active or completed result but never an earlier failure. The full original remains available alongside the new scan.
+
+The range regression runs without Audiveris in CI. To also test the real engine, run `SCORECRAFT_REAL_OMR_TEST_BIN="$PWD/.tools/audiveris/launch" npx tsx --test tests/server/pdf-range.test.ts` after setting up Audiveris. The test builds a six-page fixture using invented front and back matter and the repository's public score, then inspects the exported score and the retained original.
 
 ## Storage and access
 
