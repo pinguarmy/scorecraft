@@ -459,8 +459,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             if (!initialTimeSeen) {
               initialBeats = meter;
               initialTimeSeen = true;
-            } else if (meter !== initialBeats)
-              warn('The time signature changes. Measure boundaries are preserved; the metronome counts quarter notes.');
+            } else if (meter !== initialBeats) warn('The time signature changes. Measure boundaries are preserved.');
           }
         } else if (el.tagName === 'backup') cursor = Math.max(0, cursor - value(el, 'duration') / divisions);
         else if (el.tagName === 'forward') {

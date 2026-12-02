@@ -1,8 +1,15 @@
-import type { Score } from './types';
+import type { Score, ScoreMeasure } from './types';
 
 /** Quarter-note BPM limits for score parsing, playback and practice controls. */
 export const TEMPO_MIN = 20;
 export const TEMPO_MAX = 400;
+
+/** Common compound meters group eighth notes in threes. Never infer a meter from a bar's length. */
+export function pulseQuarterBeats(meter: ScoreMeasure['meter']): number {
+  return meter?.denominator === 8 && (meter.numerator === 6 || meter.numerator === 9 || meter.numerator === 12)
+    ? 1.5
+    : 1;
+}
 
 export function clampTempo(bpm: number): number {
   return Math.max(TEMPO_MIN, Math.min(TEMPO_MAX, bpm));

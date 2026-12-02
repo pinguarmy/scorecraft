@@ -144,6 +144,74 @@ function harness(input = score) {
 const music = () => Clock.instance.sources;
 const clicks = () => Clock.instance.voices.filter((v) => v.type === 'square');
 
+for (const [numerator, pulses] of [
+  [6, 2],
+  [9, 3],
+  [12, 4],
+]) {
+  test(`${numerator}/8 counts and plays dotted quarters without moving the music entry`, async () => {
+    const duration = numerator / 2;
+    const h = harness({
+      ...score,
+      totalBeats: duration,
+      measures: [{ number: 1, startBeat: 0, duration, meter: { numerator, denominator: 8 } }],
+    });
+    try {
+      h.player.setMetronome(true);
+      h.player.setCountIn(true);
+      await h.player.play();
+      for (let time = 0.125; time <= duration; time += 0.125) h.tick(time);
+      const scheduled = clicks().map((click) => click.starts[0]);
+      assert.deepEqual(
+        { counts: h.counts, clicks: scheduled, entry: music()[0].starts[0] },
+        {
+          counts: [...Array.from({ length: pulses }, (_, i) => pulses - i), null],
+          clicks: Array.from({ length: 2 * pulses }, (_, i) => i * 0.75),
+          entry: duration / 2,
+        },
+      );
+      const frequencies = clicks().map((click) => click.frequency.value);
+      assert(frequencies[0] > frequencies[1]);
+      assert.deepEqual(frequencies.slice(pulses), frequencies.slice(0, pulses));
+    } finally {
+      h.close();
+    }
+  });
+}
+
+test('an eighth-note 6/8 pickup counts one third of a pulse and resets the live grid at each bar', async () => {
+  const meter = { numerator: 6, denominator: 8 };
+  const h = harness({
+    ...score,
+    totalBeats: 5.5,
+    measures: [
+      { number: 0, startBeat: 0, duration: 0.5, meter },
+      { number: 1, startBeat: 0.5, duration: 3, meter },
+      { number: 2, startBeat: 3.5, duration: 2, meter: { numerator: 2, denominator: 4 } },
+    ],
+  });
+  try {
+    h.player.setMetronome(true);
+    h.player.setCountIn(true);
+    await h.player.play();
+    assert.deepEqual(h.counts, [1 / 3]);
+    for (let time = 0.125; time <= 3; time += 0.125) h.tick(time);
+    assert.deepEqual(h.counts, [1 / 3, null]);
+    assert.equal(music()[0].starts[0], 0.25);
+    assert.deepEqual(
+      clicks().map((click) => click.starts[0]),
+      [0, 0.25, 0.5, 1.25, 2, 2.5],
+    );
+    const accent = clicks()[0].frequency.value;
+    assert.deepEqual(
+      clicks().map((click) => click.frequency.value === accent),
+      [true, true, true, false, true, false],
+    );
+  } finally {
+    h.close();
+  }
+});
+
 test('default remains immediate music without count-in', async () => {
   const h = harness();
   try {

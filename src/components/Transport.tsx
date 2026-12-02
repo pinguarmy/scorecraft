@@ -27,6 +27,14 @@ type Props = {
   onSkipMeasure: (direction: -1 | 1) => void;
 };
 
+// One or two eighths of a compound pulse are easier to count as thirds than as rounded decimals.
+function countLabel(remaining: number) {
+  const whole = Math.floor(remaining);
+  const fraction = Math.round((remaining - whole) * 1000);
+  if (fraction === 333 || fraction === 667) return `${whole || ''}${fraction === 333 ? '⅓' : '⅔'}`;
+  return remaining;
+}
+
 export function Transport(props: Props) {
   const { score, playback, currentMeasureIndex, tempo } = props;
   const { position, playing, audioState, audioMessage, countInRemaining, countInCancelled } = playback;
@@ -206,7 +214,7 @@ export function Transport(props: Props) {
               countInRemaining === 1
                 ? 'Count-in: {count} beat left. Start at measure {measure}.'
                 : 'Count-in: {count} beats left. Start at measure {measure}.',
-              { count: countInRemaining, measure: currentMeasureIndex + 1 },
+              { count: countLabel(countInRemaining), measure: currentMeasureIndex + 1 },
             )
           : countInCancelled
             ? t('Count-in canceled. Press play to start again.')

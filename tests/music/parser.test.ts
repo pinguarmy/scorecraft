@@ -261,9 +261,7 @@ test('pickup duration, tempo/time changes and repeats are honest', async () => {
     score.measures.map(({ tempo }) => tempo),
     [92, 120],
   );
-  assert.deepEqual(score.warnings, [
-    'The time signature changes. Measure boundaries are preserved; the metronome counts quarter notes.',
-  ]);
+  assert.deepEqual(score.warnings, ['The time signature changes. Measure boundaries are preserved.']);
 });
 
 test('mixed-denominator time signatures use every beats/beat-type pair for timing and tied corrections', async () => {
