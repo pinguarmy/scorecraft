@@ -4,7 +4,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { chmod, lstat, open, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { isValidDocId, sanitizeSession, UUID_RE, type RecentDocument } from '../src/practice/session.js';
+import {
+  isValidDocId,
+  sanitizeSession,
+  UUID_RE,
+  type PracticePreview,
+  type RecentDocument,
+} from '../src/practice/session.js';
 import { assertPlainPath, prepareDataRoot } from './job-files.js';
 
 const MAX_XML_BYTES = 8 * 1024 * 1024;
@@ -79,8 +85,10 @@ function sanitizeSaved(raw: unknown, id: string): RecentDocument {
   };
 }
 function metadata(document: SavedDocument) {
-  const { id, title, composer, source, jobId, opened, updatedAt, xmlBytes } = document;
-  return { id, title, composer, source, ...(jobId ? { jobId } : {}), opened, updatedAt, xmlBytes };
+  const { id, title, composer, source, jobId, opened, updatedAt, xmlBytes, session } = document;
+  const practicePreview: PracticePreview = { tempo: session.tempo };
+  if (session.loop) practicePreview.loop = { start: session.loopStart, end: session.loopEnd };
+  return { id, title, composer, source, ...(jobId ? { jobId } : {}), opened, updatedAt, xmlBytes, practicePreview };
 }
 export async function createLibraryRouter(options: { root: string; dataDir?: string }) {
   const prepared = await prepareDataRoot(

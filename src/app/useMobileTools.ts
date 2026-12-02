@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 
 /** Keep in sync with the narrow-screen breakpoint in the stylesheet. */
 const COMPACT_QUERY = '(max-width: 999px)';
+const STACKED_QUERY = '(max-width: 760px)';
 
 /** Async handlers need the current layout, not the layout from their first render. */
 export const isCompactLayout = () => window.matchMedia(COMPACT_QUERY).matches;
@@ -23,6 +24,7 @@ export const TOOLS_PANEL_ID = 'practice-tools';
 export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) {
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [compactLayout, setCompactLayout] = useState(isCompactLayout);
+  const [stackedLayout, setStackedLayout] = useState(() => window.matchMedia(STACKED_QUERY).matches);
   // Scan completion can call openTools from an earlier render. Read the current panel state.
   const openRef = useRef(false);
   openRef.current = mobileToolsOpen;
@@ -36,6 +38,13 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
       setCompactLayout(media.matches);
       if (!media.matches) setMobileToolsOpen(false);
     };
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia(STACKED_QUERY);
+    const update = () => setStackedLayout(media.matches);
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
@@ -142,6 +151,7 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
 
   return {
     compactLayout,
+    stackedLayout,
     mobileToolsOpen,
     setMobileToolsOpen,
     sheetOpen,

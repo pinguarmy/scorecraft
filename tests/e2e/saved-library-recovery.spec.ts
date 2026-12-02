@@ -41,21 +41,22 @@ test('closing a tab during a large score’s first save preserves the full score
   const title = `Delayed large score outbox reload ${Date.now()}`;
   const largeContent = originalXml(title, true);
 
-  // 1. Intercept PUT to hold it in-flight indefinitely
-  let releasePut!: () => void;
-  const putHeld = new Promise<void>((resolve) => {
-    releasePut = resolve;
-  });
-  let putStarted = false;
-
-  await page.route('**/api/library/**', async (route) => {
-    if (route.request().method() === 'PUT') {
-      putStarted = true;
-      await putHeld;
-      await route.continue();
-    } else {
-      await route.continue();
-    }
+  // Hold only this tab's first save at fetch. Releasing a routed PUT after close
+  // can let it reach the server, which tests a successful save instead of recovery.
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (
+        init?.method === 'PUT' &&
+        new URL(input instanceof Request ? input.url : String(input), location.href).pathname.startsWith(
+          '/api/library/',
+        )
+      ) {
+        document.documentElement.dataset.firstLibraryPut = 'pending';
+        return new Promise<Response>(() => {});
+      }
+      return fetch(input, init);
+    };
   });
 
   // 2. Import large score
@@ -68,11 +69,12 @@ test('closing a tab during a large score’s first save preserves the full score
   await expect(page.locator('.score-heading h2')).toHaveText(title);
 
   // Wait until the save has been queued into outbox and PUT started
-  await expect.poll(() => putStarted).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-first-library-put', 'pending');
 
   // 3. Close the page while request is pending (simulating tab crash/close/reload before completion)
   await page.close();
-  releasePut(); // Release intercepted route
+  const beforeRetry = await context.request.get('/api/library').then((response) => response.json());
+  expect(beforeRetry.documents.some((item: { title: string }) => item.title === title)).toBe(false);
 
   // 4. Open a new page in the same browser context (shares IndexedDB)
   page = await context.newPage();

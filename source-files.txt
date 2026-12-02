@@ -223,6 +223,7 @@ src/components/LibrarySidebar.tsx
 src/components/Masthead.tsx
 src/components/PassageBar.tsx
 src/components/PreviewLeaveDialog.tsx
+src/components/ResumePractice.tsx
 src/components/ReviewPanel.tsx
 src/components/ScanArchive.tsx
 src/components/ScoreDesk.tsx
@@ -280,7 +281,9 @@ src/styles/index.css
 src/styles/language-setting.css
 src/styles/library-discovery.css
 src/styles/library-size.css
+src/styles/resume-practice.css
 tests/browser.ts
+tests/e2e/contextual-resume.spec.ts
 tests/e2e/correction-history.spec.ts
 tests/e2e/cursor.spec.ts
 tests/e2e/engine-guidance.spec.ts

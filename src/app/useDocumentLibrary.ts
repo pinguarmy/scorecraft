@@ -1,6 +1,6 @@
 import { t } from '../i18n/catalogs/app';
 import { useCallback, useRef, useState } from 'react';
-import { loadDocuments, saveDocuments, upsertDocument } from '../practice/session';
+import { isValidDocId, loadDocuments, saveDocuments, upsertDocument } from '../practice/session';
 import type { RecentDocument } from '../practice/session';
 import {
   createLibrarySaver,
@@ -12,6 +12,8 @@ import {
 import type { LibrarySaveState, SavedDocumentMetadata } from '../practice/library';
 import { libraryXmlFit } from '../practice/library-size';
 import type { Notice } from './types';
+
+const LAST_OPEN_KEY = 'scorecraft.last-open.v1';
 
 /** Private browsing can block localStorage. Treat failed reads as empty. */
 const browserStorage = {
@@ -36,6 +38,10 @@ const browserStorage = {
  */
 export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
   const [recent, setRecent] = useState<RecentDocument[]>([]);
+  const [lastOpenedId, setLastOpenedId] = useState(() => {
+    const id = browserStorage.getItem(LAST_OPEN_KEY);
+    return isValidDocId(id) && id === id.trim() ? id : null;
+  });
   const [sessionReady, setSessionReady] = useState(false);
   const [savedDocuments, setSavedDocuments] = useState<SavedDocumentMetadata[]>([]);
   const [libraryError, setLibraryError] = useState<null | { text: () => string }>(null);
@@ -172,11 +178,26 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
 
   function clearHistory() {
     historySuppressed.current = true;
+    rememberOpened(null);
     persistRecent([]);
     setNotice({
       kind: 'info',
       text: t('Recent history cleared. Your saved scores and archived scans are unchanged.'),
     });
+  }
+
+  /** Store identity only, at score activation rather than on saves or playback ticks. */
+  function rememberOpened(id: string | null) {
+    try {
+      if (id) {
+        if (browserStorage.getItem(LAST_OPEN_KEY) !== id) browserStorage.setItem(LAST_OPEN_KEY, id);
+      } else {
+        localStorage.removeItem(LAST_OPEN_KEY);
+      }
+      setLastOpenedId(id);
+    } catch {
+      setLastOpenedId(null);
+    }
   }
 
   async function refreshLibrary() {
@@ -245,6 +266,8 @@ export function useDocumentLibrary(setNotice: (notice: Notice) => void) {
   return {
     recent,
     recentRef,
+    lastOpenedId,
+    rememberOpened,
     sessionReady,
     savedDocuments,
     libraryError: libraryError?.text() ?? '',

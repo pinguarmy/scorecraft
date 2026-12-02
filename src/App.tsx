@@ -9,8 +9,8 @@ import { transposeXml } from './music';
 import type { Score, ScoreNote } from './music';
 import { sanitizeSession } from './practice/session';
 import type { PracticeSession, RecentDocument } from './practice/session';
-import { buildLibraryItems, displaySource } from './app/library-items';
-import type { LibraryItem } from './app/library-items';
+import { buildLibraryItems, displaySource, savedPracticePreview } from './app/library-items';
+import type { LibraryItem, ResumeTarget } from './app/library-items';
 import { configurePlayer } from './app/player-config';
 import { measureIndexAt, practiceSummary, scoreBounds, tempoPresets } from './app/score-helpers';
 import type { ActiveDocument, Notice, Original } from './app/types';
@@ -114,7 +114,7 @@ export default function App() {
     setNotice,
   });
   const tools = useMobileTools(reviewRef);
-  const { compactLayout, mobileToolsOpen, setMobileToolsOpen, sheetOpen, openTools } = tools;
+  const { compactLayout, stackedLayout, mobileToolsOpen, setMobileToolsOpen, sheetOpen, openTools } = tools;
   const { health, healthError, refreshHealth } = useHealth();
   useEffect(() => {
     return () => {
@@ -221,6 +221,7 @@ export default function App() {
     }
     saveCurrent();
     if (!preserve) {
+      library.rememberOpened(id);
       setNoteLocation(null);
       setLibraryExpanded(false);
       setMobileToolsOpen(false);
@@ -379,6 +380,20 @@ export default function App() {
       ),
     [library.recent, library.savedDocuments, library.saveStates, library.librarySnapshots, scans.scanJobs],
   );
+  const lastOpened =
+    library.sessionReady && !score
+      ? libraryDocuments.find((item) => item.id === library.lastOpenedId && !item.scan)
+      : undefined;
+  const resumeTarget: ResumeTarget | undefined = lastOpened && {
+    item: lastOpened,
+    practice:
+      !library.draftStorageError && !library.libraryError
+        ? savedPracticePreview(
+            library.savedDocuments.find((item) => item.id === lastOpened.id)?.practicePreview,
+            library.librarySnapshots.current.get(lastOpened.id)?.session,
+          )
+        : undefined,
+  };
   const summary = practiceSummary({ score, solo, muted, loop, loopStart, loopEnd, transpose });
   const { baseTempo, slowTempo, fullTempo } = tempoPresets(score);
   const quickLoopLength = score ? Math.min(4, score.measures.length - currentMeasureIndex) : 0;
@@ -416,6 +431,8 @@ export default function App() {
           importButtonRef={importButton}
           onChooseFile={chooseFile}
           documents={libraryDocuments}
+          resumeTarget={stackedLayout ? resumeTarget : undefined}
+          opening={!!busy}
           activeDocumentId={activeDocumentId}
           libraryError={library.libraryError}
           draftStorageError={library.draftStorageError}
@@ -426,7 +443,7 @@ export default function App() {
           }}
           onOpenDocument={openLibraryItemSafely}
           onLoadDemo={loadDemoSafely}
-          hasRecent={library.recent.length > 0}
+          hasRecent={library.recent.length > 0 || !!library.lastOpenedId}
           onClearHistory={library.clearHistory}
           scans={scans}
           onOpenScan={openScanSafely}
@@ -449,6 +466,8 @@ export default function App() {
         <ScoreDesk
           inert={sheetOpen}
           score={score}
+          resumeTarget={!stackedLayout ? resumeTarget : undefined}
+          onResume={openLibraryItemSafely}
           source={source ? displaySource(source, activeRef.current?.jobId) : t('No score imported')}
           renderXml={renderXml}
           position={playback.position}

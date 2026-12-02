@@ -67,12 +67,16 @@ test('blocked browser draft storage allows previews without replacing saved scor
   }
   await expect(score).toBeEnabled();
   await expect(blocked.getByText('The local library is unavailable.', { exact: false })).toHaveCount(0);
+  const resume = blocked.locator('.resume-practice');
+  await expect(resume.getByRole('button', { name: 'Resume practice', exact: true })).toBeEnabled();
+  await expect(resume).not.toContainText('Saved practice');
   await blocked.getByRole('button', { name: 'Refresh my scores' }).click();
   await expect(blocked.getByText('Browser drafts are unavailable.', { exact: false })).toBeVisible();
 
   await score.click();
   await expect(blocked.getByRole('alert')).toHaveText('Test remote read outage');
-  await expect(blocked.locator('.score-heading h2')).not.toHaveText(title);
+  await expect(blocked.locator('.score-render-host')).toHaveCount(0);
+  await expect(blocked.getByRole('button', { name: 'Play', exact: true })).toBeDisabled();
   readUnavailable = false;
   await score.click();
   await expect(blocked.locator('.score-heading h2')).toHaveText(title);
