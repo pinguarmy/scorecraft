@@ -1,8 +1,30 @@
 import { randomUUID } from 'node:crypto';
+import type { RecentDocument } from '../../src/practice/session';
 import { expect, test, type Page } from './helpers/test';
 import { createAuthoredScoreXml } from './helpers/workspace';
 
 const key = 'scorecraft.last-open.v1';
+
+async function leaveDraft(page: Page, document: RecentDocument, knownUpdatedAt: number) {
+  await page.evaluate(
+    (entry) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('scorecraft-library-outbox', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('pending-documents', 'readwrite');
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+          tx.objectStore('pending-documents').put(entry);
+        };
+      }),
+    { id: document.id, document, revision: 100, knownUpdatedAt },
+  );
+}
 
 async function importScore(page: Page, title: string, composer: string, source: string) {
   const xml = createAuthoredScoreXml(title, { composer, measures: 16 }).replace(
@@ -50,11 +72,22 @@ test('resumes the last opened score, not the newest score, with saved context an
       return documents.find((item: { source: string }) => item.source === sources[0])?.practicePreview;
     })
     .toEqual({ tempo: 72, loop: { start: 9, end: 12 } });
+  await expect(page.locator('.library-save-status')).toHaveText('Saved to local library');
+  const id = await page.evaluate((name) => localStorage.getItem(name), key);
+  const saved: RecentDocument & { updatedAt: number } = await page.request
+    .get(`/api/library/${encodeURIComponent(id!)}`)
+    .then((response) => response.json());
   await page.close();
 
   for (const width of [1440, 390]) {
     page = await context.newPage();
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    if (width === 390) {
+      // Model the close-time no-op snapshot explicitly rather than relying on its race with browser shutdown.
+      await page.goto('/');
+      await expect(page.locator('.saved-document-list')).toHaveAttribute('aria-busy', 'false');
+      await leaveDraft(page, saved, saved.updatedAt);
+    }
     const documentGets: string[] = [];
     page.on('request', (request) => {
       if (request.method() === 'GET' && new URL(request.url()).pathname.startsWith('/api/library/'))
@@ -82,6 +115,11 @@ test('resumes the last opened score, not the newest score, with saved context an
 
   page = await context.newPage();
   await page.goto('/');
+  await expect(page.locator('.saved-document-list')).toHaveAttribute('aria-busy', 'false');
+  await leaveDraft(page, { ...saved, session: { ...saved.session, tempo: 68 } }, saved.updatedAt);
+  await page.reload();
+  await expect(button('继续练习')).toBeEnabled();
+  await expect(page.locator('.resume-practice')).not.toContainText(/(?:68|72) BPM/);
   await page.locator('.library-management > summary').click();
   await button('清除本地历史').click();
   expect(await page.evaluate((name) => localStorage.getItem(name), key)).toBeNull();

@@ -2,7 +2,7 @@
 import { t } from '../i18n/catalogs/app';
 import type { ScanJob } from '../api/scorecraft';
 import type { LibrarySaveState, SavedDocumentMetadata } from '../practice/library';
-import type { PracticePreview, RecentDocument } from '../practice/session';
+import type { PracticePreview, PracticeSession, RecentDocument } from '../practice/session';
 
 export type LibraryItemState = 'saved' | 'saving' | 'unsaved' | 'cached' | 'scan';
 
@@ -19,6 +19,14 @@ export type LibraryItem = {
 };
 
 export type ResumeTarget = { item: LibraryItem; practice?: PracticePreview };
+
+/** A pending snapshot may be a no-op from closing a tab. Label only settings the server confirms. */
+export function savedPracticePreview(saved?: PracticePreview, draft?: PracticeSession): PracticePreview | undefined {
+  if (!saved || !draft) return saved;
+  if (draft.tempo !== saved.tempo || draft.loop !== !!saved.loop) return undefined;
+  if (saved.loop && (draft.loopStart !== saved.loop.start || draft.loopEnd !== saved.loop.end)) return undefined;
+  return saved;
+}
 
 export const libraryItemStateLabels: Record<LibraryItemState, string> = {
   get saved() {

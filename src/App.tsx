@@ -9,7 +9,7 @@ import { transposeXml } from './music';
 import type { Score, ScoreNote } from './music';
 import { sanitizeSession } from './practice/session';
 import type { PracticeSession, RecentDocument } from './practice/session';
-import { buildLibraryItems, displaySource } from './app/library-items';
+import { buildLibraryItems, displaySource, savedPracticePreview } from './app/library-items';
 import type { LibraryItem, ResumeTarget } from './app/library-items';
 import { configurePlayer } from './app/player-config';
 import { measureIndexAt, practiceSummary, scoreBounds, tempoPresets } from './app/score-helpers';
@@ -385,8 +385,11 @@ export default function App() {
   const resumeTarget: ResumeTarget | undefined = lastOpened && {
     item: lastOpened,
     practice:
-      lastOpened.state === 'saved' && !library.draftStorageError && !library.libraryError
-        ? library.savedDocuments.find((item) => item.id === lastOpened.id)?.practicePreview
+      !library.draftStorageError && !library.libraryError
+        ? savedPracticePreview(
+            library.savedDocuments.find((item) => item.id === lastOpened.id)?.practicePreview,
+            library.librarySnapshots.current.get(lastOpened.id)?.session,
+          )
         : undefined,
   };
   const summary = practiceSummary({ score, solo, muted, loop, loopStart, loopEnd, transpose });
