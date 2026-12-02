@@ -1,5 +1,6 @@
 import { t } from '../i18n/catalogs/music';
 import { getLocale } from '../i18n/runtime';
+import type { ScorePart } from './types';
 import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';
 
 const MUSICXML_NAMESPACE = 'http://www.musicxml.org/ns/musicxml';
@@ -28,11 +29,32 @@ export function translatePartName(raw: string): string {
   });
 }
 
-/** The UI should still display an independent ordinal, since real source names may repeat. */
+/** Generic or missing names already use their part number. */
 export function displayPartName(raw: string, index: number): string {
   if (!Number.isSafeInteger(index) || index < 0) throw new Error(t('Part index must be a nonnegative integer.'));
   const name = raw.trim();
   return !name || GENERIC_NAME.test(name) ? t('Part {number}', { number: index + 1 }) : translatePartName(name);
+}
+
+/** Distinguish otherwise identical mixer rows and practice tracks without renaming the source score. */
+export function distinguishPartNames(parts: ScorePart[]): ScorePart[] {
+  const keys = parts.map((part) => part.name.normalize('NFC').toLowerCase());
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const key of keys) {
+    if (seen.has(key)) repeated.add(key);
+    seen.add(key);
+  }
+  return parts.map((part, i) =>
+    repeated.has(keys[i])
+      ? {
+          ...part,
+          get name() {
+            return `${t('Part {number}', { number: i + 1 })} · ${part.name}`;
+          },
+        }
+      : part,
+  );
 }
 
 function children(element: Element, name?: string): Element[] {

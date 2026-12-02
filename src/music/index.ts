@@ -3,7 +3,7 @@ import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Ele
 import { unzipSync } from 'fflate';
 import type { Score, ScoreNote, ScoreMeasure, ScoreMeter } from './types';
 import { buildRepeatPlayback } from './repeats';
-import { displayPartName } from './part-labels';
+import { displayPartName, distinguishPartNames } from './part-labels';
 import { scoreDetailWarningKeys } from './capabilities';
 import { clampTempo, TEMPO_MIN, TEMPO_MAX } from './tempo';
 import { transposeFifths } from './key-signature';
@@ -709,7 +709,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     },
     tempo,
     beatsPerMeasure: initialBeats,
-    parts,
+    parts: distinguishPartNames(parts),
     measures,
     totalBeats,
     get warnings() {
