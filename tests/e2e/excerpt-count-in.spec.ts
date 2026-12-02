@@ -118,6 +118,42 @@ test.beforeAll(async () => {
   await mkdir(out, { recursive: true });
 });
 
+test('same-named parts keep distinct solo controls and practice downloads when reopened', async ({ page }) => {
+  await page.goto('/');
+  const title = 'Two alto lines';
+  const parts = [
+    { id: 'high', name: 'Alto' },
+    { id: 'low', name: 'Alto' },
+  ];
+  const xml = createAuthoredScoreXml(title, { measures: 1, parts }).replace(
+    /(<part id="low">)([\s\S]*?)(<\/part>)/,
+    (_, start, body: string, end) => start + body.replaceAll('<step>C</step>', '<step>G</step>') + end,
+  );
+  await page
+    .getByLabel('Import score file')
+    .setInputFiles({ name: 'alto-lines.musicxml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  await ensureExportDetails(page);
+  for (const [i, pitch] of [60, 67].entries()) {
+    const label = `Part ${i + 1} · Alto`;
+    await page.getByRole('button', { name: `Solo ${label}`, exact: true }).click();
+    await expect(page.locator('.export-preview')).toContainText(`Only ${label}`);
+    const midi = await saveDownload(page, 'MIDI', `same-name-${i}.mid`);
+    expect(midi.filename).toContain(label);
+    expect(parseMidi(midi.bytes).tracks.flatMap((track) => track.noteOns.map((note) => note.pitch))).toEqual([pitch]);
+  }
+  const source = await saveDownload(page, 'MusicXML', 'same-name-source.musicxml');
+  expect(source.bytes.toString().match(/<part-name>Alto<\/part-name>/g)).toHaveLength(2);
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
+  await page.reload();
+  await page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Solo Part 2 · Alto', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
+  await expect(page.locator('.part-row').nth(1).locator('.part-name')).toHaveText('声部2 · 女低音（Alto）');
+});
+
 test('two singers get distinct, accurate MIDI and WAV exports of the same passage', async ({ page }) => {
   await page.goto('/');
   const title = 'Harbour Lights';
