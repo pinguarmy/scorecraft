@@ -1,0 +1,44 @@
+.resume-practice {
+  display: grid;
+  gap: 7px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.resume-kicker {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.resume-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(23px, 3.2vw, 37px);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.resume-detail {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.resume-practice > .button {
+  justify-self: start;
+  min-height: 44px;
+  margin-top: 6px;
+}
+.empty-score .resume-practice {
+  max-width: min(100%, 540px);
+  justify-items: center;
+  margin-bottom: 20px;
+}
+.empty-score .resume-practice > .button {
+  justify-self: center;
+}
+.library .resume-practice {
+  padding: 16px 14px;
+  border-inline-start: 2px solid var(--ink);
+  background: #fbfaf5;
+  margin: 12px 0 14px;
+}

@@ -130,6 +130,8 @@ test('session PATCH preserves exact XML and metadata, missing document is 404, c
     assert.equal(loaded.opened, 500);
     assert.equal(loaded.session.position, 62.25);
     assert.equal(loaded.session.tempo, 144);
+    const list = await fetch(`${f.base}/api/library`).then((r) => r.json());
+    assert.deepEqual(list.documents[0].practicePreview, { tempo: 144, loop: { start: 2, end: 18 } });
     const first = patch(f.base, 1, { session: { ...doc.session, position: 65 }, opened: 600 });
     const second = patch(f.base, 1, { session: { ...doc.session, position: 66 }, opened: 601 });
     assert((await Promise.all([first, second])).every((r) => r.status === 200));

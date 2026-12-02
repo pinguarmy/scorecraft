@@ -19,6 +19,9 @@ export type PracticeSession = {
   followEnabled?: boolean;
 };
 
+/** Small preview of saved settings, without XML or a live playhead. */
+export type PracticePreview = { tempo: number; loop?: { start: number; end: number } };
+
 export type RecentDocument = {
   id: string;
   title: string;

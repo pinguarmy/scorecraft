@@ -19,3 +19,14 @@ Starting point: `caee545` (December 2026). This review used public fixtures and 
 3. **Finding a changed note.** In **Review score**, choose **Locate** beside a scan difference. It selects that note in the editor and shows its beat on the page. On a narrow screen the tools close so you can see the score. **Restore** is a separate action: use it only if you want the pitch from the scan result. Tapping the engraving still seeks to a measure; it doesn't select individual noteheads.
 
 Checks include real Chromium, an Electron renderer, generated PDFs and controlled persistence failures. Small-viewport checks used browser emulation, not physical iOS hardware. This review does not change the macOS public-signing requirements in the [desktop guide](DESKTOP.md).
+
+## Returning to a rehearsal (baseline `ff74989`)
+
+The task was to come back to yesterday's passage, not just to open a file. We used a local library of nine synthetic scores, three with the same title. We rehearsed the oldest entry at 72 BPM in a loop spanning measures 9–12 and paused in measure 10. This was a browser walkthrough at 1440 × 900 and 390 × 844, not an observation of first-time musicians.
+
+| Task | What happened | Product decision |
+| --- | --- | --- |
+| Bring a score to the stand | MusicXML and MXL opened without scanning. A real Audiveris run on the public First Light PDF produced the same pitches, onsets and lengths for all 38 notes in the eight-measure reference score. It did not recover the reference's 88 BPM and warned that playback would start at 100. | Keep direct import, the sample and scan review. This one clean PDF is not a recognition accuracy benchmark. |
+| Repeat two bars slowly | First Light played measures 5–6 repeatedly at 66 BPM, and continued past them after leaving the loop. Selecting that passage meant entering two measure numbers; on the phone those fields were in a sheet that covered the notation. Tapping the score could seek, but could not select the passage. | Next, test whether choosing the two measures on the page makes practice easier without changing what an ordinary tap does. Keep the numeric controls for keyboard users. |
+| Recover the last passage in a fresh tab | The rehearsed piece remained ninth, below the initial viewport on both layouts. The first screen offered import and the sample. Search and the composer/filename distinguished the right copy **if** the musician remembered what to search for. | Prioritize identifying the last score on arrival, rather than rewriting the library or adding another save operation. |
+| Play after reopening | Once we selected the right copy, the cursor was already in measure 10, at 72 BPM with measures 9–12 looped. It stayed silent until Play. | Keep opening and starting audio separate. The saved rehearsal state already does its job. |
