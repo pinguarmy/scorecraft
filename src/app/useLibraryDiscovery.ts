@@ -4,7 +4,15 @@ import type { LibraryItem } from './library-items';
 /** Below this many scores the plain list is easier to scan than a search box. */
 export const SEARCH_THRESHOLD = 8;
 
-const fold = (value: string) => value.normalize('NFKC').toLocaleLowerCase().trim();
+const fold = (value: string) =>
+  value
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .normalize('NFD')
+    .replace(/(\p{Script=Latin})\p{Mark}+/gu, '$1')
+    // Recompose characters such as voiced kana so substring matching still distinguishes カ from ガ.
+    .normalize('NFC')
+    .trim();
 
 /**
  * Filter My scores by title, composer and source filename. Every word must match, in any order.
