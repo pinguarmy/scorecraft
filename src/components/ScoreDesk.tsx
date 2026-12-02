@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { t as sizeText } from '../i18n/catalogs/library-size';
 import type { Score } from '../music';
+import { effectiveTempo } from '../music/tempo';
 import type { LibrarySaveState } from '../practice/library';
 import { formatMiB } from '../practice/library-size';
 import type { PdfPageRange } from '../api/scorecraft';
@@ -70,6 +71,11 @@ type Props = {
 /** The score, its metadata, and controls for viewing it alongside the original. */
 export function ScoreDesk(props: Props) {
   const { score, original, reviewWarningCount } = props;
+  const writtenTempo = score?.measures[props.currentMeasureIndex]?.tempo;
+  const barTempo =
+    score && writtenTempo !== undefined
+      ? Number(effectiveTempo(writtenTempo, score.tempo, props.tempo).toFixed(2))
+      : props.tempo;
   const showReview = !!original || reviewWarningCount > 0;
   const noticeRef = useRef<HTMLDivElement>(null);
   const failedPdf = props.notice?.failedPdf;
@@ -215,7 +221,7 @@ export function ScoreDesk(props: Props) {
                 parts: score.parts.length,
               })}
             </span>
-            <span>{`${keyLabel} · ${props.tempo} BPM`}</span>
+            <span>{`${keyLabel} · ${barTempo} BPM`}</span>
           </div>
           <Suspense
             fallback={

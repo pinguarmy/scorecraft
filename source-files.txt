@@ -340,6 +340,7 @@ tests/e2e/workbench-text-contrast.spec.ts
 tests/e2e/workspace-flow.spec.ts
 tests/e2e/workspace.spec.ts
 tests/e2e/written-note-labels.spec.ts
+tests/e2e/written-tempo-playback.spec.ts
 tests/music/app-score-xml.test.ts
 tests/music/arrangements.test.ts
 tests/music/count-in.test.ts
@@ -364,6 +365,7 @@ tests/music/repeats.test.ts
 tests/music/source-encoding.test.ts
 tests/music/system-gap.test.ts
 tests/music/tied-correction.test.ts
+tests/music/written-tempo.test.ts
 tests/practice/app-library-items.test.ts
 tests/practice/app-library-titles.test.ts
 tests/practice/app-number-draft.test.ts

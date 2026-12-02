@@ -167,7 +167,7 @@ test('practice names preserve the mix and range with long or unsafe score metada
   const options = { tempo: 90, transpose: -2, mutedParts: [score.parts[1].id], measureRange: { start: 2, end: 2 } };
   const title = 'NUL.' + '合唱🎼'.repeat(110) + '/?\u0001';
   const parts = [{ ...score.parts[0], name: 'Al/to\\:*?"<>|\n\u202E' }, score.parts[1]];
-  const result = describePracticeExport({ title, parts }, options);
+  const result = describePracticeExport({ ...score, title, parts }, options);
   const filename = `${result.filename}.wav`;
   assert.ok(Buffer.byteLength(filename) <= 180);
   assert.ok(filename.startsWith('_NUL.'));
@@ -175,7 +175,20 @@ test('practice names preserve the mix and range with long or unsafe score metada
   assert.match(filename, /… - Al_to_+ - 90 BPM - -2 semitones - m 2\.wav$/);
   assert.ok(result.preview.includes(title));
   assert.ok(result.preview.endsWith('90 BPM · Measure 2 · -2 semitones'));
-  assert.equal(describePracticeExport({ title: ' ... ', parts }, options).filename.startsWith('Untitled score'), true);
+  assert.equal(
+    describePracticeExport({ ...score, title: ' ... ', parts }, options).filename.startsWith('Untitled score'),
+    true,
+  );
+});
+
+test('a practice download names the starting speed of the selected passage, not the opening of the score', async () => {
+  const score = await readScore(bare);
+  const mapped = { ...score, tempo: 120, measures: score.measures.map((m, i) => ({ ...m, tempo: i ? 60 : 120 })) };
+  const options = { tempo: 90, transpose: 0, mutedParts: [] };
+  assert.match(describePracticeExport(mapped, options).preview, /Starts at 90 BPM/);
+  const excerpt = describePracticeExport(mapped, { ...options, measureRange: { start: 2, end: 2 } });
+  assert.match(excerpt.preview, /Starts at 45 BPM/);
+  assert.match(excerpt.filename, /Starts at 45 BPM/);
 });
 
 test('written pitch labels use explicit MusicXML data, not key signatures or unsupported signs', async () => {

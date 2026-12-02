@@ -70,6 +70,8 @@ export const t = createTranslator({
   Play: '播放',
   'Space: play or pause': '空格 播放 / 暂停',
   Tempo: '速度',
+  'Starting tempo': '起始速度',
+  'Starts at {tempo} BPM': '起始 {tempo} BPM',
   'Adjust tempo': '调整速度',
   'Tempo: {error}': '速度：{error}',
   'Practice status': '当前练习状态',

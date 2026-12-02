@@ -5,6 +5,7 @@ import { excerptScore } from './excerpt';
 import { renderPianoWav } from './piano-wav';
 import { playbackMidi } from './sounding-pitch';
 import { transposeFifths } from './key-signature';
+import { createTempoClock } from './tempo';
 import { INSTRUMENTS, DEFAULT_INSTRUMENT, SUPPORTED_DRUM_NOTES, type InstrumentId } from './instruments';
 
 export type ExportOptions = {
@@ -69,12 +70,7 @@ function midiSignatureEvents(
 export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
   if (options?.measureRange !== undefined) score = excerptScore(score, options.measureRange);
   else if (options?.followRepeats !== false) score = getPlaybackScore(score);
-  const tempo =
-    options?.tempo && options.tempo > 0 && Number.isFinite(options.tempo)
-      ? options.tempo
-      : score.tempo > 0 && Number.isFinite(score.tempo)
-        ? score.tempo
-        : 120;
+  const clock = createTempoClock(score, options?.tempo);
 
   const transpose = options?.transpose && Number.isFinite(options.transpose) ? Math.round(options.transpose) : 0;
 
@@ -89,9 +85,14 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
   const titleBytes = new TextEncoder().encode(score.title || 'ScoreCraft');
   track0Bytes.push(0x00, 0xff, 0x03, ...writeVarLen(titleBytes.length), ...titleBytes);
 
-  const usPerBeat = Math.max(1, Math.min(16777215, Math.round(60_000_000 / tempo)));
-  track0Bytes.push(0x00, 0xff, 0x51, 0x03, (usPerBeat >>> 16) & 0xff, (usPerBeat >>> 8) & 0xff, usPerBeat & 0xff);
-
+  const tempos = clock.changes.map(({ beat, bpm }): MidiEvent => {
+    const usPerBeat = Math.max(1, Math.min(0xffffff, Math.round(60_000_000 / bpm)));
+    return {
+      tick: Math.round(beat * TICKS_PER_BEAT),
+      order: 0x51,
+      data: [0xff, 0x51, 0x03, (usPerBeat >>> 16) & 0xff, (usPerBeat >>> 8) & 0xff, usPerBeat & 0xff],
+    };
+  });
   const meters = midiSignatureEvents(score, totalScoreTicks, 0x58, ({ meter }) => {
     // 24 MIDI clocks per quarter-note click; 8 notated 32nds per quarter note.
     return meter ? [meter.numerator, Math.log2(meter.denominator), 24, 8] : meter;
@@ -102,7 +103,7 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
     return [transposeFifths(key.fifths, transpose) & 0xff, key.mode === 'minor' ? 1 : 0];
   });
   let lastConductorTick = 0;
-  for (const { tick, data } of [...meters, ...keys].sort((a, b) => a.tick - b.tick || a.order - b.order)) {
+  for (const { tick, data } of [...tempos, ...meters, ...keys].sort((a, b) => a.tick - b.tick || a.order - b.order)) {
     track0Bytes.push(...writeVarLen(tick - lastConductorTick), ...data);
     lastConductorTick = tick;
   }

@@ -14,7 +14,9 @@ Reading a page, displaying a score and playing it are separate tasks. For exampl
 
 Ordinary repeats affect the order of playback and export. Complex repeats, slides, bends, pedal marks and some ornaments or expression markings may appear on the page without playing as written. If ScoreCraft reports a recognition or layout warning, check that passage against the original.
 
-ScoreCraft uses the first tempo marking as the base tempo. It measures tempo in quarter notes per minute and supports 20–400 BPM. If the marking falls outside that range, ScoreCraft uses the nearest limit and shows a warning. Practice controls use whole BPM. If a preset needs rounding or exceeds a limit, its button shows the BPM it will use instead of a percentage. MIDI and WAV exports use the current practice tempo.
+ScoreCraft follows explicit numeric tempo changes at measure starts. The speed control sets the **starting tempo** for the piece; later measures keep their relative speeds. For example, if a piece starts at 120 BPM and changes to 60, setting the starting tempo to 90 makes the later passage play at 45. Starting a loop or exporting an excerpt in that passage starts at 45, not 90. MIDI and WAV follow the same timing as playback.
+
+Speeds are in quarter notes per minute. Written and practice speeds are limited to 20–400 BPM. The controls take whole BPM; a later passage can have a fractional speed. If written tempo changes cannot be placed reliably (for example, conflicting markings from different parts or a change within a measure), ScoreCraft warns and uses a single tempo. It does not infer a gradual speed change from text such as *ritardando*.
 
 A part with staff-specific transposition, a mid-measure transposition change, octave doubling or an invalid or fractional transposition falls back to written pitch with a warning. Drum mappings keep their original keys. ScoreCraft does not infer transposition from an instrument name or change the selected playback sound. Saved scores keep their MusicXML and need no conversion or re-import.
 

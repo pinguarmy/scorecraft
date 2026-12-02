@@ -23,6 +23,8 @@ export type ScoreMeasure = {
   meter?: ScoreMeter | null;
   /** Active concert key. Absent if unspecified; null if it cannot be represented as one MIDI signature. */
   key?: ScoreKey | null;
+  /** Active written quarter-note BPM. Present on every measure of a supported variable tempo map. */
+  tempo?: number;
 };
 export type PlaybackSegment = { sourceStart: number; sourceEnd: number; playStart: number };
 export type ScorePlayback = { segments: PlaybackSegment[]; totalBeats: number; expanded: boolean };

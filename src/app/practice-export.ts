@@ -1,5 +1,6 @@
 import { t } from '../i18n/catalogs/practice-ui';
 import type { Score } from '../music/types';
+import { effectiveTempo } from '../music/tempo';
 
 type Settings = {
   tempo: number;
@@ -28,7 +29,10 @@ function filenameSegment(text: string, budget: number): string {
 }
 
 /** Describe the settings passed to both exporters, not the current playback loop. */
-export function describePracticeExport(score: Pick<Score, 'title' | 'parts'>, settings: Settings) {
+export function describePracticeExport(
+  score: Pick<Score, 'title' | 'parts' | 'tempo' | 'measures'>,
+  settings: Settings,
+) {
   const { tempo, transpose, mutedParts, measureRange } = settings;
   const audible = score.parts.filter((part) => !mutedParts.includes(part.id));
   const muted = score.parts.filter((part) => mutedParts.includes(part.id));
@@ -43,7 +47,13 @@ export function describePracticeExport(score: Pick<Score, 'title' | 'parts'>, se
           : audible.length === 2
             ? t('{first} and {second}', { first: audible[0].name, second: audible[1].name })
             : t('{count} parts audible', { count: audible.length })));
-  const speed = `${tempo} BPM`;
+  const startTempo = score.measures[(measureRange?.start ?? 1) - 1]?.tempo;
+  const speed =
+    startTempo === undefined
+      ? `${tempo} BPM`
+      : t('Starts at {tempo} BPM', {
+          tempo: Number(effectiveTempo(startTempo, score.tempo, tempo).toFixed(2)),
+        });
   const shift = `${transpose > 0 ? '+' : ''}${transpose}`;
   const key = t(Math.abs(transpose) === 1 ? '{shift} semitone' : '{shift} semitones', { shift });
   const range = measureRange

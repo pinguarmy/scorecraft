@@ -39,6 +39,46 @@ const value = (el: XmlElement, name: string, fallback = 0) => {
   const n = Number(text(first(el, name), String(fallback)));
   return Number.isFinite(n) ? n : fallback;
 };
+
+const quarterBeatsPerTempoUnit: Record<string, number> = {
+  maxima: 32,
+  long: 16,
+  breve: 8,
+  whole: 4,
+  half: 2,
+  quarter: 1,
+  eighth: 0.5,
+  '16th': 0.25,
+  '32nd': 0.125,
+  '64th': 0.0625,
+  '128th': 0.03125,
+  '256th': 0.015625,
+  '512th': 0.0078125,
+  '1024th': 0.00390625,
+};
+const temposAgree = (a: number, b: number) => Math.abs(a - b) <= 1e-7;
+const hasNonzeroOffset = (element: XmlElement) =>
+  children(element, 'offset').some((offset) => text(offset) === '' || Number(text(offset)) !== 0);
+
+function explicitTempos(element: XmlElement, sounds: XmlElement[]): { bpm: number; supported: boolean }[] {
+  // A sound tempo sets playback directly. It takes priority over the printed metronome mark.
+  const tempoSounds = sounds.filter((sound) => sound.hasAttribute('tempo'));
+  if (tempoSounds.length)
+    return tempoSounds.map((sound) => ({
+      bpm: Number(sound.getAttribute('tempo')),
+      supported: !hasNonzeroOffset(sound) && !sound.hasAttribute('time-only'),
+    }));
+  return all(element, 'metronome').map((metro) => {
+    const unit = text(first(metro, 'beat-unit'));
+    const length = Object.hasOwn(quarterBeatsPerTempoUnit, unit) ? quarterBeatsPerTempoUnit[unit] : undefined;
+    const dots = children(metro, 'beat-unit-dot').length;
+    return {
+      bpm: value(metro, 'per-minute', 0) * (length ?? 1) * (2 - 2 ** -dots),
+      supported: length !== undefined && children(metro, 'beat-unit').length === 1,
+    };
+  });
+}
+
 /** MusicXML can place several beats/beat-type pairs in one time signature. */
 function quarterBeatsPerMeasure(attributes: XmlElement): number | undefined {
   const time = first(attributes, 'time');
@@ -354,8 +394,11 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     });
     canonicalStart += duration;
   }
-  let tempo = 100;
-  let firstTempo: number | undefined;
+  let firstTempoInXml: number | undefined;
+  let variableTempo = false;
+  let ambiguousTempo = false;
+  let firstTempoMeasure = Infinity;
+  const temposByMeasure = new Map<number, number>();
   let initialBeats = 4;
   let initialTimeSeen = false;
   const parts = sourceParts.flatMap((partEl, partIndex) => {
@@ -410,20 +453,21 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
           extent = Math.max(extent, cursor);
         } else if (el.tagName === 'direction' || el.tagName === 'sound') {
           const sounds = el.tagName === 'sound' ? [el] : all(el, 'sound');
-          const bpmText = sounds.find((element) => element.hasAttribute('tempo'))?.getAttribute('tempo');
-          const metro = all(el, 'metronome')[0];
-          let bpm = bpmText ? Number(bpmText) : metro ? value(metro, 'per-minute', 0) : 0;
-          if (!bpmText && metro) {
-            const units: Record<string, number> = { whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25 };
-            bpm *= units[text(first(metro, 'beat-unit'))] || 1;
-            if (first(metro, 'beat-unit-dot')) bpm *= 1.5;
-          }
-          if (bpm > 0 && Number.isFinite(bpm)) {
-            if (firstTempo === undefined) {
-              firstTempo = bpm;
-              tempo = clampTempo(bpm);
-            } else if (Math.abs(bpm - firstTempo) > 0.01)
-              warn('Tempo changes are not played. The first tempo marking applies throughout.');
+          for (const { bpm, supported } of explicitTempos(el, sounds)) {
+            if (!Number.isFinite(bpm) || bpm <= 0) continue;
+            firstTempoInXml ??= bpm;
+            variableTempo ||= !temposAgree(bpm, firstTempoInXml);
+            // Do not move offset marks onto a barline or guess which part wins a conflict.
+            const previous = temposByMeasure.get(measureIndex);
+            ambiguousTempo ||=
+              !supported ||
+              Math.abs(cursor) > 1e-7 ||
+              hasNonzeroOffset(el) ||
+              (previous !== undefined && !temposAgree(bpm, previous));
+            if (previous === undefined) {
+              temposByMeasure.set(measureIndex, bpm);
+              firstTempoMeasure = Math.min(firstTempoMeasure, measureIndex);
+            }
           }
           const dynamicSound = sounds.find(
             (element) =>
@@ -607,6 +651,25 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     ];
   });
   if (!parts.length || !measures.length) throw new Error(t('The MusicXML has no readable parts or measures.'));
+  let firstTempo = firstTempoInXml;
+  let laterTempoOutOfRange = false;
+  if (variableTempo) {
+    if (ambiguousTempo || measureLengthsDiffer) {
+      warn(
+        'Some tempo markings cannot be aligned to shared measure starts. The whole score uses the first tempo marking.',
+      );
+    } else {
+      // The first mark in score order supplies the opening tempo, even when early measures are unmarked.
+      firstTempo = temposByMeasure.get(firstTempoMeasure)!;
+      let activeTempo = firstTempo;
+      for (const [index, measure] of measures.entries()) {
+        activeTempo = temposByMeasure.get(index) ?? activeTempo;
+        measure.tempo = activeTempo;
+        laterTempoOutOfRange ||= !temposAgree(activeTempo, firstTempo) && clampTempo(activeTempo) !== activeTempo;
+      }
+    }
+  }
+  const tempo = clampTempo(firstTempo ?? 100);
   for (const warning of scoreDetailWarningKeys(root, firstTempo !== undefined)) warn(warning);
   if (all(root, 'pedal').length) warn('Playback does not apply sustain pedal markings.');
   const totalBeats = parts.reduce(
@@ -644,6 +707,13 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             max: TEMPO_MAX,
             tempo,
           }),
+        );
+      if (laterTempoOutOfRange)
+        messages.push(
+          t(
+            'Some later tempo markings are outside the supported range ({min}–{max} BPM). Playback and export limit them to that range.',
+            { min: TEMPO_MIN, max: TEMPO_MAX },
+          ),
         );
       return [...messages, ...repeatResult.warnings];
     },

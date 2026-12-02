@@ -44,8 +44,11 @@ test('a measure-level sound sets the initial tempo and dynamics without a printe
   );
   assert.equal(score.tempo, 72);
   assert.equal(score.parts[0].notes[0].velocity, 36);
-  assert.ok(!score.warnings.some((warning) => warning.includes('No tempo marking')));
-  assert.ok(score.warnings.some((warning) => warning.includes('Tempo changes are not played')));
+  assert.deepEqual(
+    score.measures.map(({ tempo }) => tempo),
+    [72, 96],
+  );
+  assert.deepEqual(score.warnings, []);
 });
 
 test('backup, forward, chord, rest and tied continuation preserve quarter beats', async () => {
@@ -231,7 +234,13 @@ test('pickup duration, tempo/time changes and repeats are honest', async () => {
   assert.equal(score.totalBeats, 4);
   assert.equal(score.playback?.expanded, true);
   assert.equal(score.playback?.totalBeats, 8);
-  assert.equal(score.warnings.length, 2);
+  assert.deepEqual(
+    score.measures.map(({ tempo }) => tempo),
+    [92, 120],
+  );
+  assert.deepEqual(score.warnings, [
+    'The time signature changes. Measure boundaries are preserved; the metronome counts quarter notes.',
+  ]);
 });
 
 test('mixed-denominator time signatures use every beats/beat-type pair for timing and tied corrections', async () => {

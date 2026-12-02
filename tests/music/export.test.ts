@@ -4,6 +4,7 @@ import { exportMidi, scoreToWav, type ExportOptions } from '../../src/music/expo
 import { readScore, transposeXml } from '../../src/music';
 import type { Score } from '../../src/music/types';
 import type { InstrumentId } from '../../src/music/instruments';
+import { PIANO_RELEASE_SECONDS } from '../../src/music/piano';
 import { after } from 'node:test';
 import { installTestOfflinePcm, TestOfflineContext } from './helpers/offline-pcm';
 const restoreOfflinePcm = installTestOfflinePcm();
@@ -356,6 +357,104 @@ const keySignature = (tick: number, fifths: number, minor = false) => ({
 });
 const keysIn = (score: Score, options?: ExportOptions) =>
   readConductor(exportMidi(score, options)).events.filter((event) => event.type === 0x59);
+
+// A tied C crosses the tempo change, followed by D and a measure of silence.
+const writtenTempoXml = scoreXml(`
+  <measure number="1">
+    <attributes><divisions>1</divisions>${key(0)}${time(4, 4)}</attributes>
+    <barline location="left"><repeat direction="forward"/></barline>
+    <direction><sound tempo="120"/></direction>
+    <note><rest/><duration>3</duration></note>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><tie type="start"/></note>
+  </measure>
+  <measure number="2">
+    <attributes>${key(1)}${time(3, 4)}</attributes>
+    <direction><sound tempo="60"/></direction>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><tie type="stop"/></note>
+    <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration></note>
+    <barline location="right"><repeat direction="backward"/></barline>
+  </measure>
+  <measure number="3"><note><rest/><duration>3</duration></note></measure>
+`);
+
+const conductorTempos = (events: ReturnType<typeof readConductor>['events']) =>
+  events
+    .filter(({ type }) => type === 0x51)
+    .map(({ tick, data }) => {
+      assert.equal(data.length, 3);
+      return [tick, (data[0] << 16) | (data[1] << 8) | data[2]];
+    });
+
+test('MIDI orders written tempos with the meter and key, restoring them when repeats jump back', async () => {
+  const score = await readScore(writtenTempoXml);
+  const original = structuredClone(score);
+  const result = readConductor(exportMidi(score));
+  assert.deepEqual(conductorTempos(result.events), [
+    [0, 500_000],
+    [1920, 1_000_000],
+    [3360, 500_000],
+    [5280, 1_000_000],
+  ]);
+  for (const tick of [0, 1920, 3360, 5280]) {
+    assert.deepEqual(
+      result.events.filter((event) => event.tick === tick && event.type !== 3).map(({ type }) => type),
+      [0x51, 0x58, 0x59],
+    );
+  }
+  assert.deepEqual(result.events.at(-1), { tick: 8160, type: 0x2f, data: [] });
+  const unmarked = { ...score, measures: score.measures.map((measure) => ({ ...measure, tempo: undefined })) };
+  assert.deepEqual(result.partTracks, readConductor(exportMidi(unmarked)).partTracks);
+  assert.deepEqual(score, original, 'export leaves the source notes, measures and XML unchanged');
+});
+
+test('MIDI scales the written BPMs and starts an excerpt at the inherited speed', async () => {
+  const score = await readScore(writtenTempoXml);
+  const written = readConductor(exportMidi(score, { tempo: 60, followRepeats: false }));
+  assert.deepEqual(conductorTempos(written.events), [
+    [0, 1_000_000],
+    [1920, 2_000_000],
+  ]);
+  assert.deepEqual(written.events.at(-1), { tick: 4800, type: 0x2f, data: [] });
+  const excerpt = readConductor(exportMidi(score, { tempo: 60, measureRange: { start: 3, end: 3 } }));
+  assert.deepEqual(conductorTempos(excerpt.events), [[0, 2_000_000]]);
+  assert.deepEqual(excerpt.events.at(-1), { tick: 1440, type: 0x2f, data: [] });
+});
+
+test('WAV places attacks and note releases across the tempo change and includes the written silence', async () => {
+  const score = await readScore(writtenTempoXml);
+  const wav = await scoreToWav(score, { followRepeats: false });
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  const sampleRate = view.getUint32(24, true);
+  const frameCount = view.getUint32(40, true) / 4;
+  assert.equal(sampleRate, 44100);
+  assert.equal(frameCount, 8.5 * sampleRate); // 4 beats at 120 + 6 at 60 + the half-second tail.
+  assert.equal(wav.length, 44 + frameCount * 4);
+  const context = TestOfflineContext.contexts.at(-1)!;
+  assert.deepEqual(
+    context.sources.map((source) => [source.at, source.until]),
+    [
+      [1.5, 4 + PIANO_RELEASE_SECONDS], // The tied quarter + half note adds 0.5 + 2 seconds.
+      [4, 5 + PIANO_RELEASE_SECONDS],
+    ],
+  );
+  for (const onset of [1.5, 4]) {
+    const frame: number = onset * sampleRate;
+    assert.equal(view.getInt16(44 + (frame - 1) * 4, true), 0);
+    assert.notEqual(view.getInt16(44 + frame * 4, true), 0);
+  }
+  assert.ok(wav.subarray(44 + 5.5 * sampleRate * 4).every((byte) => byte === 0));
+
+  const repeated = await scoreToWav(score);
+  assert.equal(repeated.length, 44 + 13.5 * sampleRate * 4);
+  assert.deepEqual(
+    TestOfflineContext.contexts.at(-1)!.sources.map((source) => source.at),
+    [1.5, 4, 6.5, 9],
+  );
+
+  const excerpt = await scoreToWav(score, { tempo: 60, measureRange: { start: 3, end: 3 } });
+  assert.equal(excerpt.length, 44 + 6.5 * sampleRate * 4); // 3 beats at the inherited half-speed 30 BPM + tail.
+  assert.ok(excerpt.subarray(44).every((byte) => byte === 0));
+});
 
 for (const [name, marking, expected] of [
   ['E-flat major', key(-3), keySignature(0, -3)],
