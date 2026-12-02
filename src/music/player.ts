@@ -188,7 +188,13 @@ export class ScorePlayer {
         (globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Constructor)
         throw new Error(t('This browser does not support Web Audio. Download a MIDI or WAV file instead.'));
-      this.context = new Constructor();
+      const context = (this.context = new Constructor());
+      context.onstatechange = () => {
+        if ((this.playing || this.loading) && (context.state === 'suspended' || context.state === 'interrupted')) {
+          // The audio clock has stopped. Cancel queued notes and checkpoint this beat before it runs again.
+          this.pause();
+        }
+      };
       this.master = this.context.createGain();
       this.master.gain.value = PIANO_MASTER_GAIN;
       this.master.connect(this.context.destination);
@@ -574,7 +580,10 @@ export class ScorePlayer {
     this.stop();
     this.disposed = true;
     this.callbacks = {};
-    void this.context?.close();
+    if (this.context) {
+      this.context.onstatechange = null;
+      void this.context.close();
+    }
     this.context = undefined;
     this.master = undefined;
     this.banks.clear();
