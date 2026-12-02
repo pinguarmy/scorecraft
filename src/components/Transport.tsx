@@ -24,7 +24,7 @@ type Props = {
   onHearAllParts: () => void;
   practiceTriggerRef: RefObject<HTMLButtonElement | null>;
   onOpenTools: (section: ToolsSection) => void;
-  onSkipMeasure: (direction: number) => void;
+  onSkipMeasure: (direction: -1 | 1) => void;
 };
 
 export function Transport(props: Props) {
@@ -120,7 +120,7 @@ export function Transport(props: Props) {
             <button
               className="icon-button"
               onClick={() => props.onSkipMeasure(1)}
-              disabled={!score}
+              disabled={!score || position >= score.totalBeats}
               aria-label={t('Next measure')}
               title={t('Next measure →')}
             >

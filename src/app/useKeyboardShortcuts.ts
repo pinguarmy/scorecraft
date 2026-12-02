@@ -5,7 +5,7 @@ import type { Score } from '../music';
 type Options = {
   togglePlay: () => Promise<void>;
   score: Score | null;
-  currentMeasureIndex: number;
+  skipMeasure: (direction: -1 | 1) => void;
   seek: (beat: number) => void;
   /** Leave key handling to the shortcuts dialog or mobile tools when open. */
   showKeys: boolean;
@@ -23,7 +23,7 @@ type Options = {
 export function useKeyboardShortcuts({
   togglePlay,
   score,
-  currentMeasureIndex,
+  skipMeasure,
   seek,
   showKeys,
   compactLayout,
@@ -56,11 +56,7 @@ export function useKeyboardShortcuts({
       }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        const index = Math.max(
-          0,
-          Math.min(score.measures.length - 1, currentMeasureIndex + (e.key === 'ArrowRight' ? 1 : -1)),
-        );
-        seek(score.measures[index].startBeat);
+        skipMeasure(e.key === 'ArrowRight' ? 1 : -1);
       }
       if (e.key === 'Home') {
         e.preventDefault();
@@ -77,7 +73,7 @@ export function useKeyboardShortcuts({
   }, [
     togglePlay,
     score,
-    currentMeasureIndex,
+    skipMeasure,
     seek,
     showKeys,
     compactLayout,

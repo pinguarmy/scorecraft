@@ -29,6 +29,34 @@ test('the focused playback slider exposes its measure in the sample and distingu
   await expect(slider).toBeFocused();
 });
 
+for (const controls of ['buttons', 'shortcuts'] as const) {
+  test(`${controls} move forward to the end and back to the last measure`, async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Try a sample score/ }).click();
+    const slider = page.getByRole('slider', { name: 'Playback position' });
+    await slider.press('End');
+    await slider.press('ArrowLeft');
+    await expect(slider).toHaveValue('31.95');
+    const next = page.getByRole('button', { name: 'Next measure', exact: true });
+    if (controls === 'buttons') await next.click();
+    else {
+      await page.locator('.score-heading h2').click();
+      await page.keyboard.press('ArrowRight');
+    }
+    await expect(slider).toHaveValue('32');
+    await expect(next).toBeDisabled();
+    if (controls === 'buttons') await page.getByRole('button', { name: 'Previous measure', exact: true }).click();
+    else {
+      await page.keyboard.press('ArrowRight');
+      await expect(slider).toHaveValue('32');
+      await page.keyboard.press('ArrowLeft');
+    }
+    await expect(slider).toHaveValue('28');
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Measure 8 of 8');
+    await expect(next).toBeEnabled();
+  });
+}
+
 test('the Chinese playback slider handles a pickup in 6/8 without counting beats', async ({ page }) => {
   const title = `6/8 pickup ${randomUUID()}`;
   const note = (duration: number, type: string) =>
