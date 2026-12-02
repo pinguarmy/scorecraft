@@ -2,7 +2,7 @@
 import { t } from '../i18n/catalogs/app';
 import type { ScanJob } from '../api/scorecraft';
 import type { LibrarySaveState, SavedDocumentMetadata } from '../practice/library';
-import type { RecentDocument } from '../practice/session';
+import type { PracticePreview, RecentDocument } from '../practice/session';
 
 export type LibraryItemState = 'saved' | 'saving' | 'unsaved' | 'cached' | 'scan';
 
@@ -17,6 +17,8 @@ export type LibraryItem = {
   recent?: RecentDocument;
   scan?: ScanJob;
 };
+
+export type ResumeTarget = { item: LibraryItem; practice?: PracticePreview };
 
 export const libraryItemStateLabels: Record<LibraryItemState, string> = {
   get saved() {
@@ -63,6 +65,12 @@ export function displaySource(source: string, jobId?: string): string {
     return t(scanLabel, { name: skipped ? t(skipLabel, { name }) : name });
   }
   return source;
+}
+
+/** Composer and source name tell same-title scores apart. */
+export function libraryItemDetail(item: LibraryItem) {
+  const source = item.source ? displaySource(item.source, item.jobId) : '';
+  return [item.composer?.trim(), source !== item.title ? source : ''].filter(Boolean).join(' · ');
 }
 
 /**

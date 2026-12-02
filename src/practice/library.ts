@@ -1,6 +1,6 @@
 import { t } from '../i18n/catalogs/music';
 import { apiFetch } from '../api/scorecraft';
-import { isValidDocId, type PracticeSession, type RecentDocument } from './session';
+import { isValidDocId, type PracticePreview, type PracticeSession, type RecentDocument } from './session';
 import { libraryXmlFit, type LibraryXmlFit } from './library-size';
 
 export type SavedDocumentMetadata = {
@@ -12,6 +12,7 @@ export type SavedDocumentMetadata = {
   opened: number;
   updatedAt: number;
   xmlBytes: number;
+  practicePreview?: PracticePreview;
 };
 export type RemoteSavedDocument = Omit<RecentDocument, 'session'> & {
   session: unknown;

@@ -4,11 +4,12 @@ import { useLibraryDiscovery } from '../app/useLibraryDiscovery';
 import '../styles/library-discovery.css';
 import type { KeyboardEvent, RefObject } from 'react';
 import type { Health, ScanJob } from '../api/scorecraft';
-import { displaySource, libraryItemStateLabels } from '../app/library-items';
-import type { LibraryItem } from '../app/library-items';
+import { libraryItemDetail, libraryItemStateLabels } from '../app/library-items';
+import type { LibraryItem, ResumeTarget } from '../app/library-items';
 import type { ScanJobsState } from '../app/useScanJobs';
 import { enginePanelCopy, isDesktopApp } from '../app/engine-guidance';
 import { Icon } from './Icon';
+import { ResumePractice } from './ResumePractice';
 import { ScanArchive } from './ScanArchive';
 
 type Props = {
@@ -20,6 +21,8 @@ type Props = {
   importButtonRef: RefObject<HTMLButtonElement | null>;
   onChooseFile: () => void;
   documents: LibraryItem[];
+  resumeTarget?: ResumeTarget;
+  opening: boolean;
   activeDocumentId: string | null;
   libraryError: string;
   draftStorageError: boolean;
@@ -65,15 +68,23 @@ export function LibrarySidebar(props: Props) {
           <span className="edition">{t('01 / Library')}</span>
         </div>
         <h1>{t('Start with a score')}</h1>
-        <p className="library-intro">
-          {t('Open a score and listen.')}
-          <br />
-          {t('Then slow down and practice the tricky measure.')}
-        </p>
-        <button ref={props.importButtonRef} className="button primary import-button" onClick={props.onChooseFile}>
+        {props.resumeTarget ? (
+          <ResumePractice target={props.resumeTarget} onOpen={props.onOpenDocument} disabled={props.opening} />
+        ) : (
+          <p className="library-intro">
+            {t('Open a score and listen.')}
+            <br />
+            {t('Then slow down and practice the tricky measure.')}
+          </p>
+        )}
+        <button
+          ref={props.importButtonRef}
+          className={`button ${props.resumeTarget ? 'quiet' : 'primary'} import-button`}
+          onClick={props.onChooseFile}
+        >
           <Icon name="upload" />
           {t('Import score')}
-          <span aria-hidden="true">+</span>
+          {!props.resumeTarget && <span aria-hidden="true">+</span>}
         </button>
         <p className="file-hint">
           {t('MusicXML and MXL open directly')}
@@ -147,7 +158,7 @@ export function LibrarySidebar(props: Props) {
                   className={activeDocumentId === item.id ? 'recent-item active' : 'recent-item'}
                   disabled={!props.sessionReady}
                   aria-label={t('Open score: {title}', { title: item.title })}
-                  aria-describedby={detail(item) ? `score-detail-${item.id}` : undefined}
+                  aria-describedby={libraryItemDetail(item) ? `score-detail-${item.id}` : undefined}
                   aria-current={activeDocumentId === item.id ? 'true' : undefined}
                   onClick={() => props.onOpenDocument(item)}
                 >
@@ -160,9 +171,9 @@ export function LibrarySidebar(props: Props) {
                         ? ` · ${t('Includes archived scan')}`
                         : ''}
                     </small>
-                    {detail(item) && (
+                    {libraryItemDetail(item) && (
                       <small id={`score-detail-${item.id}`} className="library-detail">
-                        {detail(item)}
+                        {libraryItemDetail(item)}
                       </small>
                     )}
                   </span>
@@ -250,12 +261,6 @@ export function LibrarySidebar(props: Props) {
       </div>
     </aside>
   );
-}
-
-/** Composer and source name tell same-title scores apart without noisy timestamps. */
-function detail(item: LibraryItem) {
-  const source = item.source ? displaySource(item.source, item.jobId) : '';
-  return [item.composer?.trim(), source !== item.title ? source : ''].filter(Boolean).join(' · ');
 }
 
 type EnginePanelProps = { health: Health | null; healthError: boolean; desktop: boolean; onRefresh: () => void };

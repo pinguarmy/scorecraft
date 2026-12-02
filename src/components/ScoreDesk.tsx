@@ -7,10 +7,12 @@ import type { Score } from '../music';
 import type { LibrarySaveState } from '../practice/library';
 import { formatMiB } from '../practice/library-size';
 import type { Notice, Original } from '../app/types';
+import type { LibraryItem, ResumeTarget } from '../app/library-items';
 import { isDesktopApp } from '../app/engine-guidance';
 import { downloadScoreBackup } from '../app/useScoreExport';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { Icon } from './Icon';
+import { ResumePractice } from './ResumePractice';
 import '../styles/library-size.css';
 
 const ScoreView = lazy(() => import('./ScoreView'));
@@ -21,6 +23,8 @@ type Props = {
   /** Disable the score desk while the narrow-screen tools dialog is open. */
   inert: boolean;
   score: Score | null;
+  resumeTarget?: ResumeTarget;
+  onResume: (item: LibraryItem) => void;
   source: string;
   renderXml: string;
   position: number;
@@ -73,32 +77,34 @@ export function ScoreDesk(props: Props) {
             : t('One score for a quiet afternoon')}
         </span>
       </div>
-      <div className="score-heading">
-        <div>
-          <div className="score-source">{score ? props.source : t('Your next score')}</div>
-          <h2>{score?.title || t('Hear your score.')}</h2>
-          <p>{score ? score.composer || t('Composer not listed') : t('Read, listen, and make corrections here.')}</p>
+      {!props.resumeTarget && (
+        <div className="score-heading">
+          <div>
+            <div className="score-source">{score ? props.source : t('Your next score')}</div>
+            <h2>{score?.title || t('Hear your score.')}</h2>
+            <p>{score ? score.composer || t('Composer not listed') : t('Read, listen, and make corrections here.')}</p>
+            {score && (
+              <button
+                className="text-button edit-metadata-button"
+                aria-expanded={props.metadata.editing}
+                onClick={props.metadata.toggleEditor}
+              >
+                {t('Edit score title')}
+              </button>
+            )}
+          </div>
           {score && (
             <button
-              className="text-button edit-metadata-button"
-              aria-expanded={props.metadata.editing}
-              onClick={props.metadata.toggleEditor}
+              className="icon-button print-button"
+              onClick={() => window.print()}
+              aria-label={t('Print current score')}
+              title={t('Print current score')}
             >
-              {t('Edit score title')}
+              <Icon name="print" />
             </button>
           )}
         </div>
-        {score && (
-          <button
-            className="icon-button print-button"
-            onClick={() => window.print()}
-            aria-label={t('Print current score')}
-            title={t('Print current score')}
-          >
-            <Icon name="print" />
-          </button>
-        )}
-      </div>
+      )}
       {score && (
         <SaveStatus
           score={score}
@@ -167,10 +173,12 @@ export function ScoreDesk(props: Props) {
         </div>
       )}
       <div className={`score-paper ${score ? 'has-score' : ''}`}>
-        <div className="paper-meta">
-          <span>{score ? t('SCORE') : t('Empty music stand')}</span>
-          <span>{score ? `${keyLabel} · ${props.tempo} BPM` : t('Start when you’re ready')}</span>
-        </div>
+        {!props.resumeTarget && (
+          <div className="paper-meta">
+            <span>{score ? t('SCORE') : t('Empty music stand')}</span>
+            <span>{score ? `${keyLabel} · ${props.tempo} BPM` : t('Start when you’re ready')}</span>
+          </div>
+        )}
         {score ? (
           <Suspense
             fallback={
@@ -191,7 +199,13 @@ export function ScoreDesk(props: Props) {
             />
           </Suspense>
         ) : (
-          <EmptyScore onChooseFile={props.onChooseFile} onLoadDemo={props.onLoadDemo} />
+          <EmptyScore
+            onChooseFile={props.onChooseFile}
+            onLoadDemo={props.onLoadDemo}
+            resumeTarget={props.resumeTarget}
+            onResume={props.onResume}
+            opening={!!props.busy}
+          />
         )}
         <div className="paper-footer">
           <span>{t('ScoreCraft')}</span>
@@ -412,26 +426,44 @@ function OriginalPreview({ original, originalRef }: OriginalPreviewProps) {
 }
 
 /** Shown until the user opens a score. */
-function EmptyScore({ onChooseFile, onLoadDemo }: { onChooseFile: () => void; onLoadDemo: () => void }) {
+function EmptyScore({
+  onChooseFile,
+  onLoadDemo,
+  resumeTarget,
+  onResume,
+  opening,
+}: {
+  onChooseFile: () => void;
+  onLoadDemo: () => void;
+  resumeTarget?: ResumeTarget;
+  onResume: (item: LibraryItem) => void;
+  opening: boolean;
+}) {
   return (
     <div className="empty-score">
-      <div className="empty-staff" aria-hidden="true">
-        <span>𝄞</span>
-        <i />
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
-      <span className="eyebrow">{t('THE FIRST NOTE IS YOURS')}</span>
-      <h3>{t('Put a score on the stand.')}</h3>
-      <p>
-        {t('Open a MusicXML file or scan a paper score.')}
-        <br />
-        {t('No file yet? Listen to our original sample.')}
-      </p>
+      {resumeTarget ? (
+        <ResumePractice target={resumeTarget} onOpen={onResume} disabled={opening} />
+      ) : (
+        <>
+          <div className="empty-staff" aria-hidden="true">
+            <span>𝄞</span>
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+          <span className="eyebrow">{t('THE FIRST NOTE IS YOURS')}</span>
+          <h3>{t('Put a score on the stand.')}</h3>
+          <p>
+            {t('Open a MusicXML file or scan a paper score.')}
+            <br />
+            {t('No file yet? Listen to our original sample.')}
+          </p>
+        </>
+      )}
       <div className="empty-actions">
-        <button className="button ink" onClick={() => onChooseFile()}>
+        <button className={`button ${resumeTarget ? 'quiet' : 'ink'}`} onClick={() => onChooseFile()}>
           <Icon name="upload" />
           {t('Choose a score')}
         </button>
@@ -439,9 +471,11 @@ function EmptyScore({ onChooseFile, onLoadDemo }: { onChooseFile: () => void; on
           {t('Open First Light')} <span>↗</span>
         </button>
       </div>
-      <span className="empty-footnote">
-        {t('The sample opens only when you choose it. It never replaces a scan result.')}
-      </span>
+      {!resumeTarget && (
+        <span className="empty-footnote">
+          {t('The sample opens only when you choose it. It never replaces a scan result.')}
+        </span>
+      )}
     </div>
   );
 }
