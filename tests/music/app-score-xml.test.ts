@@ -9,10 +9,9 @@ import {
 import { readScore } from '../../src/music/index';
 import { editScoreMetadata, readInitialMeter, sourcePartName } from '../../src/app/score-xml';
 import type { XmlDom } from '../../src/app/score-xml';
-import { describePracticeExport } from '../../src/app/practice-export';
+import { describePracticeExport, musicXmlFilename } from '../../src/app/practice-export';
 import {
   effectiveMutedParts,
-  exportFileBase,
   measureIndexAt,
   noteLabel,
   pitchName,
@@ -158,8 +157,11 @@ test('tempo presets and export filenames', () => {
   const score = { tempo: 300 } as NonNullable<Parameters<typeof tempoPresets>[0]>;
   assert.deepEqual(tempoPresets(score), { baseTempo: 300, slowTempo: 225, fullTempo: 300 });
   assert.deepEqual(tempoPresets({ ...score, tempo: 24 }), { baseTempo: 24, slowTempo: 20, fullTempo: 24 });
-  assert.equal(exportFileBase('a/b:c*?"<>|d'), 'a_b_c______d');
-  assert.equal(exportFileBase(''), 'score');
+  assert.equal(musicXmlFilename('a/b:c*?"<>|d'), 'a_b_c______d.musicxml');
+  assert.equal(musicXmlFilename('Study', -2), 'Study - -2 semitones.musicxml');
+  const longName = musicXmlFilename('合唱🎼'.repeat(200), 1);
+  assert.ok(Buffer.byteLength(longName) <= 180);
+  assert.match(longName, /… - \+1 semitone\.musicxml$/);
 });
 
 test('practice names preserve the mix and range with long or unsafe score metadata', async () => {

@@ -111,6 +111,3 @@ export function noteLabel(score: Score | null, note: ScoreNote) {
     beat: Number(beat.toFixed(2)),
   });
 }
-
-/** Replace characters that are unsafe in filenames with underscores. */
-export const exportFileBase = (title: string) => (title || t('score')).replace(/[\\/:*?"<>|]/g, '_');

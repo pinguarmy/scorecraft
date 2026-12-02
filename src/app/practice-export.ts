@@ -28,6 +28,21 @@ function filenameSegment(text: string, budget: number): string {
   return `${segment.trimEnd()}…`;
 }
 
+function shiftLabel(transpose: number): string {
+  const shift = `${transpose > 0 ? '+' : ''}${transpose}`;
+  return t(Math.abs(transpose) === 1 ? '{shift} semitone' : '{shift} semitones', { shift });
+}
+
+function filenameStem(title: string, suffix: string, extension: string): string {
+  const stem = filenameSegment(title, 180 - filenameBytes.encode(suffix + extension).length - 1) || t('Untitled score');
+  const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(stem);
+  return `${reserved ? '_' : ''}${stem}${suffix}`;
+}
+
+export function musicXmlFilename(title: string, transpose = 0): string {
+  return `${filenameStem(title, transpose ? ` - ${shiftLabel(transpose)}` : '', '.musicxml')}.musicxml`;
+}
+
 /** Describe the settings passed to both exporters, not the current playback loop. */
 export function describePracticeExport(
   score: Pick<Score, 'title' | 'parts' | 'tempo' | 'measures'>,
@@ -54,8 +69,7 @@ export function describePracticeExport(
       : t('Starts at {tempo} BPM', {
           tempo: Number(effectiveTempo(startTempo, score.tempo, tempo).toFixed(2)),
         });
-  const shift = `${transpose > 0 ? '+' : ''}${transpose}`;
-  const key = t(Math.abs(transpose) === 1 ? '{shift} semitone' : '{shift} semitones', { shift });
+  const key = shiftLabel(transpose);
   const range = measureRange
     ? measureRange.start === measureRange.end
       ? t('Measure {measure}', { measure: measureRange.start })
@@ -74,8 +88,6 @@ export function describePracticeExport(
         ]
       : []),
   ].join(' - ');
-  const stem = filenameSegment(title, 180 - filenameBytes.encode(suffix).length - 3 - 4 - 1) || t('Untitled score');
-  const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(stem);
   return {
     preview: [
       title,
@@ -84,7 +96,7 @@ export function describePracticeExport(
       range,
       transpose ? key : t('Original key'),
     ].join(' · '),
-    filename: `${reserved ? '_' : ''}${stem} - ${suffix}`,
+    filename: filenameStem(title, ` - ${suffix}`, '.wav'),
     allPartsMuted: !audible.length,
   };
 }
