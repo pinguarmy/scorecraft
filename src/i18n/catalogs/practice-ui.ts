@@ -202,4 +202,6 @@ export const t = createTranslator({
     '从第 {measure} 小节开始。点最后一小节；再点同一小节则只练这一小节。',
   Start: '开始',
   Loop: '循环',
+  'Loop: measure {measure}': '循环：第 {measure} 小节',
+  'Loop: measures {start}–{end}': '循环：第 {start}–{end} 小节',
 });

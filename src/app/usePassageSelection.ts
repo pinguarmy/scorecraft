@@ -82,6 +82,9 @@ export function usePassageSelection({ score, player, practice }: Options) {
     cancel,
     pick,
     highlights,
+    loop,
+    loopStart,
+    loopEnd,
   };
 }
 

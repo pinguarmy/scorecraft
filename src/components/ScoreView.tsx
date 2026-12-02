@@ -349,11 +349,17 @@ export default function ScoreView({
           let bottom = -Infinity;
           for (const gm of group) {
             const bbox = gm.PositionAndShape;
-            // OSMD units are about 10 px at zoom 1.
+            // OSMD units are about 10 px at zoom 1. A measure's own box can be as short as one staff space,
+            // so the height comes from the staff system that holds it.
+            const line = gm.ParentMusicSystem?.PositionAndShape ?? bbox;
             left = Math.min(left, bbox.AbsolutePosition.x * 10 * zoom);
-            top = Math.min(top, bbox.AbsolutePosition.y * 10 * zoom);
             right = Math.max(right, (bbox.AbsolutePosition.x + bbox.Size.width) * 10 * zoom);
-            bottom = Math.max(bottom, (bbox.AbsolutePosition.y + bbox.Size.height) * 10 * zoom);
+            top = Math.min(top, line.AbsolutePosition.y * 10 * zoom, bbox.AbsolutePosition.y * 10 * zoom);
+            bottom = Math.max(
+              bottom,
+              (line.AbsolutePosition.y + line.Size.height) * 10 * zoom,
+              (bbox.AbsolutePosition.y + bbox.Size.height) * 10 * zoom,
+            );
           }
           if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) return m;
         }
@@ -407,10 +413,12 @@ export default function ScoreView({
             if (!gm?.PositionAndShape) continue;
             const page = gm.ParentMusicSystem?.Parent?.PageNumber ?? 1;
             const b = gm.PositionAndShape;
+            const line = gm.ParentMusicSystem?.PositionAndShape ?? b;
             const x1 = b.AbsolutePosition.x * 10 * zoom;
-            const y1 = b.AbsolutePosition.y * 10 * zoom;
+            const y1 = Math.min(line.AbsolutePosition.y, b.AbsolutePosition.y) * 10 * zoom;
             const x2 = x1 + b.Size.width * 10 * zoom;
-            const y2 = y1 + b.Size.height * 10 * zoom;
+            const y2 =
+              Math.max(line.AbsolutePosition.y + line.Size.height, b.AbsolutePosition.y + b.Size.height) * 10 * zoom;
             const union = byPage.get(page);
             if (union) {
               union.x1 = Math.min(union.x1, x1);
