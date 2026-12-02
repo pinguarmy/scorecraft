@@ -4,6 +4,63 @@ import { readScore } from '../../src/music';
 import { expect, test } from './helpers/test';
 import { createAuthoredScoreXml, ensureExportDetails, ensurePlaybackOptions } from './helpers/workspace';
 
+for (const outcome of ['download', 'failure'] as const) {
+  test(`a pending WAV ${outcome} names its score without replacing a newer import error`, async ({ page }) => {
+    // Hold only the render completion; use the browser's actual offline synthesizer.
+    await page.addInitScript((outcome) => {
+      const render = OfflineAudioContext.prototype.startRendering;
+      OfflineAudioContext.prototype.startRendering = async function () {
+        const audio = await render.call(this);
+        document.documentElement.dataset.wavReady = 'true';
+        await new Promise<void>((resolve) => window.addEventListener('release-wav', () => resolve(), { once: true }));
+        if (outcome === 'failure') throw new Error('Offline rendering interrupted');
+        return audio;
+      };
+    }, outcome);
+    await page.goto('/');
+    const input = page.getByLabel('Import score file');
+    const open = async (title: string) => {
+      await input.setInputFiles({
+        name: `${title}.musicxml`,
+        mimeType: 'application/xml',
+        buffer: Buffer.from(createAuthoredScoreXml(title, { measures: 1 })),
+      });
+      await expect(page.locator('.score-heading h2')).toHaveText(title);
+    };
+    await open('Morning rehearsal');
+    await ensureExportDetails(page);
+    await page.getByRole('button', { name: /^WAV/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-wav-ready', 'true');
+    await open('Evening rehearsal');
+    await ensureExportDetails(page);
+    const panel = page.locator('#export-settings');
+    await expect(panel.getByRole('status')).toContainText('Preparing Morning rehearsal');
+    await input.setInputFiles({
+      name: 'incomplete.musicxml',
+      mimeType: 'application/xml',
+      buffer: Buffer.from('<score-partwise><part>'),
+    });
+    const alert = page.locator('.notice[role="alert"]');
+    await expect(alert).toBeVisible();
+    const reason = await alert.textContent();
+    const download = outcome === 'download' ? page.waitForEvent('download') : null;
+    await page.evaluate(() => window.dispatchEvent(new Event('release-wav')));
+    if (download) {
+      const wav = await download;
+      expect(wav.suggestedFilename()).toContain('Morning rehearsal');
+      const bytes = await readFile((await wav.path())!);
+      expect(bytes.toString('ascii', 0, 4)).toBe('RIFF');
+      await expect(panel.getByRole('status')).toHaveText(`Download started: ${wav.suggestedFilename()}`);
+    } else {
+      await expect(panel.getByRole('alert')).toContainText('Could not export Morning rehearsal');
+      await expect(panel.getByRole('alert')).toContainText('Offline rendering interrupted');
+    }
+    await expect(panel.getByRole('button', { name: /^WAV/ })).toBeEnabled();
+    await expect(page.locator('.score-heading h2')).toHaveText('Evening rehearsal');
+    await expect(alert).toHaveText(reason!);
+  });
+}
+
 test('a transposed UTF-16 score downloads as UTF-8 XML that other readers can open', async ({ page }) => {
   const title = '练习曲 · Étude';
   const xml = createAuthoredScoreXml(title).replace('encoding="UTF-8"', 'encoding="UTF-16"');

@@ -258,20 +258,16 @@ export default function App() {
     saveCurrent,
     setNotice,
   });
-  const exporter = useScoreExport(
-    score,
-    {
-      tempo,
-      transpose,
-      followRepeats: practice.followRepeats,
-      partInstruments: practice.partInstruments,
-      solo,
-      muted,
-      loopStart,
-      loopEnd,
-    },
-    setNotice,
-  );
+  const exporter = useScoreExport(score, {
+    tempo,
+    transpose,
+    followRepeats: practice.followRepeats,
+    partInstruments: practice.partInstruments,
+    solo,
+    muted,
+    loopStart,
+    loopEnd,
+  });
   const leaveGuard = usePreviewLeaveGuard({
     activeRef,
     scoreRef,

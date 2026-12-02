@@ -146,7 +146,9 @@ export const t = createTranslator({
   Audio: '音频',
   'MusicXML keeps corrections, transposition and repeat markings. MIDI and WAV use the selected sounds without the count-in or metronome.':
     'MusicXML 保留校正、移调和反复记号。MIDI / WAV 使用所选音色，不含预备拍或节拍器。',
-  'Generating file…': '正在生成文件…',
+  'Preparing {name}…': '正在生成 {name}…',
+  'Download started: {name}': '已开始下载：{name}',
+  'Could not export {name}: {error}': '无法导出 {name}：{error}',
 
   'Review score': '识谱校对',
   'Original · Notes · Meter': '原稿 · 音符 · 拍号',
