@@ -14,6 +14,8 @@ export type Health = {
   limits: { maxUploadBytes: number };
 };
 
+export type PdfPageRange = { start: number; end: number };
+
 export type ScanResult = {
   id: string;
   status: string;
@@ -31,6 +33,8 @@ export type ScanJob = {
   message?: string;
   originalUrl?: string;
   resultUrl?: string;
+  pageRange?: PdfPageRange;
+  pageCount?: number;
 };
 
 export type QueuedRecognition = { id: string; reused?: boolean };
@@ -133,12 +137,11 @@ export async function probeJobOriginal(id: string, signal?: AbortSignal): Promis
   return { ok: true, contentType };
 }
 
-/** Retry recognition without the cover page. */
-export async function retryScanJobWithoutCover(id: string, signal?: AbortSignal): Promise<ScanResult> {
+export async function retryScanJob(id: string, range?: PdfPageRange, signal?: AbortSignal): Promise<ScanResult> {
   const response = await apiFetch(`${jobPath(id)}/retry`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ skipFirstPage: true }),
+    body: JSON.stringify(range ? { pageRange: range } : { skipFirstPage: true }),
     signal,
   });
   if (!response.ok) throw await failed(response);

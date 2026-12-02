@@ -69,6 +69,55 @@
   gap: 8px;
   margin-top: 9px;
 }
+.notice-body {
+  flex: 1;
+  min-width: 0;
+}
+.pdf-range-retry {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.pdf-range-retry summary,
+.pdf-range-retry a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pdf-range-retry summary {
+  cursor: pointer;
+  font-weight: 600;
+  width: fit-content;
+  padding-block: 6px;
+}
+.pdf-range-retry p {
+  margin: 2px 0 8px;
+}
+.pdf-range-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.pdf-range-fields label {
+  display: grid;
+  gap: 3px;
+}
+.pdf-range-fields input {
+  width: 72px;
+  min-height: 32px;
+  font: inherit;
+  padding-inline: 5px;
+}
+.pdf-range-retry .retry-selected-pages {
+  margin-top: 8px;
+  min-height: 28px;
+}
+@media (pointer: coarse) {
+  .pdf-range-retry summary,
+  .pdf-range-fields input,
+  .pdf-range-retry .retry-selected-pages {
+    min-height: 44px;
+  }
+}
 .scan-message {
   font-size: 9px;
   line-height: 1.7;

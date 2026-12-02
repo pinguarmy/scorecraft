@@ -9,9 +9,9 @@ export type Locale = 'en' | 'zh-CN';
 // chooses a language; one client can poll a job in Chinese while another reads it in English.
 const catalog = {
   serviceClosing: ['The service is shutting down.', '服务正在关闭。'],
-  confirmSkip: [
-    'Set skipFirstPage to true to confirm that only page 1 should be skipped.',
-    '请明确确认 skipFirstPage:true，仅跳过第一页。',
+  confirmRetryPages: [
+    'Choose to skip page 1 or enter a first and last PDF page as whole numbers, in order, starting at 1.',
+    '请选择跳过第 1 页，或按顺序输入 PDF 的起止页码（从 1 开始的整数）。',
   ],
   waitForJob: ['Wait for the original job to finish before retrying.', '请等待原任务结束后再重试。'],
   queueFull: ['The local job queue is full. Try again later.', '本机任务已满，请稍后重试。'],
@@ -21,6 +21,15 @@ const catalog = {
   ],
   missingOriginal: ['Cannot retry because the original scan is missing.', '完整原稿不存在，不能重试。'],
   retryPdf: ['Skipping the cover requires a valid multipage PDF.', '跳过封面重试仅支持有效的多页 PDF。'],
+  retryRangePdf: ['Choosing pages requires a retained PDF.', '只能为仍保留原稿的 PDF 选择页码。'],
+  retryRangeCountUnknown: [
+    'Could not verify the page count of the original PDF. Check that it opens without a password before trying again.',
+    '无法确认原 PDF 的总页数。请先确认该文件无需密码即可打开，再重试。',
+  ],
+  retryRangeBounds: [
+    'This PDF has {n} pages. Choose a first and last page between 1 and {n}.',
+    '这份 PDF 共 {n} 页。请输入 1 至 {n} 之间的起止页码。',
+  ],
   engineUnavailable: ['The local recognition engine is unavailable.', '本机识谱引擎不可用。'],
   desktopIncomplete: [
     'The bundled recognition engine is incomplete. Please reinstall ScoreCraft.',
@@ -158,7 +167,7 @@ const catalog = {
 type MessageKey = keyof typeof catalog;
 export function message(key: MessageKey, locale: Locale = 'en', n?: number): string {
   const value = catalog[key][locale === 'en' ? 0 : 1];
-  return n === undefined ? value : value.replace('{n}', String(n));
+  return n === undefined ? value : value.replaceAll('{n}', String(n));
 }
 
 export const negotiateLocale: RequestHandler = (req, res, next) => {
