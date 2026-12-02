@@ -99,6 +99,29 @@ test('MXL reads declared container root, ArrayBuffer and utf16 XML work', async 
   assert.equal((await readScore(utf16)).title, 'Test');
 });
 
+test('MXL uses the declared primary score rather than the order of archive entries', async () => {
+  const xml = (step: string) => strToU8(wrap(`<measure number="1">${attributes}${note(step)}</measure>`));
+  const choir = { 'choir.musicxml': xml('C') };
+  const piano = { 'scores/piano.xml': xml('E') };
+  for (const files of [
+    { ...choir, ...piano },
+    { ...piano, ...choir },
+  ]) {
+    await assert.rejects(readScore(zipSync(files)), /does not identify the main score/);
+    const container = `<c:container xmlns:c="urn:oasis:names:tc:opendocument:xmlns:container"><c:rootfiles><c:rootfile full-path="scores/piano.xml"/><c:rootfile full-path="choir.musicxml"/></c:rootfiles></c:container>`;
+    const declared = await readScore(zipSync({ ...files, 'META-INF/container.xml': strToU8(container) }));
+    assert.equal(declared.parts[0].notes[0].midi, 64);
+  }
+  assert.equal((await readScore(zipSync(piano))).parts[0].notes[0].midi, 64);
+  for (const first of ['<rootfile/>', '<rootfile full-path="missing.xml"/>']) {
+    const container = `<container><rootfiles>${first}<rootfile full-path="choir.musicxml"/></rootfiles></container>`;
+    await assert.rejects(
+      readScore(zipSync({ ...choir, 'META-INF/container.xml': strToU8(container) })),
+      /primary score/,
+    );
+  }
+});
+
 test('transpose preserves IDs and corrects key and explicit accidental', async () => {
   const xml = wrap(
     `<measure number="1">${attributes.replace('<time>', '<key><fifths>0</fifths></key><time>')}${note('C', 4, '<accidental>natural</accidental>')}</measure>`,
