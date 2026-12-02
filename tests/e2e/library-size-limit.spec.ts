@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { readScore } from '../../src/music';
 import { expect, test } from './helpers/test';
 import type { Page } from './helpers/test';
-import { ensureNoteCorrection, ensureReviewDetails } from './helpers/workspace';
+import { ensureNoteCorrection, ensurePlaybackOptions, ensureReviewDetails } from './helpers/workspace';
 
 const LIMIT = 8 * 1024 * 1024;
 // Each CJK character is 3 UTF-8 bytes. The padding counts toward the library's byte limit,
@@ -60,6 +60,7 @@ test('a score over 8 MiB of UTF-8 is practice-only: no doomed request, no retry,
   await expect(status).toHaveClass(/too-large/);
 
   // Practice settings and transposition keep working, and still send nothing.
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await expect(page.locator('#transpose')).toContainText('+1');
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('70');

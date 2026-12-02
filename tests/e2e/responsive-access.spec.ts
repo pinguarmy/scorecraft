@@ -92,7 +92,7 @@ for (const { name, width, height } of layouts) {
 test('compact tools stay open when shortcuts close and both layers return keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openFirstLight(page, 'en');
-  const tools = page.getByRole('button', { name: 'Tools', exact: true });
+  const tools = page.getByRole('button', { name: 'Practice and tools', exact: true });
   await tools.focus();
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Practice and tools' });

@@ -1,0 +1,94 @@
+/* Selectors start at #current-practice because this file loads before the older partials.
+   Simple practice: the inspector shows tempo, the quick passage button and the parts; measure and playback
+   settings fold into two native disclosures that still name what is switched on. */
+#current-practice.simple-practice {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+#current-practice.simple-practice .tempo-presets {
+  padding: 0 0 10px;
+}
+#current-practice.simple-practice .quick-loop-button {
+  margin: 0 0 6px;
+  min-height: 40px;
+}
+
+/* Disclosure rows reuse the .practice-disclosure look from the earlier partials. */
+#current-practice.simple-practice details.practice-disclosure > summary {
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+#current-practice.simple-practice details.practice-disclosure > summary > small {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--red);
+}
+#current-practice.simple-practice details.practice-disclosure > .practice-group-body {
+  padding: 0 0 12px;
+}
+#current-practice.simple-practice .loop-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+#current-practice.simple-practice .loop-range label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-quiet);
+}
+#current-practice.simple-practice .loop-range > span {
+  font-size: 11px;
+  color: var(--text-quiet);
+}
+#current-practice.simple-practice .loop-range input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid #d8dbcb;
+  background: #f9f7f0;
+  border-radius: 3px;
+  text-align: center;
+  color: #53664a;
+  font-family: Georgia, serif;
+  font-size: 14px;
+}
+#current-practice.simple-practice .toggle-row {
+  min-height: 44px;
+  padding: 0;
+  font-size: 12px;
+}
+#current-practice.simple-practice .measure-jump {
+  padding: 8px 0 0;
+  margin: 0;
+  border-top: 1px solid #e5e3d8;
+}
+#current-practice.simple-practice .transpose-row {
+  min-height: 44px;
+  margin: 0;
+  font-size: 12px;
+}
+#current-practice.simple-practice .practice-clicks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+}
+#current-practice.simple-practice .practice-clicks .toggle-row {
+  width: auto;
+  gap: 10px;
+}
+#current-practice.simple-practice .parts-section {
+  padding: 8px 0 4px;
+}

@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { ensureScoreOptions } from './helpers/workspace';
 const out = 'evidence/v0.6.1';
 test.beforeAll(async () => {
   await mkdir(out, { recursive: true });
@@ -16,6 +17,7 @@ test('playing across a native page boundary turns the page without seeking again
     .getByLabel('Import score file')
     .setInputFiles({ name: 'original-follow-control.musicxml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
   await expect(page.locator('.score-render-host svg').first()).toBeVisible();
+  await ensureScoreOptions(page);
   await page.getByLabel('Follow mode', { exact: true }).selectOption('page');
   await expect.poll(() => page.locator('.score-render-host svg').count()).toBeGreaterThan(1);
   const position = page.getByLabel('Playback position', { exact: true });

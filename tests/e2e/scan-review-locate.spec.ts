@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from './helpers/test';
+import { ensureScoreOptions } from './helpers/workspace';
 
 const targets = [
   { measure: 36, beat: 3, voice: 2, pitch: 'E', id: 'p0-m35-n6' },
@@ -89,6 +90,7 @@ test('Locate selects exactly the changed note on page two without editing the sc
   }
 
   await expect(changes).toContainText('Showing differences 21–22 of 22');
+  await ensureScoreOptions(page);
   await expect(page.getByRole('button', { name: 'Auto-follow score' })).toHaveAttribute('aria-pressed', 'false');
   expect(await page.request.get(endpoint).then((response) => response.json())).toEqual(before);
   await page.screenshot({ path: testInfo.outputPath('locate-desktop.png') });
@@ -135,7 +137,7 @@ for (const width of [320, 390, 768]) {
       expect(saved.session.followEnabled).toBe(false);
       await page.screenshot({ path: testInfo.outputPath('locate-mobile-score.png') });
 
-      await page.locator('.mobile-tools-trigger').last().click();
+      await page.getByRole('button', { name: '练习与工具', exact: true }).click();
       await expect(sheet).toBeVisible();
       await expect(sheet.locator('#note-select')).toHaveValue(targets[1].id);
       await expect(sheet.locator('.undo-button')).toBeDisabled();

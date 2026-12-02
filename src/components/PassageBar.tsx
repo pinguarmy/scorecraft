@@ -20,7 +20,7 @@ export function PassageBar({ passage }: { passage: PassageSelection }) {
               ? loopStart === loopEnd
                 ? t('Loop: measure {measure}', { measure: loopStart })
                 : t('Loop: measures {start}–{end}', { start: loopStart, end: loopEnd })
-              : t('Pick the measures to repeat.')}
+              : ''}
       </p>
       {passage.selecting ? (
         <button className="button quiet" onClick={passage.cancel}>

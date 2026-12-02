@@ -1,5 +1,5 @@
 import { expect, test } from './helpers/test';
-import { ensureNoteCorrection, ensureReviewDetails } from './helpers/workspace';
+import { ensureNoteCorrection, ensureReviewDetails, ensureScoreOptions } from './helpers/workspace';
 
 test('undo after renaming a corrected score reverts one edit at a time', async ({ page }) => {
   await page.goto('/');
@@ -15,6 +15,7 @@ test('undo after renaming a corrected score reverts one edit at a time', async (
   const originalPitch = Number(await pitch.inputValue());
   await pitch.selectOption(String(originalPitch + 2));
   await page.getByRole('button', { name: 'Apply pitch correction' }).click();
+  await ensureScoreOptions(page);
   await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
   await page.getByLabel('Score title', { exact: true }).fill('Rehearsal copy');
   await page.getByRole('button', { name: 'Save title and composer', exact: true }).click();

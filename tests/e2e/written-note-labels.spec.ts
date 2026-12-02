@@ -25,7 +25,7 @@ async function openScore(page: Page) {
       mimeType: 'application/xml',
       buffer: Buffer.from(xml),
     });
-  await expect(page.locator('.score-source')).toHaveText('written-pitches.musicxml');
+  await expect(page.locator('.score-heading h2')).toHaveText('Written pitches');
   await ensureNoteCorrection(page);
 }
 

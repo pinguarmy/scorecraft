@@ -2,7 +2,12 @@ import { test, expect, type Page } from './helpers/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readScore } from '../../src/music/index';
-import { createAuthoredScoreXml, ensureExportDetails } from './helpers/workspace';
+import {
+  createAuthoredScoreXml,
+  ensureExportDetails,
+  ensureMeasureControls,
+  ensurePlaybackOptions,
+} from './helpers/workspace';
 
 const out = process.env.SCORECRAFT_EVIDENCE_DIR || 'evidence/v0.3';
 async function openDemo(page: Page, repeat = false) {
@@ -129,6 +134,7 @@ test('two singers get distinct, accurate MIDI and WAV exports of the same passag
   await expect(page.locator('.score-heading h2')).toHaveText(title);
   await page.getByRole('button', { name: 'Mute Alto', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('90');
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
   await page.getByRole('button', { name: 'Loop these measures' }).click();
@@ -219,7 +225,9 @@ test('downloaded MIDI records the active practice key at the start of an excerpt
     { tick: 3840, fifths: 0, mode: 1 },
   ]);
 
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
@@ -251,8 +259,10 @@ test('downloaded MIDI records the active practice key at the start of an excerpt
 test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML', async ({ page }) => {
   await openDemo(page);
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('120');
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true }).click();
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
   await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
@@ -328,9 +338,11 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
   });
   await openDemo(page);
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await ensurePlaybackOptions(page);
   const toggle = page.getByRole('button', { name: 'One-measure count-in', exact: true });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('1');
   await page.getByRole('button', { name: 'Loop these measures' }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -367,6 +379,7 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
     .getByRole('button', { name: /^Open score: First Light/ })
     .first()
     .click();
+  await ensurePlaybackOptions(page);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(page.locator('.count-in-status.is-counting')).toBeHidden();
@@ -399,12 +412,14 @@ test('exporting a repeated source range during count-in neither expands it nor m
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await openDemo(page, true);
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('60');
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await ensureExportDetails(page);
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const follows = page.getByRole('button', { name: 'Follow written repeats', exact: true });
   await expect(follows).toHaveAttribute('aria-pressed', 'true');
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
@@ -451,6 +466,7 @@ test('pause stop and a real tempo edit cancel pending music beyond the old count
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await openDemo(page);
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
   const checks = [];
   for (const action of ['pause', 'stop', 'tempo']) {

@@ -3,6 +3,7 @@ import type { Score } from '../music';
 import type { MeasureJump } from '../app/useMeasureJump';
 import { useNumberField } from '../app/useNumberField';
 import type { PracticeSettings } from '../app/usePracticeSettings';
+import '../styles/simple-practice.css';
 
 type Props = {
   score: Score | null;
@@ -54,14 +55,34 @@ export function CurrentPracticePanel({
     : endField.error
       ? t('End measure: {error}', { error: endField.error })
       : '';
+  // Folded groups still show whatever is switched on, so nothing active is hidden.
+  const loopSummary = loop
+    ? loopStart === loopEnd
+      ? t('Loop: measure {measure}', { measure: loopStart })
+      : t('Loop: measures {start}–{end}', { start: loopStart, end: loopEnd })
+    : '';
+  const optionsSummary = [
+    transpose ? t('Transpose {amount}', { amount: `${transpose > 0 ? '+' : ''}${transpose}` }) : '',
+    metronome ? t('Metronome') : '',
+    countIn ? t('Count-in') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <section id="current-practice" className="current-practice" aria-labelledby="current-practice-title" tabIndex={-1}>
-      <div className="section-heading">
-        <h2 id="current-practice-title">{t('Current practice')}</h2>
-        <span className="edition">{t('Passage practice')}</span>
-      </div>
+    <section
+      id="current-practice"
+      className="current-practice simple-practice"
+      aria-label={t('Current practice')}
+      tabIndex={-1}
+    >
       <div className="tempo-presets">
-        <span>{t('Base tempo: {tempo} BPM', { tempo: baseTempo })}</span>
+        <span
+          title={t(
+            'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.',
+          )}
+        >
+          {t('Base tempo: {tempo} BPM', { tempo: baseTempo })}
+        </span>
         <button
           className="button quiet"
           aria-label={
@@ -82,25 +103,22 @@ export function CurrentPracticePanel({
         >
           {fullIsExact ? '100%' : `${fullTempo} BPM`}
         </button>
-        <small
-          title={t(
-            'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.',
-          )}
-        >
-          {t('Percentages are relative to the base tempo.')}
-        </small>
       </div>
-      <div className="segment-settings">
-        <section className="inspector-section">
-          <button
-            className="button quiet full-width quick-loop-button"
-            disabled={!score}
-            onClick={onPracticeCurrentSegment}
-          >
-            {quickMeasureCount === 1
-              ? t('Practice this measure')
-              : t('Practice {count} measures from here', { count: quickMeasureCount })}
-          </button>
+      <button
+        className="button quiet full-width quick-loop-button"
+        disabled={!score}
+        onClick={onPracticeCurrentSegment}
+      >
+        {quickMeasureCount === 1
+          ? t('Practice this measure')
+          : t('Practice {count} measures from here', { count: quickMeasureCount })}
+      </button>
+      <details className="practice-disclosure measure-group">
+        <summary>
+          {t('Measure controls')}
+          {loopSummary && <small>{loopSummary}</small>}
+        </summary>
+        <div className="practice-group-body">
           <div className="loop-range">
             <label>
               {t('Start measure')}
@@ -157,10 +175,50 @@ export function CurrentPracticePanel({
               <p className="micro-copy">{t('Turn off the measure loop to follow the repeat setting.')}</p>
             </>
           )}
-        </section>
-      </div>
-      <div className="transpose-settings">
-        <section className="inspector-section">
+          <form
+            className="measure-jump"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              jump.jumpToMeasure();
+            }}
+          >
+            <label htmlFor="jump-measure">{t('Jump to measure')}</label>
+            <input
+              id="jump-measure"
+              type="number"
+              min={1}
+              max={score?.measures.length || 1}
+              step={1}
+              value={jump.jumpMeasure}
+              disabled={!score}
+              aria-invalid={!!jump.jumpError}
+              aria-describedby={jump.jumpError ? 'jump-measure-error' : undefined}
+              onFocus={() => {
+                jump.jumpFocused.current = true;
+              }}
+              onBlur={() => {
+                jump.jumpFocused.current = false;
+              }}
+              onChange={(event) => jump.changeJumpMeasure(event.target.value)}
+            />
+            <button className="button quiet" disabled={!score} type="submit">
+              {t('Go')}
+            </button>
+            {jump.jumpError && (
+              <p id="jump-measure-error" role="alert">
+                {jump.jumpError}
+              </p>
+            )}
+          </form>
+        </div>
+      </details>
+      <details className="practice-disclosure options-group">
+        <summary>
+          {t('Playback options')}
+          {optionsSummary && <small>{optionsSummary}</small>}
+        </summary>
+        <div className="practice-group-body">
           <div className="transpose-row">
             <label htmlFor="transpose">{t('Transpose')}</label>
             <div className="stepper">
@@ -185,35 +243,30 @@ export function CurrentPracticePanel({
               </button>
             </div>
           </div>
-        </section>
-      </div>
-      <div className="practice-clicks">
-        <button
-          className={`metronome-button ${metronome ? 'selected' : ''}`}
-          aria-pressed={metronome}
-          disabled={!score}
-          onClick={() => practice.setMetronome((v) => !v)}
-          title={t('Metronome (M)')}
-        >
-          <span className="metronome-symbol">♩</span>
-          <span>{t('Metronome')}</span>
-        </button>
-        <div className="count-in-control">
-          <button
-            className={`toggle-row ${countIn ? 'enabled' : ''}`}
-            aria-label={t('One-measure count-in')}
-            aria-pressed={countIn}
-            disabled={!score}
-            onClick={() => practice.setCountIn((value) => !value)}
-          >
-            <span>{t('One-measure count-in')}</span>
-            <span className="switch" />
-          </button>
-          <p className="micro-copy">
-            {t('The count-in uses quarter-note beats. You hear it during playback only, not in exports.')}
-          </p>
+          <div className="practice-clicks">
+            <button
+              className={`metronome-button ${metronome ? 'selected' : ''}`}
+              aria-pressed={metronome}
+              disabled={!score}
+              onClick={() => practice.setMetronome((v) => !v)}
+              title={t('Metronome (M)')}
+            >
+              <span className="metronome-symbol">♩</span>
+              <span>{t('Metronome')}</span>
+            </button>
+            <button
+              className={`toggle-row ${countIn ? 'enabled' : ''}`}
+              aria-label={t('One-measure count-in')}
+              aria-pressed={countIn}
+              disabled={!score}
+              onClick={() => practice.setCountIn((value) => !value)}
+            >
+              <span>{t('Count-in')}</span>
+              <span className="switch" />
+            </button>
+          </div>
         </div>
-      </div>
+      </details>
       <section className="parts-section">
         <div className="section-heading">
           <h3>{t('Parts to hear')}</h3>
@@ -284,42 +337,6 @@ export function CurrentPracticePanel({
           )}
         </div>
       </section>
-      <form
-        className="measure-jump"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          jump.jumpToMeasure();
-        }}
-      >
-        <label htmlFor="jump-measure">{t('Jump to measure')}</label>
-        <input
-          id="jump-measure"
-          type="number"
-          min={1}
-          max={score?.measures.length || 1}
-          step={1}
-          value={jump.jumpMeasure}
-          disabled={!score}
-          aria-invalid={!!jump.jumpError}
-          aria-describedby={jump.jumpError ? 'jump-measure-error' : undefined}
-          onFocus={() => {
-            jump.jumpFocused.current = true;
-          }}
-          onBlur={() => {
-            jump.jumpFocused.current = false;
-          }}
-          onChange={(event) => jump.changeJumpMeasure(event.target.value)}
-        />
-        <button className="button quiet" disabled={!score} type="submit">
-          {t('Go')}
-        </button>
-        {jump.jumpError && (
-          <p id="jump-measure-error" role="alert">
-            {jump.jumpError}
-          </p>
-        )}
-      </form>
     </section>
   );
 }

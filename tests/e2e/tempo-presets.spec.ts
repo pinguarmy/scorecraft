@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from './helpers/test';
-import { createAuthoredScoreXml, ensureExportDetails, ensureReviewDetails } from './helpers/workspace';
+import {
+  createAuthoredScoreXml,
+  ensureExportDetails,
+  ensurePlaybackOptions,
+  ensureReviewDetails,
+} from './helpers/workspace';
 
 async function importAtTempo(page: Page, bpm: number) {
   const title = `Tempo ${bpm} ${randomUUID()}`;
@@ -70,6 +75,7 @@ for (const [written, slow] of [
     await expect(slider).toHaveAttribute('min', '20');
     await expect(slider).toHaveAttribute('max', '400');
 
+    await ensurePlaybackOptions(page);
     await page.getByRole('button', { name: 'One-measure count-in' }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect.poll(async () => (await countInClicks(page)).length).toBeGreaterThanOrEqual(3);

@@ -3,7 +3,14 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { readScore } from '../../src/music/index';
 import { zipSync, strToU8 } from 'fflate';
-import { ensureReviewDetails, ensureNoteCorrection, ensureExportDetails } from './helpers/workspace';
+import {
+  ensureReviewDetails,
+  ensureNoteCorrection,
+  ensureExportDetails,
+  ensureScoreOptions,
+  ensureMeasureControls,
+  ensurePlaybackOptions,
+} from './helpers/workspace';
 
 // Cross-module acceptance only. Music and HTTP unit behavior belong to their owners.
 test('real notation, digital audio, practice controls, correction, exports and local persistence', async ({ page }) => {
@@ -12,7 +19,9 @@ test('real notation, digital audio, practice controls, correction, exports and l
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Start with a score' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import score', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My scores', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-heading h2')).toHaveText(/First Light/);
   const demoId = await page.locator('.saved-document-list .active').locator('..').getAttribute('data-document-id');
@@ -31,6 +40,7 @@ test('real notation, digital audio, practice controls, correction, exports and l
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('72');
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('72');
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await expect(page.locator('#transpose')).toContainText('+1');
   const mute = page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true });
@@ -41,6 +51,7 @@ test('real notation, digital audio, practice controls, correction, exports and l
   );
   await page.getByRole('button', { name: /Metronome/ }).click();
   await expect(page.getByRole('button', { name: /Metronome/ })).toHaveAttribute('aria-pressed', 'true');
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
   await page.getByRole('button', { name: 'Loop these measures' }).click();
@@ -171,7 +182,10 @@ test('a genuine PDF upload completes through the visible OMR workflow', async ({
   );
   await page.goto('/');
   await page.getByLabel('Import score file').setInputFiles('public/samples/first-light.pdf');
-  await expect(page.locator('.score-source')).toContainText('Local scan · first-light.pdf', { timeout: 330_000 });
+  await expect(page.locator('.score-heading h2')).toBeVisible({ timeout: 330_000 });
+  await ensureScoreOptions(page);
+  await expect(page.locator('.score-source')).toContainText('Local scan · first-light.pdf');
+  await expect(page.locator('.score-source')).toBeVisible();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Scan results are ready.' })).toBeVisible();
   await page.screenshot({ path: 'evidence/recognized-pdf-desktop.png', fullPage: true });

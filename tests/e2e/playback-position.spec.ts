@@ -4,8 +4,9 @@ import { expect, test } from './helpers/test';
 test('the focused playback slider exposes its measure in the sample and distinguishes the end', async ({ page }) => {
   await page.goto('/');
   const slider = page.getByRole('slider', { name: 'Playback position' });
-  await expect(slider).toBeDisabled();
-  await expect(slider).not.toHaveAttribute('aria-valuetext', /./);
+  await expect(slider).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import score', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My scores', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Try a sample score/ }).click();
   await page.getByRole('button', { name: 'Next measure', exact: true }).click();
   await page.getByRole('button', { name: 'Stop and return to the beginning' }).focus();

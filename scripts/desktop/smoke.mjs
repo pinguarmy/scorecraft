@@ -362,7 +362,10 @@ async function run(executable, output, profile) {
       if (/^https?:/i.test(request.url())) errors.push(`Non-bundled HTTP request: ${request.url()}`);
     });
     await expect(page).toHaveURL(appUrl, { timeout: startupTimeout });
-    await expect(page.getByRole('heading', { name: 'Start with a score' })).toBeVisible({ timeout: startupTimeout });
+    // Import is available on both a first visit and a returning musician's stand.
+    await expect(page.getByRole('button', { name: 'Import score', exact: true })).toBeVisible({
+      timeout: startupTimeout,
+    });
     return { engine, page, errors };
   }
 
@@ -386,6 +389,7 @@ async function run(executable, output, profile) {
     assert.notEqual(scans['first-light.pdf'].id, scans['first-light.png'].id);
     const savedId = scans['first-light.png'].id;
     const title = 'Desktop smoke · restored PNG';
+    await page.locator('details.score-options > summary').click();
     await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
     await page.getByLabel('Score title', { exact: true }).fill(title);
     await page.getByRole('button', { name: 'Save title and composer', exact: true }).click();
@@ -400,6 +404,7 @@ async function run(executable, output, profile) {
     for (const { id } of Object.values(scans)) assert.ok(jobs.some((job) => job.id === id && job.status === 'done'));
     await second.page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
     await expect(second.page.locator('.score-heading h2')).toHaveText(title);
+    await second.page.locator('details.score-options > summary').click();
     await expect(second.page.locator('.score-source')).toHaveText('Local scan · first-light.png');
     await expect(second.page.locator('.score-render-host svg').first()).toBeVisible();
     assert.deepEqual(second.errors, []);

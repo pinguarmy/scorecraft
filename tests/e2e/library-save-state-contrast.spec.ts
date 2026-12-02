@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './helpers/test';
+import { ensureSampleScores } from './helpers/workspace';
 
 // A score whose save failed is listed as "Not saved" with an "Unsaved" badge. Both are small
 // informational text and must reach WCAG 4.5:1 on the row they sit on, selected or not. The failure
@@ -67,6 +68,7 @@ for (const language of ['en', 'zh-CN'] as const) {
     expect(await ratioOf(page, '.recent-item.active .unsaved-badge')).toBeGreaterThanOrEqual(4.5);
 
     // Unselected row: open another score; the failed one stays listed.
+    await ensureSampleScores(page);
     await page.getByRole('button', { name: names.sample }).first().click();
     await expect(row).not.toHaveClass(/active/);
     expect(await ratioOf(page, '.recent-item:not(.active) small.library-state-unsaved')).toBeGreaterThanOrEqual(4.5);

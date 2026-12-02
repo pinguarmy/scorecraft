@@ -1,6 +1,11 @@
 import { test, expect } from './helpers/test';
 import type { Page } from './helpers/test';
-import { createAuthoredScoreXml } from './helpers/workspace';
+import {
+  createAuthoredScoreXml,
+  ensureMeasureControls,
+  ensureSampleScores,
+  ensureScoreOptions,
+} from './helpers/workspace';
 
 async function openSample(page: Page) {
   await page.goto('/');
@@ -42,6 +47,7 @@ test('two taps on the score choose a passage, keep tempo and mutes, and playback
   await expect(page.getByText(/Starts at measure 5/)).toBeVisible();
   await expect(page.locator('.passage-box.pending')).toHaveCount(1);
   // Nothing is committed after the first tap.
+  await ensureMeasureControls(page);
   await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
 
   await tapMeasure(page, 6);
@@ -67,7 +73,7 @@ test('two taps on the score choose a passage, keep tempo and mutes, and playback
   await expect(page.locator('.passage-status')).toHaveText('Loop: measures 5–6');
   await page.getByRole('button', { name: 'End loop', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('.passage-status')).toHaveText('Pick the measures to repeat.');
+  await expect(page.locator('.passage-status')).toHaveText('');
 });
 
 test('a reversed pair, a single measure and a second range replace each other', async ({ page }) => {
@@ -76,6 +82,7 @@ test('a reversed pair, a single measure and a second range replace each other', 
   await select.click();
   await tapMeasure(page, 6);
   await tapMeasure(page, 3);
+  await ensureMeasureControls(page);
   await expect(loopStart(page)).toHaveValue('3');
   await expect(loopEnd(page)).toHaveValue('6');
 
@@ -94,6 +101,7 @@ test('cancelling keeps the earlier range, and Escape cancels too', async ({ page
   await select.click();
   await tapMeasure(page, 4);
   await tapMeasure(page, 5);
+  await ensureMeasureControls(page);
   await expect(loopStart(page)).toHaveValue('4');
 
   await select.click();
@@ -114,6 +122,7 @@ test('an ordinary tap on the score still seeks, and the numeric fields remain th
   await openSample(page);
   await tapMeasure(page, 5);
   await expect(page.getByText('Measure 05 / 08')).toBeVisible();
+  await ensureMeasureControls(page);
   await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
   await loopStart(page).fill('2');
   await loopEnd(page).fill('3');
@@ -126,6 +135,7 @@ test('a pending selection is dropped when another score opens', async ({ page })
   await page.getByRole('button', { name: 'Select passage' }).click();
   await tapMeasure(page, 3);
   await expect(page.getByText(/Starts at measure 3/)).toBeVisible();
+  await ensureSampleScores(page);
   await page.getByRole('button', { name: /Try the repeat practice sample/ }).click();
   await expect(page.getByRole('button', { name: 'Select passage' })).toBeVisible();
   await expect(page.locator('.passage-box.pending')).toHaveCount(0);
@@ -167,6 +177,7 @@ test('in horizontal page mode a passage can start on one page and end on the nex
     buffer: Buffer.from(xml),
   });
   await expect(page.locator('.score-render-host svg').first()).toBeVisible();
+  await ensureScoreOptions(page);
   await page.getByLabel('Follow mode', { exact: true }).selectOption('page');
   await expect.poll(() => page.locator('.score-render-host [data-score-page]').count()).toBeGreaterThan(1);
 
@@ -190,6 +201,7 @@ test('in horizontal page mode a passage can start on one page and end on the nex
   await tapMeasure(page, lastOnPageOne);
   await expect(page.getByText(new RegExp(`Starts at measure ${lastOnPageOne}\\b`))).toBeVisible();
   await tapMeasure(page, firstOnPageTwo);
+  await ensureMeasureControls(page);
   await expect(loopStart(page)).toHaveValue(String(lastOnPageOne));
   await expect(loopEnd(page)).toHaveValue(String(firstOnPageTwo));
   await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
@@ -262,6 +274,6 @@ test('a passage chosen on the score is what the resume card offers next time, an
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('60');
   // Leaving the loop from the compact dock does not need the practice sheet.
   await page.getByRole('button', { name: 'End loop', exact: true }).click();
-  await expect(page.locator('.passage-status')).toHaveText('Pick the measures to repeat.');
+  await expect(page.locator('.passage-status')).toHaveText('');
   await expect(page.locator('.inspector-settings[role="dialog"]')).toHaveCount(0);
 });

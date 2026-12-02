@@ -5,6 +5,7 @@ import {
   createAuthoredScoreXml,
   ensureExportDetails,
   ensureNoteCorrection,
+  ensurePlaybackOptions,
   ensureSoundDetails,
 } from './helpers/workspace';
 
@@ -100,6 +101,7 @@ test('a B-flat clarinet keeps written pitch on the page and sounds at concert pi
     [1, 59],
   ]) {
     if (shift) {
+      await ensurePlaybackOptions(page);
       await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
       await expect(page.locator('.score-paper svg path.vf-notehead').first()).not.toHaveAttribute('d', writtenC!);
     }

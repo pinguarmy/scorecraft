@@ -1,6 +1,7 @@
 import { test, expect } from './helpers/test';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
 
 // Verify effects in real browser audio/cursor rather than redoing scheduler unit mocks.
 test('solo, silence, metronome and loop boundaries affect real playback', async ({ page }) => {
@@ -14,6 +15,7 @@ test('solo, silence, metronome and loop boundaries affect real playback', async 
   await expect.poll(async () => Number(await page.locator('#score-position').inputValue())).toBeGreaterThan(0.2);
   const silentRms = await page.evaluate(() => (window as any).__scorecraftAudioRms());
   expect(silentRms).toBeLessThan(0.00001);
+  await ensurePlaybackOptions(page);
   const metronome = page.getByRole('button', { name: /Metronome/ });
   await metronome.click();
   await expect
@@ -34,6 +36,7 @@ test('solo, silence, metronome and loop boundaries affect real playback', async 
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('2');
   await page.getByRole('button', { name: 'Loop these measures' }).click();

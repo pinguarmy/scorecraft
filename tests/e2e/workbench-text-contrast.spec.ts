@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './helpers/test';
+import { ensureMeasureControls, ensurePlaybackOptions, ensureScoreOptions } from './helpers/workspace';
 
 // Small labels, units and text buttons on the paper workspace must reach WCAG 4.5:1 against the
 // surface they sit on. The paper surfaces here are flat colours, so the check reads the computed
@@ -6,34 +7,33 @@ import { test, expect, type Page } from './helpers/test';
 // does not snapshot the stylesheet.
 
 const copy = {
-  en: { sample: 'Try a sample score', metronome: 'Metronome', loop: 'Loop these measures', mute: /^Mute / },
-  'zh-CN': { sample: '先试一页示例', metronome: '节拍器', loop: '循环这几小节', mute: /^静音 / },
+  en: { sample: 'Try a sample score', metronome: 'Metronome', tools: 'Practice and tools', mute: /^Mute / },
+  'zh-CN': { sample: '先试一页示例', metronome: '节拍器', tools: '练习与工具', mute: /^静音 / },
 };
 type Language = keyof typeof copy;
 
 async function ratioOf(page: Page, selector: string, nth = 0) {
-  return page
-    .locator(selector)
-    .nth(nth)
-    .evaluate((element) => {
-      const parse = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
-      const channel = (value: number) => {
-        const v = value / 255;
-        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-      };
-      const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-      const text = parse(getComputedStyle(element).color);
-      let background = [255, 255, 255];
-      for (let node: Element | null = element; node; node = node.parentElement) {
-        const [r, g, b, a = 1] = parse(getComputedStyle(node).backgroundColor);
-        if (a === 1) {
-          background = [r, g, b];
-          break;
-        }
+  const label = page.locator(selector).nth(nth);
+  await expect(label).toBeVisible();
+  return label.evaluate((element) => {
+    const parse = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+    const channel = (value: number) => {
+      const v = value / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    const text = parse(getComputedStyle(element).color);
+    let background = [255, 255, 255];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const [r, g, b, a = 1] = parse(getComputedStyle(node).backgroundColor);
+      if (a === 1) {
+        background = [r, g, b];
+        break;
       }
-      const [x, y] = [luminance(text), luminance(background)];
-      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-    });
+    }
+    const [x, y] = [luminance(text), luminance(background)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  });
 }
 
 async function openSample(page: Page, language: Language) {
@@ -51,14 +51,15 @@ for (const language of ['en', 'zh-CN'] as const) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openSample(page, language);
     const names = copy[language];
-    for (const details of await page.locator('details').all()) {
-      await details.evaluate((element) => element.setAttribute('open', ''));
-    }
+    await ensureScoreOptions(page);
+    await ensureMeasureControls(page);
+    await ensurePlaybackOptions(page);
     const samples = [
       '.tempo-control > div > span',
       '.tempo-control > label',
       '.timeline-labels > span',
-      '.desk-topline > span',
+      '.paper-meta > span',
+      '.score-options > summary',
       '.score-source',
       '.loop-range label',
       '.loop-range > span',
@@ -85,9 +86,12 @@ for (const language of ['en', 'zh-CN'] as const) {
     for (const selector of ['.tempo-control > label', '.tempo-control > div > span', '.timeline-labels > span']) {
       expect(await ratioOf(page, selector), selector).toBeGreaterThanOrEqual(4.5);
     }
-    await page.locator('.mobile-tools-trigger').first().click();
-    const sheet = page.locator('.inspector-settings');
+    const names = copy[language];
+    await page.getByRole('button', { name: names.tools, exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: names.tools });
     await expect(sheet).toBeVisible();
+    await ensureMeasureControls(page);
+    await ensurePlaybackOptions(page);
     await page.waitForTimeout(400);
     for (const selector of ['.loop-range label', '.loop-range > span', '.transpose-row label', '.part-button']) {
       expect(await ratioOf(page, selector), selector).toBeGreaterThanOrEqual(4.5);

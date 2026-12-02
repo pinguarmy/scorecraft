@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ensureExportDetails } from './helpers/workspace';
+import { ensureExportDetails, ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
 
 const out = 'evidence/v0.4';
 async function prepare(page: any) {
@@ -46,6 +46,7 @@ test('live playback and downloaded WAV use local stereo piano recordings, never 
     live.events.filter((e: any) => e.type === 'sample').every((e: any) => e.channels === 2 && e.duration > 1),
   ).toBeTruthy();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
   await ensureExportDetails(page);
@@ -165,6 +166,7 @@ test('sample failure is visible and retry works, cancelling slow load never star
 test('count-in remains clicks only, followed by sample sources and correct notation cursor', async ({ page }) => {
   await prepare(page);
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible({ timeout: 20000 });
@@ -239,6 +241,7 @@ test('the fourth count-in click plays through a short main-thread stall', async 
     };
   });
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   const stall = await page.waitForFunction(() => (window as CountInBrowser).__countInStall);

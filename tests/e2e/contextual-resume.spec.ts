@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { RecentDocument } from '../../src/practice/session';
 import { expect, test, type Page } from './helpers/test';
-import { createAuthoredScoreXml } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureMeasureControls } from './helpers/workspace';
 
 const key = 'scorecraft.last-open.v1';
 
@@ -54,7 +54,7 @@ test('resumes the last opened score, not the newest score, with saved context an
   await page.setViewportSize({ width: 1440, height: 900 });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.goto('/');
-  await expect(button('Choose a score')).toBeVisible();
+  await expect(button('Import score')).toBeVisible();
   await expect(button('Resume practice')).toHaveCount(0);
   await importScore(page, title, 'Mara Reed', sources[0]);
   await importScore(page, title, 'Nico Lin', sources[1]);
@@ -62,6 +62,7 @@ test('resumes the last opened score, not the newest score, with saved context an
   await expect(page.locator('.saved-document-list li').filter({ hasText: title }).first()).toContainText(sources[1]);
   await last.getByRole('button').click();
   await expect(page.locator('.score-heading')).toContainText('Mara Reed');
+  await ensureMeasureControls(page);
   await page.getByLabel('Loop start measure', { exact: true }).fill('9');
   await page.getByLabel('Loop end measure', { exact: true }).fill('12');
   await button('Loop these measures').click();
@@ -135,7 +136,7 @@ test('a stale last-open ID does not nominate a different saved score', async ({ 
   await page.goto('/');
   await expect(page.locator('.saved-document-list')).toHaveAttribute('aria-busy', 'false');
   await expect(page.getByRole('button', { name: 'Resume practice' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Choose a score' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import score', exact: true })).toBeVisible();
 });
 
 test('blocked browser storage leaves normal library access available', async ({ page }) => {
@@ -149,7 +150,7 @@ test('blocked browser storage leaves normal library access available', async ({ 
   await page.goto('/');
   await expect(page.locator('.saved-document-list')).toHaveAttribute('aria-busy', 'false');
   await expect(page.getByRole('button', { name: 'Resume practice' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Choose a score' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import score', exact: true })).toBeVisible();
   const stamp = randomUUID().slice(0, 8);
   await importScore(page, `Storage study ${stamp}`, 'Mara Reed', `storage-${stamp}.musicxml`);
   await expect(page.locator('.score-heading')).toContainText(`Storage study ${stamp}`);

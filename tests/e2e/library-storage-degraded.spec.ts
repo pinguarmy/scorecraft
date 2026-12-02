@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test';
 import { readFile } from 'node:fs/promises';
 import { readScore } from '../../src/music';
-import { ensureNoteCorrection, ensureReviewDetails } from './helpers/workspace';
+import { ensureNoteCorrection, ensurePlaybackOptions, ensureReviewDetails } from './helpers/workspace';
 
 const title = 'Saved correction with browser storage blocked';
 const xml = `<score-partwise><work><work-title>${title}</work-title></work><part-list><score-part id="P"><part-name>Piano</part-name></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
@@ -76,7 +76,9 @@ test('blocked browser draft storage allows previews without replacing saved scor
   await score.click();
   await expect(blocked.getByRole('alert')).toHaveText('Test remote read outage');
   await expect(blocked.locator('.score-render-host')).toHaveCount(0);
-  await expect(blocked.getByRole('button', { name: 'Play', exact: true })).toBeDisabled();
+  await expect(blocked.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);
+  await expect(blocked.getByRole('button', { name: 'Import score', exact: true })).toBeVisible();
+  await expect(score).toBeVisible();
   readUnavailable = false;
   await score.click();
   await expect(blocked.locator('.score-heading h2')).toHaveText(title);
@@ -89,6 +91,7 @@ test('blocked browser draft storage allows previews without replacing saved scor
   await blocked.locator('#correct-pitch').selectOption('65');
   await blocked.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
   await expect(blocked.getByText('Changed D4 to F4 in measure 1.', { exact: false })).toBeVisible();
+  await ensurePlaybackOptions(blocked);
   await blocked.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await expect(blocked.locator('#transpose')).toContainText('+1');
   const pendingDownload = blocked.waitForEvent('download');

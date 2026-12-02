@@ -32,7 +32,7 @@ To scan PDFs or photos in the source version, install Audiveris first. On an App
 ## Practice and save
 
 1. Open a MusicXML or MXL score, or scan a PDF, PNG or JPEG. Compare a scan with the original before practicing, especially pitches, rhythms and time signatures.
-2. Choose the first and last measures of a passage: press **Select passage** above the score, then tap the first and last measure (tap the same one twice for a single measure), or type the numbers under **Current practice**. Slow it down, turn on looping or add a count-in. ScoreCraft saves the passage, tempo and playback position in your library.
+2. Choose **Select passage** and tap its first and last measures. Tap the same measure twice to practice just that one. Press **Play** when you’re ready. To enter a range by number, open **Measure controls**. On a phone, you’ll find it under **Practice and tools**, along with the part controls and the count-in under **Playback options**. ScoreCraft saves your passage, tempo and position.
 3. Export the full score as MusicXML to edit it elsewhere. To share what you practiced, export the whole piece or just the passage as MIDI or WAV. MIDI uses the receiving player's sounds; WAV keeps the sounds you chose in ScoreCraft.
 
 The current source version opens UTF-8 scores, UTF-16 scores with a byte order mark, and scores that declare a browser-supported legacy encoding such as ISO-8859-1. This works for both MusicXML and MXL. If a file cannot be decoded, re-export it as UTF-8 MusicXML in your notation app. ScoreCraft downloads MusicXML in UTF-8.

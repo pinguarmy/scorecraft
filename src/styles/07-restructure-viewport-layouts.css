@@ -85,6 +85,18 @@
   }
 }
 
+/* Before a score opens, there is nothing to play or adjust. Give the stand that space. */
+@media screen and (min-width: 1000px) {
+  .empty-desk .workspace {
+    grid-template-columns: clamp(218px, 17vw, 265px) minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 999px) {
+  #root .app.empty-desk {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
 /* Mobile Tools Header in Sheet */
 .mobile-tools-header {
   display: flex;

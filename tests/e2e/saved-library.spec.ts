@@ -1,6 +1,11 @@
 import { test, expect, type Page } from './helpers/test';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
-import { ensureNoteCorrection, ensureExportDetails } from './helpers/workspace';
+import {
+  ensureNoteCorrection,
+  ensureExportDetails,
+  ensureMeasureControls,
+  ensureScoreOptions,
+} from './helpers/workspace';
 const out = 'evidence/v0.6.4';
 const stamp = `Original library ${Date.now()}`;
 function originalXml(title: string, large = false, tiedChord = false) {
@@ -47,8 +52,10 @@ test('large corrected chord score and practice settings survive closing, reopeni
     await page.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
     await expect(page.locator('.desk > .notice')).toContainText('Changed C4 to D4 in measure 1.');
     await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('72');
+    await ensureMeasureControls(page);
     await page.getByLabel('Loop end measure', { exact: true }).fill('2');
     await page.getByRole('button', { name: 'Loop these measures', exact: true }).click();
+    await ensureScoreOptions(page);
     await page.getByLabel('Follow mode', { exact: true }).selectOption('page');
     await page.getByRole('button', { name: 'Auto-follow score', exact: true }).click();
     const find = async () => {
@@ -75,6 +82,7 @@ test('large corrected chord score and practice settings survive closing, reopeni
     await page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
     await expect(page.locator('.score-heading h2')).toHaveText(title);
     await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('72');
+    await ensureScoreOptions(page);
     await expect(page.getByLabel('Follow mode', { exact: true })).toHaveValue('page');
     await expect(page.getByRole('button', { name: 'Auto-follow score', exact: true })).toHaveAttribute(
       'aria-pressed',

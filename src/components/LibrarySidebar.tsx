@@ -2,7 +2,7 @@ import { t } from '../i18n/catalogs/library-ui';
 import { t as discovery } from '../i18n/catalogs/library-discovery';
 import { useLibraryDiscovery } from '../app/useLibraryDiscovery';
 import '../styles/library-discovery.css';
-import type { KeyboardEvent, RefObject } from 'react';
+import type { RefObject } from 'react';
 import type { Health, PdfPageRange, ScanJob } from '../api/scorecraft';
 import type { RetryablePdf } from '../app/types';
 import { libraryItemDetail, libraryItemStateLabels } from '../app/library-items';
@@ -15,6 +15,8 @@ import { ScanArchive } from './ScanArchive';
 
 type Props = {
   hasScore: boolean;
+  hasResumeTarget: boolean;
+  firstUseOnStand: boolean;
   expanded: boolean;
   onToggleExpanded: () => void;
   /** Disable the library while the narrow-screen tools dialog is open. */
@@ -45,60 +47,42 @@ type Props = {
 
 /** Local library, import controls, demos, and library settings. */
 export function LibrarySidebar(props: Props) {
-  const { hasScore, expanded, documents, activeDocumentId, scans } = props;
+  const { hasScore, hasResumeTarget, firstUseOnStand, expanded, documents, activeDocumentId, scans } = props;
   const desktop = isDesktopApp();
   const found = useLibraryDiscovery(documents);
-  const openOnKey = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      props.onChooseFile();
-    }
-  };
+  const firstUseHere = !hasScore && !hasResumeTarget && !firstUseOnStand;
 
   return (
     <aside
-      className={`library ${hasScore ? 'has-active-score' : ''} ${expanded ? 'expanded' : ''}`}
+      className={`library score-first-library ${hasScore ? 'has-active-score' : ''} ${expanded ? 'expanded' : ''}`}
       aria-label={t('Library and import')}
       inert={props.inert ? true : undefined}
     >
       <button className="mobile-library-toggle" aria-expanded={!hasScore || expanded} onClick={props.onToggleExpanded}>
         {t('My scores and import')} <span aria-hidden="true">{expanded ? '−' : '+'}</span>
       </button>
+      {hasScore && <LibraryWarnings libraryError={props.libraryError} draftStorageError={props.draftStorageError} />}
       <div className="library-content">
-        <div className="section-heading">
-          <span className="eyebrow">{t('YOUR MUSIC DESK')}</span>
-          <span className="edition">{t('01 / Library')}</span>
-        </div>
-        <h1>{t('Start with a score')}</h1>
-        {props.resumeTarget ? (
+        {props.resumeTarget && (
           <ResumePractice target={props.resumeTarget} onOpen={props.onOpenDocument} disabled={props.opening} />
-        ) : (
-          <p className="library-intro">
-            {t('Open a score and listen.')}
-            <br />
-            {t('Then slow down and practice the tricky measure.')}
-          </p>
         )}
-        <button
-          ref={props.importButtonRef}
-          className={`button ${props.resumeTarget ? 'quiet' : 'primary'} import-button`}
-          onClick={props.onChooseFile}
-        >
-          <Icon name="upload" />
-          {t('Import score')}
-          {!props.resumeTarget && <span aria-hidden="true">+</span>}
-        </button>
-        <p className="file-hint">
-          {t('MusicXML and MXL open directly')}
-          <br />
-          {t('Audiveris reads PDFs and images on this device')}
-        </p>
-        <div className="import-drop" role="button" tabIndex={0} onClick={props.onChooseFile} onKeyDown={openOnKey}>
-          <Icon name="file" size={24} />
-          <span>{t('Or drop a file here')}</span>
-          <small>{t('One score at a time')}</small>
-        </div>
-        <div className="library-rule" />
+        {firstUseHere ? (
+          <FirstScoreActions
+            onChooseFile={props.onChooseFile}
+            onLoadDemo={props.onLoadDemo}
+            importButtonRef={props.importButtonRef}
+          />
+        ) : (
+          !firstUseOnStand && (
+            <div className="library-import-actions">
+              <button ref={props.importButtonRef} className="button quiet import-button" onClick={props.onChooseFile}>
+                <Icon name="upload" />
+                {t('Import score')}
+              </button>
+              <p className="drop-hint">{t('Or drop a file here')}</p>
+            </div>
+          )
+        )}
         <section className="my-library">
           <div className="section-heading">
             <h2>{t('My scores')}</h2>
@@ -107,17 +91,8 @@ export function LibrarySidebar(props: Props) {
           <button className="text-button" aria-label={t('Refresh my scores')} onClick={props.onRefreshLibrary}>
             {t('Refresh scores ↻')}
           </button>
-          {props.libraryError && (
-            <p className="scan-error" role="status">
-              {props.libraryError}
-            </p>
-          )}
-          {props.draftStorageError && (
-            <p className="scan-error" role="status">
-              {t(
-                'Browser drafts are unavailable. You can still open saved copies to practice. Restore browser storage and reload to recover drafts.',
-              )}
-            </p>
+          {!hasScore && (
+            <LibraryWarnings libraryError={props.libraryError} draftStorageError={props.draftStorageError} />
           )}
           {found.searchable && (
             <div className="library-search">
@@ -190,17 +165,12 @@ export function LibrarySidebar(props: Props) {
             </p>
           )}
         </section>
-        <button className="demo-link" onClick={() => props.onLoadDemo()}>
-          <span className="demo-note">♫</span>
-          <span>
-            <strong>{t('Try a sample score')}</strong>
-            <small>{t('First Light · Original piano piece / CC0')}</small>
-          </span>
-          <span>↗</span>
-        </button>
-        <button className="repeat-demo-link text-button" onClick={() => props.onLoadDemo(true)}>
-          {t('Try the repeat practice sample ↗')}
-        </button>
+        {!firstUseHere && !firstUseOnStand && (
+          <details className="sample-scores">
+            <summary>{t('Sample scores')}</summary>
+            <SampleScoreButtons onLoadDemo={props.onLoadDemo} />
+          </details>
+        )}
         <details className="library-management">
           <summary>{t('Library settings and import help')}</summary>
           <p className="micro-copy">
@@ -263,6 +233,64 @@ export function LibrarySidebar(props: Props) {
         </details>
       </div>
     </aside>
+  );
+}
+
+function LibraryWarnings({ libraryError, draftStorageError }: Pick<Props, 'libraryError' | 'draftStorageError'>) {
+  return (
+    <>
+      {libraryError && (
+        <p className="scan-error" role="status">
+          {libraryError}
+        </p>
+      )}
+      {draftStorageError && (
+        <p className="scan-error" role="status">
+          {t(
+            'Browser drafts are unavailable. You can still open saved copies to practice. Restore browser storage and reload to recover drafts.',
+          )}
+        </p>
+      )}
+    </>
+  );
+}
+
+type DemoAction = (repeatStudy?: boolean) => void;
+
+function SampleScoreButtons({ onLoadDemo }: { onLoadDemo: DemoAction }) {
+  return (
+    <div className="sample-actions">
+      <button className="button quiet" onClick={() => onLoadDemo()}>
+        {t('Try a sample score')}
+      </button>
+      <button className="repeat-demo-link text-button" onClick={() => onLoadDemo(true)}>
+        {t('Try the repeat practice sample ↗')}
+      </button>
+    </div>
+  );
+}
+
+/** First-use controls render on the stand or above the stacked library, never both. */
+export function FirstScoreActions({
+  onChooseFile,
+  onLoadDemo,
+  importButtonRef,
+}: {
+  onChooseFile: () => void;
+  onLoadDemo: DemoAction;
+  importButtonRef?: RefObject<HTMLButtonElement | null>;
+}) {
+  return (
+    <div className="first-score-actions">
+      <h1>{t('Start with a score')}</h1>
+      <p className="first-score-formats">{t('Open MusicXML or MXL, or scan a PDF or image.')}</p>
+      <button ref={importButtonRef} className="button primary import-button" onClick={onChooseFile}>
+        <Icon name="upload" />
+        {t('Import score')}
+      </button>
+      <p className="drop-hint">{t('Or drop a file here')}</p>
+      <SampleScoreButtons onLoadDemo={onLoadDemo} />
+    </div>
   );
 }
 

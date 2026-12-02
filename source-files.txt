@@ -285,6 +285,8 @@ src/styles/language-setting.css
 src/styles/library-discovery.css
 src/styles/library-size.css
 src/styles/resume-practice.css
+src/styles/score-first.css
+src/styles/simple-practice.css
 tests/browser.ts
 tests/e2e/contextual-resume.spec.ts
 tests/e2e/correction-history.spec.ts
@@ -329,6 +331,7 @@ tests/e2e/scan-review-journey.spec.ts
 tests/e2e/scan-review-locate.spec.ts
 tests/e2e/scan-review-paging.spec.ts
 tests/e2e/select-passage.spec.ts
+tests/e2e/simple-desk.spec.ts
 tests/e2e/solo-mute-feedback.spec.ts
 tests/e2e/tempo-presets.spec.ts
 tests/e2e/transposing-instrument.spec.ts
