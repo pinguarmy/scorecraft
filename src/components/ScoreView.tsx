@@ -1,6 +1,6 @@
 import { t } from '../i18n/catalogs/library-ui';
 import { useLocale } from '../i18n/react';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import type { MouseEvent } from 'react';
 import { OpenSheetMusicDisplay, CursorType } from 'opensheetmusicdisplay';
 import { countOpenOctaveShifts, syncSourceCursor, alignCursorToSvg } from './render-compat';
@@ -13,6 +13,9 @@ import {
   showScorePage,
 } from './score-follow';
 import type { FollowMode } from './score-follow';
+import type { PassageSelection } from '../app/usePassageSelection';
+import { PassageBar } from './PassageBar';
+import { t as practiceText } from '../i18n/catalogs/practice-ui';
 
 const SCORE_CURSOR_OPTIONS = [{ type: CursorType.ThinLeft, color: '#bd4d35', alpha: 0.85, follow: false }];
 const INVALID_XML = 'The MusicXML file is not valid XML.';
@@ -32,6 +35,20 @@ export type ScoreViewProps = {
   followEnabled?: boolean;
   noteLocation?: { focusScore: boolean } | null;
   onSeek: (beat: number) => void;
+  /** Passage selection owned by the app: while it is on, a tap on a measure picks it instead of seeking. */
+  passage?: PassageSelection;
+};
+
+type Box = {
+  key: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  kind: 'loop' | 'pending';
+  first: boolean;
+  last: boolean;
+  label: string;
 };
 
 export default function ScoreView({
@@ -43,6 +60,7 @@ export default function ScoreView({
   followEnabled = true,
   noteLocation = null,
   onSeek,
+  passage,
 }: ScoreViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
@@ -56,6 +74,9 @@ export default function ScoreView({
   const followState = useRef(freshFollowState());
   const [pageNumber, setPageNumber] = useState(1);
   const [pageCount, setPageCount] = useState(1);
+  const [layoutTick, setLayoutTick] = useState(0);
+  const [boxes, setBoxes] = useState<Box[]>([]);
+  const viewRef = useRef<HTMLDivElement>(null);
   const shownLocation = useRef<typeof noteLocation>(null);
   const latest = useRef({ position, measures, playing, followMode, followEnabled, noteLocation });
   latest.current = { position, measures, playing, followMode, followEnabled, noteLocation };
@@ -283,6 +304,7 @@ export default function ScoreView({
             labelScorePages(container);
             setPageCount(pages.length || 1);
             if (osmd.cursor) positionCursor();
+            setLayoutTick((tick) => tick + 1);
           } catch {
             // Ignore transient resize errors
           }
@@ -298,66 +320,151 @@ export default function ScoreView({
     };
   }, [positionCursor]);
 
-  // Handle click on score: map click to measure / note beat for seeking
-  const handleClick = useCallback(
-    (e: MouseEvent<HTMLDivElement>) => {
-      const osmd = osmdRef.current;
-      if (!osmd || !osmd.GraphicSheet || !osmd.IsReadyToRender()) return;
-
-      const container = containerRef.current;
-      if (!container) return;
-
-      const svg = (e.target as Element).closest('svg');
-      const matrix = svg?.getScreenCTM();
-      if (!svg || !matrix) return;
-      const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
-      const clickX = point.x;
-      const clickY = point.y;
-      const clickedPage = svg.closest<HTMLElement>('[data-score-page]')?.dataset.scorePage;
-
-      // Search through graphical measures to locate which measure was clicked
-      try {
-        const measureList = osmd.GraphicSheet.MeasureList;
-        if (!measureList || !measureList.length) return;
-
-        // In OSMD, measure coordinates are scaled by zoom factor (usually 1.0 or 10.0 in pixels)
-        // Check measure bounding boxes
-        for (let m = 0; m < measureList.length; m++) {
-          const staves = measureList[m];
-          if (!staves || !staves.length) continue;
-
-          for (const gm of staves) {
-            if (!gm || !gm.PositionAndShape) continue;
-            const graphicalPage = gm.ParentMusicSystem?.Parent;
-            if (clickedPage && graphicalPage && graphicalPage.PageNumber !== Number(clickedPage)) continue;
-            const bbox = gm.PositionAndShape;
-            // AbsolutePosition in OSMD units (1 unit = 10px approx at zoom 1)
-            const zoom = osmd.zoom || 1;
-            const left = bbox.AbsolutePosition.x * 10 * zoom;
-            const top = bbox.AbsolutePosition.y * 10 * zoom;
-            const width = bbox.Size.width * 10 * zoom;
-            const height = bbox.Size.height * 10 * zoom;
-
-            if (clickX >= left && clickX <= left + width && clickY >= top && clickY <= top + height) {
-              const sourceMeasure = gm.parentSourceMeasure;
-              if (sourceMeasure) {
-                // AbsoluteTimestamp is Fraction of whole notes; convert to quarter-note beats
-                const beat = measures?.[m]?.startBeat ?? sourceMeasure.AbsoluteTimestamp.RealValue * 4;
-                onSeek(beat);
-                return;
-              }
-            }
+  /** Index of the graphical measure under a client point, using the same bounds the tap-to-seek feature uses. */
+  const measureAtPoint = useCallback((e: MouseEvent<HTMLDivElement>): number => {
+    const osmd = osmdRef.current;
+    if (!osmd || !osmd.GraphicSheet || !osmd.IsReadyToRender()) return -1;
+    const svg = (e.target as Element).closest('svg');
+    const matrix = svg?.getScreenCTM();
+    if (!svg || !matrix) return -1;
+    const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+    const clickedPage = svg.closest<HTMLElement>('[data-score-page]')?.dataset.scorePage;
+    try {
+      const measureList = osmd.GraphicSheet.MeasureList;
+      if (!measureList || !measureList.length) return -1;
+      const zoom = osmd.zoom || 1;
+      // Prefer the engraved element under the pointer: OSMD names each drawn measure and staff osmd-m<measure>-<staff>.
+      const drawn = /^osmd-m(\d+)-\d+$/.exec((e.target as Element).closest('g.vf-measure')?.id ?? '');
+      if (drawn && Number(drawn[1]) < measureList.length) return Number(drawn[1]);
+      // Blank staff or the gap between the two staves of a piano part: use the boxes of the staves themselves.
+      // Neighbouring systems overlap, so a system's own box must not decide this. One staff is about 40 units tall
+      // even where OSMD reports a shorter box (a bar holding one whole note).
+      let best = -1;
+      let nearest = Infinity;
+      for (let m = 0; m < measureList.length; m++) {
+        const staves = (measureList[m] ?? []).filter((gm) => {
+          if (!gm?.PositionAndShape || !gm.parentSourceMeasure) return false;
+          const graphicalPage = gm.ParentMusicSystem?.Parent;
+          return !(clickedPage && graphicalPage && graphicalPage.PageNumber !== Number(clickedPage));
+        });
+        const systems = new Map<unknown, typeof staves>();
+        for (const gm of staves) systems.set(gm.ParentMusicSystem, [...(systems.get(gm.ParentMusicSystem) ?? []), gm]);
+        for (const group of systems.values()) {
+          let left = Infinity;
+          let top = Infinity;
+          let right = -Infinity;
+          let bottom = -Infinity;
+          for (const gm of group) {
+            const box = gm.PositionAndShape;
+            // OSMD units are about 10 px at zoom 1.
+            left = Math.min(left, box.AbsolutePosition.x * 10 * zoom);
+            right = Math.max(right, (box.AbsolutePosition.x + box.Size.width) * 10 * zoom);
+            top = Math.min(top, box.AbsolutePosition.y * 10 * zoom);
+            bottom = Math.max(bottom, (box.AbsolutePosition.y + Math.max(box.Size.height, 4)) * 10 * zoom);
+          }
+          if (point.x < left || point.x > right) continue;
+          const distance = point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
+          if (distance < nearest) {
+            nearest = distance;
+            best = m;
           }
         }
-      } catch {
-        // Fallback: click did not match a known bounding box
       }
+      if (nearest <= 0) return best;
+    } catch {
+      // A click that matches no known bounding box does nothing.
+    }
+    return -1;
+  }, []);
+
+  // A tap seeks, or while the user is choosing a passage, picks that measure. Nothing else reacts to taps.
+  const handleClick = useCallback(
+    (e: MouseEvent<HTMLDivElement>) => {
+      const selecting = !!passage?.selecting;
+      const m = measureAtPoint(e);
+      if (m < 0) return;
+      if (selecting) {
+        passage?.pick(m + 1);
+        return;
+      }
+      const osmd = osmdRef.current;
+      const sourceMeasure = osmd?.GraphicSheet.MeasureList[m]?.find(
+        (gm) => gm?.parentSourceMeasure,
+      )?.parentSourceMeasure;
+      const beat = measures?.[m]?.startBeat ?? (sourceMeasure ? sourceMeasure.AbsoluteTimestamp.RealValue * 4 : null);
+      if (beat !== null) onSeek(beat);
     },
-    [onSeek, measures],
+    [onSeek, measures, passage, measureAtPoint],
   );
 
+  const highlights = passage?.highlights;
+  // Draw the chosen and pending measures over the notation without touching OSMD's own SVG.
+  useLayoutEffect(() => {
+    const osmd = osmdRef.current;
+    const container = containerRef.current;
+    const view = viewRef.current;
+    if (!highlights?.length || loading || !osmd || !container || !view || !osmd.IsReadyToRender()) {
+      setBoxes((previous) => (previous.length ? [] : previous));
+      return;
+    }
+    const zoom = osmd.zoom || 1;
+    const origin = view.getBoundingClientRect();
+    const next: Box[] = [];
+    try {
+      const list = osmd.GraphicSheet.MeasureList;
+      for (const item of highlights) {
+        for (let number = item.start; number <= item.end; number++) {
+          const staves = list?.[number - 1] ?? [];
+          const byPage = new Map<number, { x1: number; y1: number; x2: number; y2: number }>();
+          for (const gm of staves) {
+            if (!gm?.PositionAndShape) continue;
+            const page = gm.ParentMusicSystem?.Parent?.PageNumber ?? 1;
+            const b = gm.PositionAndShape;
+            const line = gm.ParentMusicSystem?.PositionAndShape ?? b;
+            const x1 = b.AbsolutePosition.x * 10 * zoom;
+            const y1 = Math.min(line.AbsolutePosition.y, b.AbsolutePosition.y) * 10 * zoom;
+            const x2 = x1 + b.Size.width * 10 * zoom;
+            const y2 =
+              Math.max(line.AbsolutePosition.y + line.Size.height, b.AbsolutePosition.y + b.Size.height) * 10 * zoom;
+            const union = byPage.get(page);
+            if (union) {
+              union.x1 = Math.min(union.x1, x1);
+              union.y1 = Math.min(union.y1, y1);
+              union.x2 = Math.max(union.x2, x2);
+              union.y2 = Math.max(union.y2, y2);
+            } else byPage.set(page, { x1, y1, x2, y2 });
+          }
+          for (const [page, u] of byPage) {
+            const svg =
+              container.querySelector<SVGSVGElement>(`[data-score-page="${page}"] svg`) ??
+              container.querySelector<SVGSVGElement>('svg');
+            const matrix = svg?.getScreenCTM();
+            if (!svg || !matrix) continue;
+            const a = new DOMPoint(u.x1, u.y1).matrixTransform(matrix);
+            const b = new DOMPoint(u.x2, u.y2).matrixTransform(matrix);
+            next.push({
+              key: `${item.kind}-${number}-${page}`,
+              left: a.x - origin.left,
+              top: a.y - origin.top,
+              width: b.x - a.x,
+              height: b.y - a.y,
+              kind: item.kind,
+              first: number === item.start,
+              last: number === item.end,
+              label: item.kind === 'pending' ? practiceText('Start') : practiceText('Loop'),
+            });
+          }
+        }
+      }
+    } catch {
+      // Highlights are a visual aid. The status text still says which measures are chosen.
+    }
+    setBoxes(next);
+  }, [highlights, loading, renderRevision, layoutTick, pageNumber, locale]);
+
   return (
-    <div className="score-view" style={{ background: '#fffdf8' }}>
+    <div className="score-view" ref={viewRef} style={{ background: '#fffdf8' }}>
+      {passage && measures?.length ? <PassageBar passage={passage} /> : null}
       {loading && (
         <div className="score-render-message" role="status">
           {t('Laying out the score…')}
@@ -419,10 +526,11 @@ export default function ScoreView({
       )}
       <div
         ref={containerRef}
-        className="score-render-host"
+        className={`score-render-host ${passage?.selecting ? 'is-selecting' : ''}`}
         aria-label={followMode === 'page' ? t('Horizontal score pages') : t('Continuous scrolling score')}
         onScroll={(e) => {
           if (followMode !== 'page') return;
+          if (highlights?.length) setLayoutTick((tick) => tick + 1);
           const container = e.currentTarget;
           const pages = Array.from(container.children).filter(
             (element) => element instanceof HTMLElement && element.dataset.scorePage,
@@ -446,6 +554,19 @@ export default function ScoreView({
           maxWidth: '100%',
         }}
       />
+      {boxes.length > 0 && (
+        <div className="passage-overlay" aria-hidden="true">
+          {boxes.map((box) => (
+            <span
+              key={box.key}
+              className={`passage-box ${box.kind} ${box.first ? 'is-first' : ''} ${box.last ? 'is-last' : ''}`}
+              style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+            >
+              {box.first && <b>{box.label}</b>}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

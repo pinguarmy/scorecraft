@@ -11,6 +11,7 @@ import type { Notice, Original, RetryablePdf } from '../app/types';
 import type { LibraryItem, ResumeTarget } from '../app/library-items';
 import { isDesktopApp } from '../app/engine-guidance';
 import { downloadScoreBackup } from '../app/useScoreExport';
+import type { PassageSelection } from '../app/usePassageSelection';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { Icon } from './Icon';
 import { PdfRangeRetry } from './PdfRangeRetry';
@@ -58,6 +59,7 @@ type Props = {
   reviewWarningCount: number;
   noteLocation: { focusScore: boolean } | null;
   onSeek: (beat: number) => void;
+  passage: PassageSelection;
   onChooseFile: () => void;
   onLoadDemo: () => void;
 };
@@ -210,6 +212,7 @@ export function ScoreDesk(props: Props) {
               followEnabled={props.followEnabled}
               noteLocation={props.noteLocation}
               onSeek={props.onSeek}
+              passage={props.passage}
             />
           </Suspense>
         ) : (

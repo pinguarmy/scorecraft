@@ -206,6 +206,7 @@ src/app/useLibraryDiscovery.ts
 src/app/useMeasureJump.ts
 src/app/useMobileTools.ts
 src/app/useNumberField.ts
+src/app/usePassageSelection.ts
 src/app/usePracticePlayer.ts
 src/app/usePracticeSettings.ts
 src/app/usePreviewLeaveGuard.ts
@@ -221,6 +222,7 @@ src/components/ExportPanel.tsx
 src/components/Icon.tsx
 src/components/LibrarySidebar.tsx
 src/components/Masthead.tsx
+src/components/PassageBar.tsx
 src/components/PdfRangeRetry.tsx
 src/components/PreviewLeaveDialog.tsx
 src/components/ResumePractice.tsx
@@ -276,6 +278,7 @@ src/styles/08-reduced-motion-and-print.css
 src/styles/09-error-boundary.css
 src/styles/10-follow-ups.css
 src/styles/11-scan-review-journey.css
+src/styles/12-passage-selection.css
 src/styles/index.css
 src/styles/language-setting.css
 src/styles/library-discovery.css
@@ -324,6 +327,7 @@ tests/e2e/scan-archive-refresh.spec.ts
 tests/e2e/scan-review-journey.spec.ts
 tests/e2e/scan-review-locate.spec.ts
 tests/e2e/scan-review-paging.spec.ts
+tests/e2e/select-passage.spec.ts
 tests/e2e/solo-mute-feedback.spec.ts
 tests/e2e/tempo-presets.spec.ts
 tests/e2e/transposing-instrument.spec.ts

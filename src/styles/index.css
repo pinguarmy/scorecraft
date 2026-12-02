@@ -22,3 +22,5 @@
 @import './10-follow-ups.css';
 /* 11 new: scan result comparison in the review panel */
 @import './11-scan-review-journey.css';
+/* 12 new: select a passage on the notation */
+@import './12-passage-selection.css';
