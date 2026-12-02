@@ -9,6 +9,7 @@ import { formatMiB } from '../practice/library-size';
 import type { Notice, Original } from '../app/types';
 import { isDesktopApp } from '../app/engine-guidance';
 import { downloadScoreBackup } from '../app/useScoreExport';
+import type { PassageSelection } from '../app/usePassageSelection';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { Icon } from './Icon';
 import '../styles/library-size.css';
@@ -51,6 +52,7 @@ type Props = {
   reviewWarningCount: number;
   noteLocation: { focusScore: boolean } | null;
   onSeek: (beat: number) => void;
+  passage: PassageSelection;
   onChooseFile: () => void;
   onLoadDemo: () => void;
 };
@@ -188,6 +190,7 @@ export function ScoreDesk(props: Props) {
               followEnabled={props.followEnabled}
               noteLocation={props.noteLocation}
               onSeek={props.onSeek}
+              passage={props.passage}
             />
           </Suspense>
         ) : (

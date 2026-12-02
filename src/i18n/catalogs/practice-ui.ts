@@ -193,4 +193,13 @@ export const t = createTranslator({
   'Undo correction': '撤销校正',
   'Edit pitches in the original key. You can undo the last 12 changes. Rhythm, ties, slurs and layout can’t be edited here.':
     '按原调校正，保留最近 12 次修改。暂不编辑节奏、连线或布局。',
+  Passage: '选段',
+  'Select passage': '选择段落',
+  'Cancel selection': '取消选择',
+  'Tap the first measure of your passage.': '点谱上段落的第一小节。',
+  'Pick the measures to repeat.': '选出要反复练的小节。',
+  'Starts at measure {measure}. Tap the last measure, or the same one again for a single measure.':
+    '从第 {measure} 小节开始。点最后一小节；再点同一小节则只练这一小节。',
+  Start: '开始',
+  Loop: '循环',
 });

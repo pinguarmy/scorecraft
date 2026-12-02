@@ -20,6 +20,7 @@ import { useInstrumentArrangement } from './app/useInstrumentArrangement';
 import { useKeyboardShortcuts } from './app/useKeyboardShortcuts';
 import { useMeasureJump } from './app/useMeasureJump';
 import { isCompactLayout, TOOLS_PANEL_ID, useMobileTools } from './app/useMobileTools';
+import { usePassageSelection } from './app/usePassageSelection';
 import { usePracticePlayer } from './app/usePracticePlayer';
 import { usePracticeSettings } from './app/usePracticeSettings';
 import { useScanJobs } from './app/useScanJobs';
@@ -123,6 +124,7 @@ export default function App() {
   const shortcuts = useShortcutsDialog();
   const practice = usePracticeSettings({ score, player: playback.player, sessionRef, saveRef });
   const { tempo, transpose, loop, loopStart, loopEnd, muted, solo } = practice;
+  const passage = usePassageSelection({ score, player: playback.player, practice });
   useEffect(() => {
     if (!score) {
       setRenderXml('');
@@ -475,6 +477,7 @@ export default function App() {
           reviewWarningCount={reviewWarnings.length}
           noteLocation={noteLocation}
           onSeek={playback.seek}
+          passage={passage}
           onChooseFile={chooseFile}
           onLoadDemo={() => loadDemoSafely()}
         />
