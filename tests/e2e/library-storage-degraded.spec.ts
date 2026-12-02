@@ -1,7 +1,12 @@
 import { test, expect } from './helpers/test';
 import { readFile } from 'node:fs/promises';
 import { readScore } from '../../src/music';
-import { ensureNoteCorrection, ensurePlaybackOptions, ensureReviewDetails } from './helpers/workspace';
+import {
+  ensureExportDetails,
+  ensureNoteCorrection,
+  ensurePlaybackOptions,
+  ensureReviewDetails,
+} from './helpers/workspace';
 
 const title = 'Saved correction with browser storage blocked';
 const xml = `<score-partwise><work><work-title>${title}</work-title></work><part-list><score-part id="P"><part-name>Piano</part-name></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
@@ -100,6 +105,13 @@ test('blocked browser draft storage allows previews without replacing saved scor
   expect(download.suggestedFilename()).toBe(`${title}.musicxml`);
   const backup = await readScore(await readFile((await download.path())!));
   expect(backup.parts[0].notes[0].midi).toBe(65); // Keep the F4 edit without the +1 practice transposition.
+  await ensureExportDetails(blocked);
+  const nextDownload = blocked.waitForEvent('download');
+  await blocked.getByRole('button', { name: /^MusicXML/ }).click();
+  const shifted = await nextDownload;
+  const shiftedScore = await readScore(await readFile((await shifted.path())!));
+  expect(shiftedScore.parts[0].notes[0].midi).toBe(66);
+  expect(shifted.suggestedFilename()).toBe(`${title} - +1 semitone.musicxml`);
   await expect(status).toContainText('This is a file copy; it does not change the library.');
   await expect(blocked.getByRole('button', { name: 'Retry save', exact: true })).toHaveCount(0);
   await expect(blocked.getByRole('button', { name: 'Overwrite saved copy', exact: true })).toHaveCount(0);

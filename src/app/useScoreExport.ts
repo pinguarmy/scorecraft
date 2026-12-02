@@ -4,8 +4,8 @@ import { exportMidi, scoreToWav, transposeXml } from '../music';
 import type { Score } from '../music';
 import type { InstrumentId } from '../music/instruments';
 import { musicXmlBackup, MUSICXML_MIME } from '../practice/library-size';
-import { describePracticeExport } from './practice-export';
-import { effectiveMutedParts, exportFileBase } from './score-helpers';
+import { describePracticeExport, musicXmlFilename } from './practice-export';
+import { effectiveMutedParts } from './score-helpers';
 import type { SetNotice } from './types';
 
 /** Trigger a browser download with a temporary link. */
@@ -21,7 +21,7 @@ export function download(data: string | Uint8Array, mime: string, name: string) 
 
 /** Download the corrected score exactly as held in memory, without practice transposition. Returns the file name. */
 export function downloadScoreBackup(score: Score): string {
-  const name = `${exportFileBase(score.title)}.musicxml`;
+  const name = musicXmlFilename(score.title);
   download(musicXmlBackup(score.xml), MUSICXML_MIME, name);
   return name;
 }
@@ -73,7 +73,7 @@ export function useScoreExport(score: Score | null, settings: ExportSettings, se
         download(
           musicXmlBackup(transposeXml(score.xml, transpose)),
           'application/vnd.recordare.musicxml+xml',
-          `${exportFileBase(score.title)}.musicxml`,
+          musicXmlFilename(score.title, transpose),
         );
       } else {
         if (!handoff)
