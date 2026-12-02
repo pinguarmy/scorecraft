@@ -145,6 +145,10 @@ export const t = createTranslator({
   'The XML encoding is unsupported or the file does not match it. Re-export the score as UTF-8 MusicXML and try again.':
     '不支持此 XML 编码，或文件内容与声明的编码不符。请重新导出为 UTF-8 MusicXML，再试一次。',
   'No MusicXML score found in the MXL file.': 'MXL 内没有找到 MusicXML 乐谱。',
+  'The MXL does not identify a primary score that is in the file. Re-export it as MusicXML.':
+    'MXL 目录没有指向包内的主谱。请从制谱软件重新导出 MusicXML 文件。',
+  'This MXL contains several XML files but does not identify the main score. Import the MusicXML file you want to practice.':
+    '这个 MXL 里有多份 XML 文件，但没有指定主谱。请直接导入你要练习的那份 MusicXML 文件。',
   'The score contains an invalid pitch.': '乐谱包含无效音高。',
   'Only score-partwise MusicXML is supported. Convert the score first.':
     '仅支持 score-partwise MusicXML，请先转换此乐谱。',

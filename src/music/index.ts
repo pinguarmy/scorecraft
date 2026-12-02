@@ -206,15 +206,30 @@ function inputXml(input: string | ArrayBuffer | Uint8Array): string {
     },
   });
   const container = files['META-INF/container.xml'];
-  let path = '';
   if (container) {
-    const doc = parseXml(decoded(container));
-    path = all(doc.documentElement!, 'rootfile')[0]?.getAttribute('full-path') || '';
+    const root = parseXml(decoded(container)).documentElement;
+    const rootfiles = root?.localName === 'container' && children(root).find((el) => el.localName === 'rootfiles');
+    const path =
+      rootfiles &&
+      children(rootfiles)
+        .find((el) => el.localName === 'rootfile')
+        ?.getAttribute('full-path');
+    if (!path || !Object.hasOwn(files, path))
+      throw new Error(t('The MXL does not identify a primary score that is in the file. Re-export it as MusicXML.'));
+    return decoded(files[path]);
   }
-  if (!path)
-    path = Object.keys(files).find((name) => /\.(musicxml|xml)$/i.test(name) && !name.startsWith('META-INF/')) || '';
-  if (!path || !files[path]) throw new Error(t('No MusicXML score found in the MXL file.'));
-  return decoded(files[path]);
+  // Some exporters omit the container. A single XML entry is unambiguous; ZIP order is not.
+  const candidates = Object.keys(files).filter(
+    (name) => /\.(musicxml|xml)$/i.test(name) && !name.startsWith('META-INF/'),
+  );
+  if (!candidates.length) throw new Error(t('No MusicXML score found in the MXL file.'));
+  if (candidates.length > 1)
+    throw new Error(
+      t(
+        'This MXL contains several XML files but does not identify the main score. Import the MusicXML file you want to practice.',
+      ),
+    );
+  return decoded(files[candidates[0]]);
 }
 const pitchClasses: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 function pitchMidi(pitch: XmlElement): number {

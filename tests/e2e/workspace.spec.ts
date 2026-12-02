@@ -170,6 +170,19 @@ test('imports both MusicXML and compressed MXL without an OMR engine', async ({ 
   });
   await expect(page.locator('.score-heading h2')).toHaveText(/Returning Steps/);
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
+
+  const alternate = strToU8(xml.replaceAll('Returning Steps', 'Alternate rehearsal copy'));
+  await page.getByLabel('Import score file').setInputFiles({
+    name: 'parts-without-a-main-score.mxl',
+    mimeType: 'application/vnd.recordare.musicxml',
+    buffer: Buffer.from(zipSync({ 'alternate.musicxml': alternate, 'score.musicxml': strToU8(xml) })),
+  });
+  await expect(page.getByRole('alert')).toContainText('does not identify the main score');
+  await expect(page.locator('.score-heading h2')).toHaveText(/Returning Steps/);
+  const library = await page.request.get('/api/library').then((response) => response.json());
+  expect(library.documents.some((entry: { title: string }) => entry.title.includes('Alternate rehearsal copy'))).toBe(
+    false,
+  );
 });
 
 test('a genuine PDF upload completes through the visible OMR workflow', async ({ page }) => {
