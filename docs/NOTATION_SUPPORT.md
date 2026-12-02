@@ -12,7 +12,9 @@ Reading a page, displaying a score and playing it are separate tasks. For exampl
 | MusicXML with drum mappings | Play notes that specify a MIDI percussion instrument. ScoreCraft warns about unmapped notes and skips them rather than guessing from their position on the staff. Check the mappings after scanning a drum score. |
 | Numbered notation, handwriting, lyrics with chord symbols, or an audio recording | ScoreCraft doesn't transcribe these inputs or generate an accompaniment for them. |
 
-Ordinary repeats affect the order of playback and export. Complex repeats, slides, bends, pedal marks and some ornaments or expression markings may appear on the page without playing as written. If ScoreCraft reports a recognition or layout warning, check that passage against the original.
+With **Follow written repeats** on, playback and full-score MIDI/WAV exports take the first ending on the first pass and the second ending on the return. For example, if measures 2–3 repeat, measure 4 is the first ending and measure 5 is the second, the order is **1, 2, 3, 4, 2, 3, 5, 6**. Switching repeats off plays measures 1–6 straight through. Selecting a passage for export plays just those measures once. MusicXML keeps the original repeat signs and brackets.
+
+This applies to ordinary two-pass repeats with matching first- and second-ending brackets in all parts. If an ending is incomplete or the repeat layout is ambiguous, ScoreCraft warns and plays in written order. Complex repeats, slides, bends, pedal marks and some ornaments or expression markings may appear on the page without playing as written. If ScoreCraft reports a recognition or layout warning, check that passage against the original.
 
 ScoreCraft follows explicit numeric tempo changes at measure starts. The speed control sets the **starting tempo** for the piece; later measures keep their relative speeds. For example, if a piece starts at 120 BPM and changes to 60, setting the starting tempo to 90 makes the later passage play at 45. Starting a loop or exporting an excerpt in that passage starts at 45, not 90. MIDI and WAV follow the same timing as playback.
 

@@ -7,6 +7,7 @@ import {
   ensureExportDetails,
   ensureMeasureControls,
   ensurePlaybackOptions,
+  ensureSoundDetails,
 } from './helpers/workspace';
 
 const out = process.env.SCORECRAFT_EVIDENCE_DIR || 'evidence/v0.3';
@@ -486,6 +487,77 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
       2,
     ),
   );
+});
+
+test('first and second endings sound in pass order while excerpts and MusicXML stay written', async ({ page }) => {
+  const title = `Two endings ${Date.now()}`;
+  const bar = (side: 'left' | 'right', marks: string) => `<barline location="${side}">${marks}</barline>`;
+  const note = (step: string) =>
+    `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>`;
+  const attributes =
+    '<attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes>';
+  const measures = [
+    attributes + '<sound tempo="120"/>' + note('C'),
+    bar('left', '<repeat direction="forward"/>') + note('D'),
+    note('E'),
+    bar('left', '<ending number="1" type="start"/>') +
+      note('F') +
+      bar('right', '<ending number="1" type="stop"/><repeat direction="backward"/>'),
+    bar('left', '<ending number="2" type="start"/>') +
+      note('G') +
+      bar('right', '<ending number="2" type="discontinue"/>'),
+    note('A'),
+  ]
+    .map((body, i) => `<measure number="${i + 1}">${body}</measure>`)
+    .join('');
+  const xml = `<score-partwise version="3.1"><work><work-title>${title}</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
+  await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
+  await page.goto('/');
+  await page.getByLabel('Import score file').setInputFiles({
+    name: 'two-endings.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(xml),
+  });
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await ensureSoundDetails(page);
+  await page.getByLabel('Instrument for all parts').selectOption('synth-pad');
+  const position = page.getByLabel('Playback position', { exact: true });
+  const labels = await position.evaluateHandle((slider) => {
+    const label = () => slider.getAttribute('aria-valuetext');
+    const seen = [label()];
+    new MutationObserver(() => {
+      if (label() !== seen.at(-1)) seen.push(label());
+    }).observe(slider, { attributes: true, attributeFilter: ['aria-valuetext'] });
+    return seen;
+  });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(position).toHaveAttribute('aria-valuetext', 'End of score');
+  const performed = [60, 62, 64, 65, 62, 64, 67, 69];
+  const notes = (await events(page))
+    .filter((e) => e.type === 'sine')
+    .map((e) => Math.round(69 + 12 * Math.log2(e.frequency / 440)));
+  expect.soft(notes, 'Web Audio oscillator pitches').toEqual(performed);
+  expect
+    .soft(await labels.jsonValue(), 'source measures during playback')
+    .toEqual([...[1, 2, 3, 4, 2, 3, 5, 6].map((n) => `Measure ${n} of 6`), 'End of score']);
+
+  const midiPitches = async (name: string) =>
+    parseMidi((await saveDownload(page, 'MIDI', name)).bytes).tracks.flatMap((track) =>
+      track.noteOns.map((n) => n.pitch),
+    );
+  expect(await midiPitches('endings-full.mid')).toEqual(performed);
+  await ensureMeasureControls(page);
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('5');
+  await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
+  const range = page.getByLabel('Audio and MIDI export range');
+  await range.selectOption('excerpt');
+  expect(await midiPitches('endings-excerpt.mid')).toEqual([62, 64, 65, 67]);
+  // Import assigns note IDs for corrections. Every other byte, including both brackets, stays intact.
+  const source = await saveDownload(page, 'MusicXML', 'endings-original.musicxml');
+  expect(source.bytes.toString().replace(/<note id="[^"]+">/g, '<note>')).toBe(xml);
+  await range.selectOption('full');
+  await page.getByRole('button', { name: 'Follow written repeats', exact: true }).click();
+  expect(await midiPitches('endings-straight.mid')).toEqual([60, 62, 64, 65, 67, 69]);
 });
 
 test('exporting a repeated source range during count-in neither expands it nor modifies playback', async ({ page }) => {

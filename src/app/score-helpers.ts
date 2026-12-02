@@ -45,7 +45,7 @@ export function measureIndexAt(score: Score | null, position: number) {
   return score
     ? Math.max(
         0,
-        score.measures.findLastIndex((m) => m.startBeat <= position + 0.001),
+        score.measures.findLastIndex((m) => m.startBeat <= position),
       )
     : 0;
 }

@@ -107,6 +107,65 @@ test('repeat study keeps source stable, materializes performance and exports the
   assert.equal(score.warnings.length, 0);
 });
 
+test('two-pass endings map to written beats and export their own durations, or play straight when disabled', async () => {
+  const bars = [
+    ['C', 1, '<attributes><divisions>1</divisions></attributes><sound tempo="100"/>', ''],
+    ['D', 2, '<barline location="left"><repeat direction="forward"/></barline>', ''],
+    ['E', 1, '', ''],
+    [
+      'F',
+      3,
+      '<barline location="left"><ending number="1" type="start"/></barline>',
+      '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>',
+    ],
+    [
+      'G',
+      4,
+      '<barline location="left"><ending number="2" type="start"/></barline>',
+      '<barline><ending number="2" type="discontinue"/></barline>',
+    ],
+    ['A', 1, '', ''],
+  ] as const;
+  const measures = bars.map(
+    ([step, duration, left, right], i) =>
+      `<measure implicit="yes" number="${i + 1}">${left}<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration></note>${right}</measure>`,
+  );
+  const xml = `<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${measures.join('')}</part></score-partwise>`;
+  const score = await readScore(xml);
+  const written = [60, 62, 64, 65, 67, 69];
+  const expected = [60, 62, 64, 65, 62, 64, 67, 69];
+  assert.equal(score.totalBeats, 12);
+  assert.equal(score.playback?.totalBeats, 15);
+  assert.deepEqual(
+    score.parts[0].notes.map((n) => n.midi),
+    written,
+  );
+  assert.deepEqual(
+    getPlaybackScore(score).parts[0].notes.map((n) => [n.midi, n.beat, n.duration]),
+    [
+      [60, 0, 1],
+      [62, 1, 2],
+      [64, 3, 1],
+      [65, 4, 3],
+      [62, 7, 2],
+      [64, 9, 1],
+      [67, 10, 4],
+      [69, 14, 1],
+    ],
+  );
+  assert.equal(playbackToSource(score, 7), 1);
+  assert.equal(playbackToSource(score, 10.5), 7.5);
+  assert.equal(sourceToPlayback(score, 7), 10);
+  assert.deepEqual(
+    midiOns(exportMidi(score)).map((n) => n.pitch),
+    expected,
+  );
+  assert.deepEqual(
+    midiOns(exportMidi(score, { followRepeats: false })).map((n) => n.pitch),
+    written,
+  );
+});
+
 test('notes crossing a repeat jump clip there, while contiguous measure sustains stay intact', () => {
   const score: Score = {
     title: '',
