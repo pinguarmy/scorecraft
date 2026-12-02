@@ -217,6 +217,118 @@ type CountInBrowser = Window & {
   __countInStall?: CountInStall;
 };
 
+type AudioProbe = typeof window & {
+  __scorecraftAudio: {
+    contexts: AudioContext[];
+    meters: AnalyserNode[];
+    events: { scheduledAt: number; stoppedAt: number | null }[];
+  };
+  __scorecraftAudioRms: () => number;
+};
+
+test('an external audio suspension saves the beat and stays silent until Play', async ({ page }) => {
+  await prepare(page);
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  const slider = page.getByRole('slider', { name: 'Playback position' });
+  await page.getByRole('button', { name: 'Next measure', exact: true }).click();
+  await expect(slider).toHaveValue('4');
+  await expect(page.locator('.library-save-status')).toHaveText('Saved to local library');
+  const id = await page.evaluate(() => localStorage.getItem('scorecraft.last-open.v1'));
+  expect(id).toBeTruthy();
+  await play.click();
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(4.5);
+  await page.waitForFunction(() => {
+    const { contexts, events } = (window as AudioProbe).__scorecraftAudio;
+    return events.some((event) => event.scheduledAt > contexts[0].currentTime + 0.2);
+  });
+  const { time, queued } = await page.evaluate(async () => {
+    const { contexts, events } = (window as AudioProbe).__scorecraftAudio;
+    const context = contexts[0];
+    await context.suspend();
+    return { time: context.currentTime, queued: events.filter((e) => e.scheduledAt > context.currentTime).length };
+  });
+  expect(queued, 'the lookahead already queued a future note').toBeGreaterThan(0);
+  await expect(play).toBeVisible();
+  const paused = Number(await slider.inputValue());
+  expect(paused).toBeGreaterThan(4.5);
+  await expect
+    .poll(async () => {
+      const doc = await page.request.get(`/api/library/${encodeURIComponent(id!)}`).then((r) => r.json());
+      return doc.session.position;
+    })
+    .toBeCloseTo(paused, 1);
+
+  const audio = await page.evaluate(async (time) => {
+    const probe = window as AudioProbe;
+    const { contexts, events } = probe.__scorecraftAudio;
+    const context = contexts[0];
+    const stillScheduled = events.filter((event) => event.stoppedAt === null || event.stoppedAt > time).length;
+    const count = events.length;
+    await context.resume(); // Only the browser recovers; nobody pressed Play.
+    let peakRms = 0;
+    while (context.currentTime < time + 0.85) {
+      await new Promise(requestAnimationFrame);
+      // Let the analyser's pre-suspension samples drain first.
+      if (context.currentTime > time + 0.06) peakRms = Math.max(peakRms, probe.__scorecraftAudioRms());
+    }
+    return { stillScheduled, newNotes: events.length - count, peakRms };
+  }, time);
+  expect(audio).toEqual({ stillScheduled: 0, newNotes: 0, peakRms: 0 });
+  await expect(slider).toHaveValue(String(paused));
+  await play.click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  expect(Number(await slider.inputValue())).toBeGreaterThanOrEqual(paused);
+  await expect
+    .poll(async () => page.evaluate(() => (window as AudioProbe).__scorecraftAudioRms()))
+    .toBeGreaterThan(0.001);
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(paused);
+});
+
+test('an external audio suspension cancels a count-in at its starting measure', async ({ page }) => {
+  await prepare(page);
+  await page.getByRole('button', { name: 'Next measure', exact: true }).click();
+  await ensurePlaybackOptions(page);
+  await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await play.click();
+  const counting = page.locator('.count-in-status.is-counting');
+  await expect(counting).toBeVisible();
+  await page.evaluate(() => (window as AudioProbe).__scorecraftAudio.contexts[0].suspend());
+  await expect(play).toBeVisible();
+  await expect(counting).toBeHidden();
+  await expect(page.getByRole('slider', { name: 'Playback position' })).toHaveValue('4');
+  await play.click(); // Play can also recover a still-suspended context.
+  await expect(counting).toBeVisible();
+});
+
+test('an external audio suspension cancels pending instrument loading', async ({ page }) => {
+  await prepare(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/audio/piano/*.mp3', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  const fetching = page.waitForRequest('**/audio/piano/*.mp3');
+  await play.click();
+  await fetching;
+  await page.evaluate(() => ((window as AudioProbe).__scorecraftAudio.meters[0].context as AudioContext).suspend());
+  await expect(play).toBeVisible();
+  await page.evaluate(() => ((window as AudioProbe).__scorecraftAudio.meters[0].context as AudioContext).resume());
+  const lastSample = page.waitForResponse('**/audio/piano/C8.mp3');
+  release();
+  await (await lastSample).finished();
+  await expect(play).toBeVisible();
+  expect(await page.evaluate(() => (window as AudioProbe).__scorecraftAudio.events.length)).toBe(0);
+  await play.click();
+  await expect
+    .poll(async () => page.evaluate(() => (window as AudioProbe).__scorecraftAudioRms()))
+    .toBeGreaterThan(0.001);
+});
+
 test('the fourth count-in click plays through a short main-thread stall', async ({ page }) => {
   await prepare(page);
   await page.evaluate(() => {
