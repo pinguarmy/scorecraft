@@ -9,6 +9,7 @@ import {
 import { readScore } from '../../src/music/index';
 import { editScoreMetadata, readInitialMeter, sourcePartName } from '../../src/app/score-xml';
 import type { XmlDom } from '../../src/app/score-xml';
+import { describePracticeExport } from '../../src/app/practice-export';
 import {
   effectiveMutedParts,
   exportFileBase,
@@ -159,6 +160,22 @@ test('tempo presets and export filenames', () => {
   assert.deepEqual(tempoPresets({ ...score, tempo: 24 }), { baseTempo: 24, slowTempo: 20, fullTempo: 24 });
   assert.equal(exportFileBase('a/b:c*?"<>|d'), 'a_b_c______d');
   assert.equal(exportFileBase(''), 'score');
+});
+
+test('practice names preserve the mix and range with long or unsafe score metadata', async () => {
+  const score = await readScore(bare);
+  const options = { tempo: 90, transpose: -2, mutedParts: [score.parts[1].id], measureRange: { start: 2, end: 2 } };
+  const title = 'NUL.' + '合唱🎼'.repeat(110) + '/?\u0001';
+  const parts = [{ ...score.parts[0], name: 'Al/to\\:*?"<>|\n\u202E' }, score.parts[1]];
+  const result = describePracticeExport({ title, parts }, options);
+  const filename = `${result.filename}.wav`;
+  assert.ok(Buffer.byteLength(filename) <= 180);
+  assert.ok(filename.startsWith('_NUL.'));
+  assert.ok(!/[\\/:*?"<>|\p{Cc}\p{Bidi_Control}\uFFFD]/u.test(filename));
+  assert.match(filename, /… - Al_to_+ - 90 BPM - -2 semitones - m 2\.wav$/);
+  assert.ok(result.preview.includes(title));
+  assert.ok(result.preview.endsWith('90 BPM · Measure 2 · -2 semitones'));
+  assert.equal(describePracticeExport({ title: ' ... ', parts }, options).filename.startsWith('Untitled score'), true);
 });
 
 test('written pitch labels use explicit MusicXML data, not key signatures or unsupported signs', async () => {

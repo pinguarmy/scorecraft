@@ -194,6 +194,7 @@ src/app/engine-guidance.ts
 src/app/library-items.ts
 src/app/number-draft.ts
 src/app/player-config.ts
+src/app/practice-export.ts
 src/app/scan-diff.ts
 src/app/score-helpers.ts
 src/app/score-xml.ts

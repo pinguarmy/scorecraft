@@ -1,0 +1,80 @@
+import { t } from '../i18n/catalogs/practice-ui';
+import type { Score } from '../music/types';
+
+type Settings = {
+  tempo: number;
+  transpose: number;
+  mutedParts: string[];
+  measureRange?: { start: number; end: number };
+};
+
+// The download name must fit common filesystem component limits, including multi-byte titles.
+const filenameBytes = new TextEncoder();
+function filenameSegment(text: string, budget: number): string {
+  const clean = text
+    .replace(/[\\/:*?"<>|\p{Cc}\p{Bidi_Control}]/gu, '_')
+    .trim()
+    .replace(/\.+$/, '')
+    .trimEnd();
+  if (filenameBytes.encode(clean).length <= budget) return clean;
+  let segment = '';
+  let remaining = budget - 3; // UTF-8 ellipsis
+  for (const character of clean) {
+    remaining -= filenameBytes.encode(character).length;
+    if (remaining < 0) break;
+    segment += character;
+  }
+  return `${segment.trimEnd()}…`;
+}
+
+/** Describe the settings passed to both exporters, not the current playback loop. */
+export function describePracticeExport(score: Pick<Score, 'title' | 'parts'>, settings: Settings) {
+  const { tempo, transpose, mutedParts, measureRange } = settings;
+  const audible = score.parts.filter((part) => !mutedParts.includes(part.id));
+  const muted = score.parts.filter((part) => mutedParts.includes(part.id));
+  const onlyPart = audible.length === 1 ? audible[0].name : null;
+  const mix = !audible.length
+    ? t('No audible parts')
+    : !muted.length
+      ? t('All parts')
+      : (onlyPart ??
+        (muted.length === 1
+          ? t('Without {part}', { part: muted[0].name })
+          : audible.length === 2
+            ? t('{first} and {second}', { first: audible[0].name, second: audible[1].name })
+            : t('{count} parts audible', { count: audible.length })));
+  const speed = `${tempo} BPM`;
+  const shift = `${transpose > 0 ? '+' : ''}${transpose}`;
+  const key = t(Math.abs(transpose) === 1 ? '{shift} semitone' : '{shift} semitones', { shift });
+  const range = measureRange
+    ? measureRange.start === measureRange.end
+      ? t('Measure {measure}', { measure: measureRange.start })
+      : t('Measures {start}–{end}', measureRange)
+    : t('Whole score');
+  const title = score.title || t('Untitled score');
+  const suffix = [
+    filenameSegment(mix, 72),
+    speed,
+    ...(transpose ? [key] : []),
+    ...(measureRange
+      ? [
+          measureRange.start === measureRange.end
+            ? t('m {measure}', { measure: measureRange.start })
+            : t('mm {start}-{end}', measureRange),
+        ]
+      : []),
+  ].join(' - ');
+  const stem = filenameSegment(title, 180 - filenameBytes.encode(suffix).length - 3 - 4 - 1) || t('Untitled score');
+  const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(stem);
+  return {
+    preview: [
+      title,
+      onlyPart && muted.length ? t('Only {part}', { part: onlyPart }) : mix,
+      speed,
+      range,
+      transpose ? key : t('Original key'),
+    ].join(' · '),
+    filename: `${reserved ? '_' : ''}${stem} - ${suffix}`,
+    allPartsMuted: !audible.length,
+  };
+}

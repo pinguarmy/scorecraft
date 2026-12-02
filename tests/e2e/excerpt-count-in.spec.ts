@@ -31,6 +31,7 @@ async function events(page: Page) {
   );
 }
 type MidiTrack = {
+  name?: string;
   noteOns: { tick: number; pitch: number }[];
   keys: { tick: number; fifths: number; mode: number }[];
   endTick: number;
@@ -73,6 +74,7 @@ function parseMidi(data: Buffer) {
       if (status === 255) {
         const type = data[pos++];
         const length = variable();
+        if (type === 3) track.name = data.toString('utf8', pos, pos + length);
         if (type === 81) track.tempo = 60_000_000 / data.readUIntBE(pos, length);
         if (type === 0x59) {
           expect(length).toBe(2);
@@ -111,6 +113,91 @@ test.beforeAll(async () => {
   await mkdir(out, { recursive: true });
 });
 
+test('two singers get distinct, accurate MIDI and WAV exports of the same passage', async ({ page }) => {
+  await page.goto('/');
+  const title = 'Harbour Lights';
+  const parts = ['Soprano', 'Alto', 'Tenor', 'Bass'].map((name, i) => ({ name, id: `P${i + 1}` }));
+  const xml = createAuthoredScoreXml(title, { measures: 4, parts }).replace(
+    /(<part id="P2">)([\s\S]*?)(<\/part>)/,
+    (_, start, body: string, end) => start + body.replaceAll('<step>C</step>', '<step>A</step>') + end,
+  );
+  await page.getByLabel('Import score file').setInputFiles({
+    name: 'choir.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(xml),
+  });
+  await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await page.getByRole('button', { name: 'Mute Alto', exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('90');
+  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
+  await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
+  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await ensureExportDetails(page);
+  const range = page.getByLabel('Audio and MIDI export range');
+  const preview = page.locator('.export-preview');
+  await expect(range).toHaveValue('full');
+  await expect(preview).toContainText('Harbour Lights · Without Alto · 90 BPM · Whole score · Original key');
+  const accompaniment = await saveDownload(page, 'MIDI', 'without-alto.mid');
+  expect(accompaniment.filename).toBe('Harbour Lights - Without Alto - 90 BPM.mid');
+  expect(
+    parseMidi(accompaniment.bytes)
+      .tracks.slice(1)
+      .map((track) => track.noteOns.length),
+  ).toEqual([4, 0, 4, 4]);
+  await range.selectOption('excerpt');
+
+  const waves: Buffer[] = [];
+  for (const [i, name, pitch] of [
+    [0, 'Soprano', 60],
+    [1, 'Alto', 69],
+  ] as const) {
+    await page.getByRole('button', { name: `Solo ${name}`, exact: true }).click();
+    await expect(preview).toContainText(`Harbour Lights · Only ${name} · 90 BPM · Measures 3–4 · Original key`);
+    const midi = await saveDownload(page, 'MIDI', `${name}.mid`);
+    const wave = await saveDownload(page, 'WAV', `${name}.wav`);
+    expect(midi.filename).toBe(`Harbour Lights - ${name} - 90 BPM - mm 3-4.mid`);
+    expect(wave.filename).toBe(`Harbour Lights - ${name} - 90 BPM - mm 3-4.wav`);
+    const [conductor, ...tracks] = parseMidi(midi.bytes).tracks;
+    expect(conductor.name).toBe(title);
+    expect(conductor.tempo).toBeCloseTo(90, 3);
+    expect(tracks.map((track) => track.name)).toEqual(parts.map((part) => part.name));
+    expect(tracks.map((track) => track.noteOns)).toEqual(
+      parts.map((_, j) =>
+        j === i
+          ? [
+              { tick: 0, pitch },
+              { tick: 1920, pitch },
+            ]
+          : [],
+      ),
+    );
+    expect(wave.bytes.toString('ascii', 0, 4)).toBe('RIFF');
+    const pcm = wave.bytes.subarray(44);
+    expect(pcm.some((sample) => sample !== 0)).toBe(true);
+    expect(pcm.length / 2 / wave.bytes.readUInt16LE(22) / wave.bytes.readUInt32LE(24)).toBeCloseTo(5.833, 3);
+    waves.push(pcm);
+  }
+  expect(waves[0].equals(waves[1])).toBe(false);
+  const musicXml = await saveDownload(page, 'MusicXML', 'whole-choir.musicxml');
+  expect(musicXml.filename).toBe('Harbour Lights.musicxml');
+  const whole = await readScore(musicXml.bytes);
+  expect(whole.parts.map((part) => part.name)).toEqual(parts.map((part) => part.name));
+  expect(whole.measures).toHaveLength(4);
+
+  await page
+    .locator('select')
+    .filter({ has: page.getByRole('option', { name: '简体中文' }) })
+    .selectOption('zh-CN');
+  await expect(preview).toContainText('MIDI / WAV 导出预览');
+  await expect(preview).toContainText('Harbour Lights · 只听 女低音（Alto） · 90 BPM · 第 3–4 小节 · 原调');
+  const localized = await saveDownload(page, 'MIDI', 'Alto-zh.mid');
+  expect(localized.filename).toBe('Harbour Lights - 女低音（Alto） - 90 BPM - 第 3-4 小节.mid');
+  expect(parseMidi(localized.bytes).tracks[2].noteOns).toEqual([
+    { tick: 0, pitch: 69 },
+    { tick: 1920, pitch: 69 },
+  ]);
+});
+
 test('downloaded MIDI records the active practice key at the start of an excerpt', async ({ page }, testInfo) => {
   await page.goto('/');
   const title = 'Authored MIDI key signatures';
@@ -137,7 +224,7 @@ test('downloaded MIDI records the active practice key at the start of an excerpt
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const excerpt = await saveDownload(page, 'MIDI', 'key-signatures-excerpt.mid');
-  expect(excerpt.filename).toMatch(/-measures-2-3\.mid$/);
+  expect(excerpt.filename).toMatch(/ - \+1 semitone - mm 2-3\.mid$/);
   const midi = parseMidi(excerpt.bytes);
   expect(midi.tracks[0].keys).toEqual([
     { tick: 0, fifths: 4, mode: 0 },
@@ -172,7 +259,7 @@ test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML
   await ensureExportDetails(page);
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const midiFile = await saveDownload(page, 'MIDI', 'excerpt.mid');
-  expect(midiFile.filename).toContain('-measures-3-4');
+  expect(midiFile.filename).toContain(' - mm 3-4');
   const midi = parseMidi(midiFile.bytes);
   expect(midi.ppq).toBe(480);
   expect(midi.tracks[0].tempo).toBeCloseTo(120, 3);
@@ -188,7 +275,7 @@ test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML
   expect(midi.tracks[2].noteOns).toHaveLength(0);
   expect(midi.tracks[2].endTick).toBe(3840);
   const excerpt = await saveDownload(page, 'WAV', 'excerpt.wav');
-  expect(excerpt.filename).toContain('-measures-3-4');
+  expect(excerpt.filename).toContain(' - mm 3-4');
   const excerptSeconds =
     excerpt.bytes.readUInt32LE(40) / 2 / excerpt.bytes.readUInt16LE(22) / excerpt.bytes.readUInt32LE(24);
   expect(excerptSeconds).toBeCloseTo(4.5, 3);
@@ -197,7 +284,7 @@ test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML
   expect(parsed.measures).toHaveLength(8);
   await page.getByLabel('Audio and MIDI export range').selectOption('full');
   const full = await saveDownload(page, 'WAV', 'full.wav');
-  expect(full.filename).not.toContain('-measures-3-4');
+  expect(full.filename).not.toContain(' - mm 3-4');
   const fullSeconds = full.bytes.readUInt32LE(40) / 2 / full.bytes.readUInt16LE(22) / full.bytes.readUInt32LE(24);
   expect(fullSeconds).toBeCloseTo(16.5, 3);
   await writeFile(

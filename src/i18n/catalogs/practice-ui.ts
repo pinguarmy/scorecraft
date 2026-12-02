@@ -123,15 +123,29 @@ export const t = createTranslator({
   'Audio and MIDI export range': '音频与 MIDI 导出范围',
   'Whole score': '整首',
   'Selected measures': '所选小节',
-  'Measures {start} to {end} play once, without written repeats. Set the range above; you don’t need to turn on looping.':
-    '第 {start} 至 {end} 小节，演奏一次，不展开谱面反复。使用上方起止小节，无需开启循环。',
+  'MIDI and WAV preview': 'MIDI / WAV 导出预览',
+  'Only {part}': '只听 {part}',
+  'Without {part}': '不含 {part}',
+  '{first} and {second}': '{first} 与 {second}',
+  '{count} parts audible': '{count} 个声部有声',
+  'No audible parts': '全部声部静音',
+  'Original key': '原调',
+  'Untitled score': '未命名乐谱',
+  '{shift} semitone': '{shift} 半音',
+  '{shift} semitones': '{shift} 半音',
+  'Measure {measure}': '第 {measure} 小节',
+  'Measures {start}–{end}': '第 {start}–{end} 小节',
+  'm {measure}': '第 {measure} 小节',
+  'mm {start}-{end}': '第 {start}-{end} 小节',
+  'Selected measures play once without written repeats. Use the practice range; looping is optional.':
+    '使用练习选段，演奏一次，不按谱面反复。无需开启循环。',
   'Whole-score exports use the current repeat setting.': '整首使用当前谱面反复设置。',
   'MusicXML always includes the whole score.': 'MusicXML 始终为整首。',
   'Full score': '整首乐谱',
   Notes: '音符',
   Audio: '音频',
-  'MusicXML keeps corrections, transposition and repeat markings. MIDI and WAV use the current tempo, parts and sounds, without the count-in or metronome.':
-    'XML 保留校正、移调和反复记号。MIDI / WAV 使用当前速度、声部和所选音色，不含预备拍或节拍器。',
+  'MusicXML keeps corrections, transposition and repeat markings. MIDI and WAV use the selected sounds without the count-in or metronome.':
+    'MusicXML 保留校正、移调和反复记号。MIDI / WAV 使用所选音色，不含预备拍或节拍器。',
   'Generating file…': '正在生成文件…',
 
   'Review score': '识谱校对',

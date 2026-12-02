@@ -6,14 +6,11 @@ import { Icon } from './Icon';
 type Props = {
   score: Score | null;
   exporter: ScoreExport;
-  loopStart: number;
-  loopEnd: number;
-  allPartsMuted: boolean;
   onHearAllParts: () => void;
 };
 
-export function ExportPanel({ score, exporter, loopStart, loopEnd, allPartsMuted, onHearAllParts }: Props) {
-  const { exportScope, exporting } = exporter;
+export function ExportPanel({ score, exporter, onHearAllParts }: Props) {
+  const { exportScope, exporting, handoff } = exporter;
   return (
     <details id="export-settings" className="practice-disclosure export-settings">
       <summary>{t('Export score and audio')}</summary>
@@ -35,16 +32,20 @@ export function ExportPanel({ score, exporter, loopStart, loopEnd, allPartsMuted
           <option value="full">{t('Whole score')}</option>
           <option value="excerpt">{t('Selected measures')}</option>
         </select>
+        {handoff && (
+          <p className="export-preview">
+            <strong>{t('MIDI and WAV preview')}</strong>
+            <br />
+            {handoff.preview}
+          </p>
+        )}
         <p className="micro-copy export-scope-description">
-          {exportScope === 'excerpt' && score
-            ? t(
-                'Measures {start} to {end} play once, without written repeats. Set the range above; you don’t need to turn on looping.',
-                { start: loopStart, end: loopEnd },
-              )
+          {exportScope === 'excerpt'
+            ? t('Selected measures play once without written repeats. Use the practice range; looping is optional.')
             : t('Whole-score exports use the current repeat setting.')}{' '}
           {t('MusicXML always includes the whole score.')}
         </p>
-        {allPartsMuted && (
+        {handoff?.allPartsMuted && (
           <div className="practice-silent-warning">
             <span role="status">
               {t('MIDI and WAV will contain no notes. MusicXML still includes the whole score.')}
@@ -67,7 +68,7 @@ export function ExportPanel({ score, exporter, loopStart, loopEnd, allPartsMuted
         </div>
         <p className="micro-copy">
           {t(
-            'MusicXML keeps corrections, transposition and repeat markings. MIDI and WAV use the current tempo, parts and sounds, without the count-in or metronome.',
+            'MusicXML keeps corrections, transposition and repeat markings. MIDI and WAV use the selected sounds without the count-in or metronome.',
           )}
           {exporting ? ` ${t('Generating file…')}` : ''}
         </p>
