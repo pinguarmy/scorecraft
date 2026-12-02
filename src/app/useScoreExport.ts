@@ -4,7 +4,8 @@ import { exportMidi, scoreToWav, transposeXml } from '../music';
 import type { Score } from '../music';
 import type { InstrumentId } from '../music/instruments';
 import { musicXmlBackup, MUSICXML_MIME } from '../practice/library-size';
-import { exportFileBase } from './score-helpers';
+import { describePracticeExport } from './practice-export';
+import { effectiveMutedParts, exportFileBase } from './score-helpers';
 import type { SetNotice } from './types';
 
 /** Trigger a browser download with a temporary link. */
@@ -43,46 +44,43 @@ export type ExportSettings = {
 export function useScoreExport(score: Score | null, settings: ExportSettings, setNotice: SetNotice) {
   const [exportScope, setExportScope] = useState<'full' | 'excerpt'>('full');
   const [exporting, setExporting] = useState(false);
+  const { tempo, transpose, followRepeats, partInstruments, solo, muted, loopStart, loopEnd } = settings;
+  const measureRange = exportScope === 'excerpt' ? { start: loopStart, end: loopEnd } : undefined;
+  const invalidRange =
+    measureRange !== undefined &&
+    (!Number.isInteger(loopStart) ||
+      !Number.isInteger(loopEnd) ||
+      loopStart < 1 ||
+      loopEnd < loopStart ||
+      loopEnd > (score?.measures.length ?? 0));
+  const options = score && {
+    tempo,
+    transpose,
+    followRepeats,
+    partInstruments,
+    mutedParts: effectiveMutedParts(score, solo, muted),
+    measureRange,
+  };
+  const handoff = score && options && !invalidRange ? describePracticeExport(score, options) : null;
 
   async function exportScore(format: 'xml' | 'midi' | 'wav') {
-    if (!score) return;
-    const { tempo, transpose, followRepeats, partInstruments, solo, muted, loopStart, loopEnd } = settings;
+    if (!score || !options) return;
     setExporting(true);
     try {
       // Let the progress message render before synthesis starts.
       await new Promise((resolve) => window.setTimeout(resolve, 0));
-      const filename = exportFileBase(score.title);
-      const excerpt = format !== 'xml' && exportScope === 'excerpt';
-      if (
-        excerpt &&
-        (!Number.isInteger(loopStart) ||
-          !Number.isInteger(loopEnd) ||
-          loopStart < 1 ||
-          loopEnd < loopStart ||
-          loopEnd > score.measures.length)
-      ) {
-        throw new Error(t('Choose valid whole numbers for the first and last measures before exporting.'));
-      }
-      const options = {
-        tempo,
-        transpose,
-        followRepeats,
-        partInstruments,
-        mutedParts: solo ? score.parts.filter((p) => p.id !== solo).map((p) => p.id) : muted,
-        ...(excerpt ? { measureRange: { start: loopStart, end: loopEnd } } : {}),
-      };
-      const audioFilename = excerpt
-        ? t('{filename}-measures-{start}-{end}', { filename, start: loopStart, end: loopEnd })
-        : filename;
       if (format === 'xml') {
         download(
           musicXmlBackup(transposeXml(score.xml, transpose)),
           'application/vnd.recordare.musicxml+xml',
-          `${filename}.musicxml`,
+          `${exportFileBase(score.title)}.musicxml`,
         );
+      } else {
+        if (!handoff)
+          throw new Error(t('Choose valid whole numbers for the first and last measures before exporting.'));
+        if (format === 'midi') download(exportMidi(score, options), 'audio/midi', `${handoff.filename}.mid`);
+        else download(await scoreToWav(score, options), 'audio/wav', `${handoff.filename}.wav`);
       }
-      if (format === 'midi') download(exportMidi(score, options), 'audio/midi', `${audioFilename}.mid`);
-      if (format === 'wav') download(await scoreToWav(score, options), 'audio/wav', `${audioFilename}.wav`);
       setNotice({
         kind: 'info',
         text:
@@ -90,7 +88,7 @@ export function useScoreExport(score: Score | null, settings: ExportSettings, se
             ? t(
                 'Exported the full score as MusicXML, including corrections, transposition and repeat signs. The selected measure range does not apply.',
               )
-            : excerpt
+            : measureRange
               ? t(
                   'Exported measures {start} to {end} as {format}, played once without repeats. The file uses your tempo, transposition, parts and instruments, without a count-in or metronome.',
                   { start: loopStart, end: loopEnd, format: format.toUpperCase() },
@@ -115,7 +113,7 @@ export function useScoreExport(score: Score | null, settings: ExportSettings, se
     setExportScope('full');
   }
 
-  return { exportScope, setExportScope, exporting, exportScore, reset };
+  return { exportScope, setExportScope, exporting, exportScore, handoff, reset };
 }
 
 export type ScoreExport = ReturnType<typeof useScoreExport>;

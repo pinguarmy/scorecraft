@@ -122,7 +122,6 @@ export const t = createTranslator({
   'Undid the last score edit.': '已撤销上一次乐谱修改。',
   'Could not undo the edit: {error}': '撤销失败：{error}',
   'Choose valid whole numbers for the first and last measures before exporting.': '请选择有效的整数起止小节后再导出。',
-  '{filename}-measures-{start}-{end}': '{filename}-小节-{start}-{end}',
   'Exported the full score as MusicXML, including corrections, transposition and repeat signs. The selected measure range does not apply.':
     '已导出整首 MusicXML，保留校正、移调和反复记号，不按所选小节截取。',
   'Exported the full score as {format} with the current repeat settings, ignoring the practice loop. The file uses your tempo, transposition, parts and instruments, without a count-in or metronome.':
