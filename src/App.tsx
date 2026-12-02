@@ -1,5 +1,5 @@
 // The practice workspace owns the open score and coordinates its player, library and tools.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 import { getScanJobIfAvailable, validJobId } from './api/scorecraft';
 import type { PdfPageRange, ScanJob } from './api/scorecraft';
@@ -142,11 +142,22 @@ export default function App() {
   }, [score, transpose]);
 
   const currentMeasureIndex = measureIndexAt(score, playback.position);
+  // The end is a distinct navigation stop, not the start of the last measure.
+  const atEnd = !!score && playback.position >= score.totalBeats;
+  const seek = playback.seek;
+  const skipMeasure = useCallback(
+    (direction: -1 | 1) => {
+      if (!score || (atEnd && direction === 1)) return;
+      const index = (atEnd ? score.measures.length : currentMeasureIndex) + direction;
+      seek(score.measures[Math.max(0, index)]?.startBeat ?? score.totalBeats);
+    },
+    [atEnd, currentMeasureIndex, score, seek],
+  );
   const jump = useMeasureJump({ score, currentMeasureIndex, seek: playback.seek });
   useKeyboardShortcuts({
     togglePlay: playback.togglePlay,
     score,
-    currentMeasureIndex,
+    skipMeasure,
     seek: playback.seek,
     showKeys: shortcuts.showKeys,
     compactLayout,
@@ -347,11 +358,6 @@ export default function App() {
     practice.setLoopStart(start);
     practice.setLoopEnd(Math.min(score.measures.length, start + 3));
     practice.setLoop(true);
-  }
-  function skipMeasure(direction: number) {
-    if (!score) return;
-    const index = Math.max(0, Math.min(score.measures.length - 1, currentMeasureIndex + direction));
-    playback.seek(score.measures[index].startBeat);
   }
   function chooseFile() {
     fileInput.current?.click();
