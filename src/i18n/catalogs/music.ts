@@ -99,7 +99,7 @@ export const t = createTranslator({
   'Part timelines differ. Playback follows the written order without repeats.':
     '声部时间线不一致，无法安全展开反复，已按源谱顺序直奏。',
   '{reason}. Playback follows the written order without repeats.': '{reason}，已按源谱顺序直奏，未展开反复。',
-  'Alternate endings are not supported': '暂不支持一房二房等 ending 结构',
+  'Only paired first and second endings on a two-pass repeat are supported': '仅支持两遍反复中成对的一房和二房',
   'D.C., D.S., segno and coda jumps are not supported': '暂不支持 D.C.、D.S.、segno 或 coda 跳转',
   'Invalid repeat direction': '反复记号 direction 无效',
   'Unsupported repeat barline position: start repeats must be on the left and end repeats on the right':
