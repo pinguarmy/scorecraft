@@ -78,10 +78,12 @@ export const t = createTranslator({
     '乐谱包含拍号变化；小节范围已保留，节拍器按四分音符计拍。',
   'Some parts use unsupported instrument transposition. Those parts play and export at written pitch.':
     '部分声部使用暂不支持的乐器移调方式。这些声部的播放和音频、MIDI 导出仍使用谱面音高。',
-  'Tempo changes are not played. The first tempo marking applies throughout.':
-    '速度变化尚未播放；全曲使用第一个速度标记。',
+  'Some tempo markings cannot be aligned to shared measure starts. The whole score uses the first tempo marking.':
+    '部分速度标记无法对齐到各声部共同的小节起点。全曲采用第一个速度标记。',
   'The first tempo marking is outside the supported range ({min}–{max} BPM). Using {tempo} BPM.':
     '第一个速度标记超出支持范围（{min}–{max} BPM），改用 {tempo} BPM。',
+  'Some later tempo markings are outside the supported range ({min}–{max} BPM). Playback and export limit them to that range.':
+    '后续有速度标记超出支持范围（{min}–{max} BPM）。播放和导出会将这些速度限制在此范围内。',
   'Crescendos and diminuendos are not played.': '渐强和渐弱暂未应用到播放。',
   'Grace notes are not played.': '装饰音暂未播放。',
   'Cue notes are not played.': '提示音符暂未播放。',

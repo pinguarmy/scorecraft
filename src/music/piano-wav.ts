@@ -2,6 +2,7 @@ import { t } from '../i18n/catalogs/music';
 import type { Score } from './types';
 import { PIANO_MASTER_GAIN } from './piano';
 import { playbackMidi } from './sounding-pitch';
+import { createTempoClock } from './tempo';
 import {
   loadInstrumentBank,
   scheduleInstrumentNote,
@@ -23,12 +24,7 @@ type PianoWavOptions = {
 
 /** Shared selected instruments offline. Synthesis occurs only for explicitly selected synthetic presets. */
 export async function renderPianoWav(score: Score, options: PianoWavOptions = {}): Promise<Uint8Array> {
-  const tempo =
-    Number.isFinite(options.tempo) && options.tempo! > 0
-      ? options.tempo!
-      : Number.isFinite(score.tempo) && score.tempo > 0
-        ? score.tempo
-        : 120;
+  const clock = createTempoClock(score, options.tempo);
   const transpose = Number.isFinite(options.transpose) ? Math.round(options.transpose!) : 0;
   const muted = new Set(options.mutedParts ?? []);
   let beats = Number.isFinite(score.totalBeats) && score.totalBeats > 0 ? score.totalBeats : 0;
@@ -39,7 +35,7 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
         beats = Math.max(beats, note.beat + note.duration);
     }
   }
-  const seconds = (beats * 60) / tempo + 0.5;
+  const seconds = clock.beatToSeconds(beats) + 0.5;
   if (!Number.isFinite(seconds) || seconds > MAX_SECONDS)
     throw new Error(t('Audio export exceeds the 20-minute limit. Shorten the score or export it in sections.'));
   const frames = Math.max(1, Math.ceil(seconds * SAMPLE_RATE));
@@ -98,6 +94,7 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
         const start = Math.max(0, note.beat);
         const end = note.beat + note.duration;
         if (end <= start) continue;
+        const at = clock.beatToSeconds(start);
         const voice = scheduleInstrumentNote(
           context,
           master,
@@ -108,8 +105,8 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
             percussion: note.percussion,
             legato: note.legato,
           },
-          (start * 60) / tempo,
-          ((end - start) * 60) / tempo,
+          at,
+          clock.beatToSeconds(end) - at,
         );
         if (voice) sources.push(voice);
       }

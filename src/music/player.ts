@@ -3,7 +3,7 @@ import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { getPlaybackScore, playbackToSource, sourceToPlayback } from './playback';
 import { PIANO_MASTER_GAIN } from './piano';
 import { playbackMidi } from './sounding-pitch';
-import { clampTempo } from './tempo';
+import { clampTempo, createTempoClock } from './tempo';
 import {
   loadInstrumentBank,
   scheduleInstrumentNote,
@@ -20,7 +20,16 @@ type Callbacks = {
   onCountIn?: (remaining: number | null) => void;
   onAudioState?: (state: 'idle' | 'loading' | 'ready' | 'error', message?: string) => void;
 };
-type CountIn = { startTime: number; endTime: number; duration: number; nextClick: number; remaining: number };
+type TempoClock = ReturnType<typeof createTempoClock>;
+type CountIn = {
+  startTime: number;
+  endTime: number;
+  duration: number;
+  /** Constant click tempo: the written tempo where playback actually enters. */
+  bpm: number;
+  nextClick: number;
+  remaining: number;
+};
 type PartSchedule = { sortedNotes: ScoreNote[]; cursor: number; maxDuration: number };
 const AUDIO_LOOKAHEAD_SECONDS = 0.65;
 
@@ -66,6 +75,9 @@ export class ScorePlayer {
   private position = 0;
   private anchorTime = 0;
   private anchorBeat = 0;
+  /** Clock seconds of anchorBeat, so beat <-> audio time stays exact across tempo changes. */
+  private anchorSeconds = 0;
+  private clocks?: { source: TempoClock; performance: TempoClock };
   private scheduledUntil = 0;
   private tempo = 100;
   private transpose = 0;
@@ -88,6 +100,7 @@ export class ScorePlayer {
     this.performanceParts = this.performance ? this.prepareScheduleData(this.performance) : new Map();
     this.followRepeats = true;
     this.tempo = score.tempo;
+    this.clocks = undefined;
     this.loop = { start: 0, end: score.totalBeats, enabled: false };
   }
   private prepareScheduleData(score: Score): Map<string, PartSchedule> {
@@ -110,10 +123,29 @@ export class ScorePlayer {
       data.cursor = lowerBound(data.sortedNotes, beat - 1e-7);
     }
   }
+  /** Tempo clock for the beat space playback currently runs in (performance copy or source). */
+  private clock(): TempoClock {
+    if (!this.clocks) {
+      const source = createTempoClock(this.score!, this.tempo);
+      const performance =
+        this.performance && this.performance !== this.score ? createTempoClock(this.performance, this.tempo) : source;
+      this.clocks = { source, performance };
+    }
+    return this.writtenRepeats() ? this.clocks.performance : this.clocks.source;
+  }
+  private timeAt(beat: number): number {
+    return this.anchorTime + this.clock().beatToSeconds(beat) - this.anchorSeconds;
+  }
+  private beatAt(time: number): number {
+    return this.clock().secondsToBeat(this.anchorSeconds + time - this.anchorTime);
+  }
+  private setAnchor(time: number, beat: number): void {
+    this.anchorTime = time;
+    this.anchorBeat = beat;
+    this.anchorSeconds = this.score ? this.clock().beatToSeconds(beat) : 0;
+  }
   private currentBeat(): number {
-    return this.playing && this.context && !this.counting
-      ? this.anchorBeat + ((this.context.currentTime - this.anchorTime) * this.tempo) / 60
-      : this.position;
+    return this.playing && this.context && !this.counting ? this.beatAt(this.context.currentTime) : this.position;
   }
   private writtenRepeats(): boolean {
     return this.followRepeats && !this.loop.enabled && !!this.score?.playback?.expanded;
@@ -143,8 +175,7 @@ export class ScorePlayer {
   private resetSchedule(beat: number): void {
     this.silence();
     this.position = beat;
-    this.anchorBeat = beat;
-    this.anchorTime = this.context?.currentTime || 0;
+    this.setAnchor(this.context?.currentTime || 0, beat);
     this.scheduledUntil = beat;
     this.resetCursors(beat);
   }
@@ -211,10 +242,12 @@ export class ScorePlayer {
       const duration = measure?.duration;
       if (duration && Number.isFinite(duration) && duration > 0) {
         const startTime = this.context.currentTime;
+        const bpm = this.clock().bpmAt(this.position);
         this.counting = {
           startTime,
-          endTime: startTime + (duration * 60) / this.tempo,
+          endTime: startTime + (duration * 60) / bpm,
           duration,
+          bpm,
           nextClick: 0,
           remaining: duration,
         };
@@ -263,15 +296,15 @@ export class ScorePlayer {
     if (!this.playing || !this.score || !this.context || this.disposed) return;
     if (this.counting) {
       const count = this.counting;
-      const elapsed = Math.max(0, ((this.context.currentTime - count.startTime) * this.tempo) / 60);
+      const elapsed = Math.max(0, ((this.context.currentTime - count.startTime) * count.bpm) / 60);
       if (this.context.currentTime < count.endTime) {
-        const until = Math.min(count.duration, elapsed + (AUDIO_LOOKAHEAD_SECONDS * this.tempo) / 60);
-        count.nextClick = Math.max(count.nextClick, Math.ceil(elapsed - (0.025 * this.tempo) / 60));
+        const until = Math.min(count.duration, elapsed + (AUDIO_LOOKAHEAD_SECONDS * count.bpm) / 60);
+        count.nextClick = Math.max(count.nextClick, Math.ceil(elapsed - (0.025 * count.bpm) / 60));
         // Reuse the same audio-clock lookahead as music. Missed clicks are skipped,
         // not bunched together after a background-tab scheduler delay.
         while (count.nextClick < until) {
           const beat = count.nextClick++;
-          const at = count.startTime + (beat * 60) / this.tempo;
+          const at = count.startTime + (beat * 60) / count.bpm;
           if (at + 0.025 < this.context.currentTime) continue;
           this.tone(
             beat === 0 ? 96 : 89,
@@ -291,8 +324,7 @@ export class ScorePlayer {
       }
       this.counting = undefined;
       // Preserve the exact audio deadline and performance beat, including repeat pass.
-      this.anchorTime = count.endTime;
-      this.anchorBeat = this.position;
+      this.setAnchor(count.endTime, this.position);
       this.scheduledUntil = this.position;
       this.callbacks.onCountIn?.(null);
       if (!this.playing || this.disposed) return;
@@ -301,17 +333,16 @@ export class ScorePlayer {
     const end = this.limit();
     if (now >= end) {
       if (this.loop.enabled && this.loop.end > this.loop.start) {
-        const loopLength = this.loop.end - this.loop.start;
-        const loopDuration = (loopLength * 60) / this.tempo;
-        const overshootBeats = Math.max(0, now - this.loop.end);
-        const loopsToSkip = Math.floor(overshootBeats / loopLength);
-        const firstBoundaryTime = this.anchorTime + ((this.loop.end - this.anchorBeat) * 60) / this.tempo;
+        const clock = this.clock();
+        const loopDuration = clock.beatToSeconds(this.loop.end) - clock.beatToSeconds(this.loop.start);
+        const boundaryTime = this.timeAt(this.loop.end);
+        const loopsToSkip =
+          loopDuration > 0 ? Math.floor(Math.max(0, this.context.currentTime - boundaryTime) / loopDuration) : 0;
         this.silence();
-        this.anchorTime = firstBoundaryTime + loopsToSkip * loopDuration;
-        this.anchorBeat = this.loop.start;
+        this.setAnchor(boundaryTime + loopsToSkip * loopDuration, this.loop.start);
         this.scheduledUntil = this.loop.start;
         this.resetCursors(this.loop.start);
-        now = this.loop.start + (overshootBeats - loopsToSkip * loopLength);
+        now = Math.min(this.loop.end, Math.max(this.loop.start, this.beatAt(this.context.currentTime)));
       } else {
         // Natural completion retains the scheduled piano release. Explicit pause/stop
         // still silence all nodes immediately and invalidate pending work.
@@ -328,7 +359,7 @@ export class ScorePlayer {
     const from = this.scheduledUntil;
     // Audio nodes run on the audio clock even when notation/layout blocks the
     // main thread briefly. Keep UI position on `now`, not this future horizon.
-    const until = Math.min(end, now + (AUDIO_LOOKAHEAD_SECONDS * this.tempo) / 60);
+    const until = Math.min(end, this.beatAt(this.context.currentTime + AUDIO_LOOKAHEAD_SECONDS));
     const active = this.activeScore()!;
     const scheduleData = this.activeScheduleData();
     const isWindowStart = from === this.anchorBeat;
@@ -375,7 +406,7 @@ export class ScorePlayer {
           startBeat + offset < measureUntil - epsilon;
           offset++
         ) {
-          const at = this.anchorTime + ((startBeat + offset - this.anchorBeat) * 60) / this.tempo;
+          const at = this.timeAt(startBeat + offset);
           this.tone(offset === 0 ? 96 : 89, 100, at, 0.025, true);
         }
       }
@@ -393,6 +424,7 @@ export class ScorePlayer {
     // Melodic material never becomes an invented drum pattern.
     if (bank.id === 'drums' && note.percussion === undefined) return;
     const midi = bank.id === 'drums' ? note.midi : playbackMidi(note, this.transpose);
+    const clock = this.clock();
     const source = scheduleInstrumentNote(
       this.context!,
       this.master,
@@ -403,9 +435,9 @@ export class ScorePlayer {
         legato: note.legato,
         ...(note.percussion !== undefined ? { percussion: note.percussion } : {}),
       },
-      this.anchorTime + ((startBeat - this.anchorBeat) * 60) / this.tempo,
-      ((stopBeat - startBeat) * 60) / this.tempo,
-      ((startBeat - note.beat) * 60) / this.tempo,
+      this.timeAt(startBeat),
+      this.timeAt(stopBeat) - this.timeAt(startBeat),
+      clock.beatToSeconds(startBeat) - clock.beatToSeconds(note.beat),
     );
     if (!source) return;
     const cleanup = source.onended;
@@ -459,6 +491,7 @@ export class ScorePlayer {
     if (this.counting || this.loading) this.pause();
     const beat = this.currentBeat();
     this.tempo = next;
+    this.clocks = undefined;
     this.resetSchedule(beat);
   }
   setTranspose(semitones: number): void {

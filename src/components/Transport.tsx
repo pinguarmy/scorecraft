@@ -128,7 +128,7 @@ export function Transport(props: Props) {
             </button>
           </div>
           <div className="tempo-control">
-            <label htmlFor="tempo">{t('Tempo')}</label>
+            <label htmlFor="tempo">{t(score?.measures[0]?.tempo !== undefined ? 'Starting tempo' : 'Tempo')}</label>
             <div>
               <input
                 id="tempo"
