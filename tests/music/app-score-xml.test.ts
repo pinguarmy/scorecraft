@@ -133,7 +133,9 @@ test('score helpers derive labels, measure position and practice summary', async
   assert.equal(measureIndexAt(null, 10), 0);
   assert.equal(measureIndexAt(score, 0), 0);
   const second = score.measures[1].startBeat;
-  assert.equal(measureIndexAt(score, second - 0.0005), 1);
+  // Just before a repeat jump, the following written measure may never be played.
+  assert.equal(measureIndexAt(score, second - 0.0005), 0);
+  assert.equal(measureIndexAt(score, second), 1);
   assert.equal(measureIndexAt(score, second - 0.01), 0);
   const note = score.parts[0].notes[1];
   assert.equal(noteLabel(score, note), 'D4 · Part 1 · beat 1');
