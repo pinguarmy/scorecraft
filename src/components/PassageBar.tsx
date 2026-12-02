@@ -1,6 +1,5 @@
 import { t } from '../i18n/catalogs/practice-ui';
 import type { PassageSelection } from '../app/usePassageSelection';
-import '../styles/simple-practice.css';
 
 /**
  * The visible way into passage selection. It stays at the top of the notation while the score scrolls.
