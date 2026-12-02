@@ -333,8 +333,15 @@ export default function ScoreView({
       const measureList = osmd.GraphicSheet.MeasureList;
       if (!measureList || !measureList.length) return -1;
       const zoom = osmd.zoom || 1;
+      // Prefer the engraved element under the pointer: OSMD names each drawn measure and staff osmd-m<measure>-<staff>.
+      const drawn = /^osmd-m(\d+)-\d+$/.exec((e.target as Element).closest('g.vf-measure')?.id ?? '');
+      if (drawn && Number(drawn[1]) < measureList.length) return Number(drawn[1]);
+      // Blank staff or the gap between the two staves of a piano part: use the boxes of the staves themselves.
+      // Neighbouring systems overlap, so a system's own box must not decide this. One staff is about 40 units tall
+      // even where OSMD reports a shorter box (a bar holding one whole note).
+      let best = -1;
+      let nearest = Infinity;
       for (let m = 0; m < measureList.length; m++) {
-        // A measure spans every staff of its system, so a tap between the two staves of a piano part still counts.
         const staves = (measureList[m] ?? []).filter((gm) => {
           if (!gm?.PositionAndShape || !gm.parentSourceMeasure) return false;
           const graphicalPage = gm.ParentMusicSystem?.Parent;
@@ -348,22 +355,22 @@ export default function ScoreView({
           let right = -Infinity;
           let bottom = -Infinity;
           for (const gm of group) {
-            const bbox = gm.PositionAndShape;
-            // OSMD units are about 10 px at zoom 1. A measure's own box can be as short as one staff space,
-            // so the height comes from the staff system that holds it.
-            const line = gm.ParentMusicSystem?.PositionAndShape ?? bbox;
-            left = Math.min(left, bbox.AbsolutePosition.x * 10 * zoom);
-            right = Math.max(right, (bbox.AbsolutePosition.x + bbox.Size.width) * 10 * zoom);
-            top = Math.min(top, line.AbsolutePosition.y * 10 * zoom, bbox.AbsolutePosition.y * 10 * zoom);
-            bottom = Math.max(
-              bottom,
-              (line.AbsolutePosition.y + line.Size.height) * 10 * zoom,
-              (bbox.AbsolutePosition.y + bbox.Size.height) * 10 * zoom,
-            );
+            const box = gm.PositionAndShape;
+            // OSMD units are about 10 px at zoom 1.
+            left = Math.min(left, box.AbsolutePosition.x * 10 * zoom);
+            right = Math.max(right, (box.AbsolutePosition.x + box.Size.width) * 10 * zoom);
+            top = Math.min(top, box.AbsolutePosition.y * 10 * zoom);
+            bottom = Math.max(bottom, (box.AbsolutePosition.y + Math.max(box.Size.height, 4)) * 10 * zoom);
           }
-          if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) return m;
+          if (point.x < left || point.x > right) continue;
+          const distance = point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
+          if (distance < nearest) {
+            nearest = distance;
+            best = m;
+          }
         }
       }
+      if (nearest <= 0) return best;
     } catch {
       // A click that matches no known bounding box does nothing.
     }

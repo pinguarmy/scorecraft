@@ -1,8 +1,8 @@
 import { message } from './messages.js';
-import { isEngineSkipWarning } from './engine-messages.js';
+import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { inspectRecognitionArchive, type RecognitionEngine } from './engine.js';
+import { inspectRecognitionArchive, type RecognitionEngine, type RecognitionSelection } from './engine.js';
 import { safeMessage } from './http-errors.js';
 import { assertPlainPath, originalFile } from './job-files.js';
 import { MAX_RESULT_BYTES, RESULT_EXTENSION, skipsCover, type Job, type JobStore } from './job-store.js';
@@ -121,7 +121,7 @@ export class RecognitionQueue {
       await store.persist(job);
       const input = await originalFile(canonicalRoot, await store.directory(id));
       if (!input) throw new Error(message('lostUpload'));
-      let selection: { skipFirstPage: boolean; pageCount?: number; archive?: string } | undefined;
+      let selection: RecognitionSelection | undefined;
       if (skipsCover(job)) {
         selection = { skipFirstPage: true, pageCount: job.pageCount };
         if (job.recoveryArchive === 'recovery.omr') {
@@ -129,7 +129,7 @@ export class RecognitionQueue {
           await assertPlainPath(canonicalRoot, archive);
           if ((await inspectRecognitionArchive(archive)).remainingComplete) selection.archive = archive;
         }
-      }
+      } else if (job.pageRange) selection = { pageRange: job.pageRange };
       const result = await engine.recognize(input.file, path.join(directory, 'output'), selection);
       const base = await realpath(directory);
       const actual = await realpath(result.file);
@@ -157,8 +157,15 @@ export class RecognitionQueue {
         finished.autoSkippedCover = true;
         finished.message = message('doneSkip');
       }
-      if (selection?.skipFirstPage && !result.warnings.some(isEngineSkipWarning)) {
+      if (selection && 'skipFirstPage' in selection && !result.warnings.some(isEngineSkipWarning)) {
         finished.warnings = [message('skipped', 'en', finished.pageCount), ...result.warnings];
+      }
+      if (job.pageRange) {
+        const { start, end } = job.pageRange;
+        finished.warnings = [
+          start === end ? engineMessage('selectedPage', start) : engineMessage('selectedRange', `${start}–${end}`),
+          ...result.warnings,
+        ];
       }
     } catch (error) {
       finished = { ...job, status: 'error', message: safeMessage(error) };

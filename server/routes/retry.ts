@@ -6,6 +6,7 @@ import path from 'node:path';
 import { inspectRecognitionArchive, RecognitionArchiveError } from '../engine.js';
 import { assertPlainPath, openOriginal, UnsafePathError } from '../job-files.js';
 import { RECOGNITION_REVISION, SHA256, type Job } from '../job-store.js';
+import { isPdfPageRange, pdfPageCount } from '../pdf-pages.js';
 import { lookupJob, type JobRouteContext } from './context.js';
 
 /**
@@ -22,8 +23,8 @@ function isUnreadableSource(error: unknown): boolean {
 }
 
 /**
- * POST /api/jobs/:id/retry with `{ "skipFirstPage": true }`: recognise a finished multi-page PDF again
- * without its first page, reusing the archive of the first run where it is complete.
+ * Retry a finished PDF job. The cover shortcut can reuse completed sheets from its OMR archive;
+ * an explicit physical page range starts from the retained PDF, without relying on the old OMR.
  */
 export function createRetryRouter(context: JobRouteContext) {
   const { canonicalRoot, data, maxUploadBytes, engine, store, queue, hooks } = context;
@@ -36,8 +37,10 @@ export function createRetryRouter(context: JobRouteContext) {
     }
     const source = lookupJob(store, req, res);
     if (!source) return;
-    if (!req.body || req.body.skipFirstPage !== true || Object.keys(req.body).some((key) => key !== 'skipFirstPage')) {
-      res.status(400).json({ message: reply(res, 'confirmSkip') });
+    const cover = req.body?.skipFirstPage === true && Object.keys(req.body).length === 1;
+    const pageRange = Object.keys(req.body ?? {}).length === 1 ? req.body?.pageRange : undefined;
+    if (!cover && !isPdfPageRange(pageRange)) {
+      res.status(400).json({ message: reply(res, 'confirmRetryPages') });
       return;
     }
     if (!['error', 'done'].includes(source.status) || store.deleting.has(source.id)) {
@@ -84,7 +87,7 @@ export function createRetryRouter(context: JobRouteContext) {
 
       if (hooks.onRetryGate) await hooks.onRetryGate();
 
-      const existing = await store.findExistingRetry(source, retryKey);
+      const existing = cover ? await store.findExistingRetry(source, retryKey) : undefined;
       if (existing) {
         if (await abortIfClosed()) return;
         res.status(202).json({
@@ -114,13 +117,33 @@ export function createRetryRouter(context: JobRouteContext) {
       // Answer only after the handle is closed: the gate below is then released in the same tick as the
       // response, so a client that retries the moment it reads this 400 is not told the queue is full.
       if (!bytes) {
-        res.status(400).json({ message: reply(res, 'retryPdf') });
+        res.status(400).json({ message: reply(res, cover ? 'retryPdf' : 'retryRangePdf') });
         return;
       }
       const archivePath = path.join(directory, 'output/input.omr');
-      await assertPlainPath(canonicalRoot, archivePath);
-      const archive = await inspectRecognitionArchive(archivePath);
-      const revision = `${RECOGNITION_REVISION}:pages=2-${archive.pageCount}`;
+      let reuseArchive = false;
+      let pageCount: number;
+      let revision: string;
+      if (pageRange) {
+        const count = await pdfPageCount(bytes);
+        if (!count) {
+          res.status(400).json({ message: reply(res, 'retryRangeCountUnknown') });
+          return;
+        }
+        if (pageRange.end > count) {
+          res.status(400).json({ message: reply(res, 'retryRangeBounds', count) });
+          return;
+        }
+        pageCount = count;
+        revision = `${RECOGNITION_REVISION}:range=${pageRange.start}-${pageRange.end}`;
+      } else {
+        await assertPlainPath(canonicalRoot, archivePath);
+        const archive = await inspectRecognitionArchive(archivePath);
+        pageCount = archive.pageCount;
+        revision = `${RECOGNITION_REVISION}:pages=2-${pageCount}`;
+        reuseArchive = archive.remainingComplete;
+      }
+      const pages = { pageCount, ...(pageRange ? { pageRange } : { skippedPages: [1] }) };
       const digest = createHash('sha256').update(bytes).digest('hex');
       const reusable = await store.reusableJob(digest, '.pdf', revision);
       if (reusable) {
@@ -129,8 +152,7 @@ export function createRetryRouter(context: JobRouteContext) {
           id: reusable.id,
           status: reusable.status,
           reused: true,
-          skippedPages: [1],
-          pageCount: archive.pageCount,
+          ...pages,
           ...(reusable.status === 'done' ? { resultUrl: `/api/jobs/${reusable.id}/score` } : {}),
         });
         return;
@@ -156,11 +178,10 @@ export function createRetryRouter(context: JobRouteContext) {
         inputSha256: digest,
         inputExtension: '.pdf',
         recognitionRevision: revision,
-        skippedPages: [1],
+        ...pages,
         sourceJobId: source.id,
-        pageCount: archive.pageCount,
       };
-      if (archive.remainingComplete) {
+      if (reuseArchive) {
         // The engine may update an OMR during export. Always copy into the NEW job.
         await assertPlainPath(canonicalRoot, archivePath);
         await writeFile(path.join(target, 'recovery.omr'), await readFile(archivePath), { mode: 0o600 });
@@ -171,11 +192,11 @@ export function createRetryRouter(context: JobRouteContext) {
       if (await abortIfClosed()) return;
       store.jobs.set(id, job);
       queue.enqueue(id);
-      res.status(202).json({ id, status: 'queued', skippedPages: [1], pageCount: archive.pageCount });
+      res.status(202).json({ id, status: 'queued', ...pages });
       void queue.next();
     } catch (error) {
       if (isUnreadableSource(error)) {
-        res.status(400).json({ message: reply(res, 'retryArchive') });
+        res.status(400).json({ message: reply(res, cover ? 'retryArchive' : 'missingOriginal') });
       } else {
         next(error);
       }

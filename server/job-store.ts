@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertPlainPath, displayName, JOB_ID, jobDirectory, openOriginal, originalFile } from './job-files.js';
+import { isPdfPageRange, type PdfPageRange } from './pdf-pages.js';
 
 export type Job = {
   id: string;
@@ -20,6 +21,7 @@ export type Job = {
   skippedPages?: number[];
   sourceJobId?: string;
   pageCount?: number;
+  pageRange?: PdfPageRange;
   recoveryArchive?: string;
   autoSkippedCover?: true;
 };
@@ -33,7 +35,7 @@ export const MAX_RESULT_BYTES = 32 * 1024 * 1024;
 export const RESULT_EXTENSION = /\.(mxl|musicxml|xml)$/i;
 const ACTIVE_OR_DONE: ReadonlyArray<Job['status']> = ['queued', 'running', 'done'];
 
-/** True for a job that skipped exactly the first page (the only page selection the service offers). */
+/** True for a job created by the cover shortcut or automatic cover recovery. */
 export function skipsCover(job: Job): boolean {
   return job.skippedPages?.length === 1 && job.skippedPages[0] === 1;
 }
@@ -45,9 +47,9 @@ function publicJob(job: Job, locale: Locale) {
     createdAt: job.createdAt,
     originalName: displayName(job.originalName, message('archivedScan', locale)),
     ...(job.autoSkippedCover === true ? { autoSkippedCover: true } : {}),
-    ...(skipsCover(job)
+    ...(skipsCover(job) || isPdfPageRange(job.pageRange)
       ? {
-          skippedPages: [1],
+          ...(skipsCover(job) ? { skippedPages: [1] } : { pageRange: job.pageRange }),
           pageCount: job.pageCount,
           ...(job.sourceJobId && JOB_ID.test(job.sourceJobId) ? { sourceJobId: job.sourceJobId } : {}),
         }

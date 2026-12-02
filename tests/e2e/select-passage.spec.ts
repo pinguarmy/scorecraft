@@ -10,22 +10,16 @@ async function openSample(page: Page) {
 }
 
 /**
- * Tap inside a measure. The playhead is a real score position, so walk it there with the transport's own
- * previous/next buttons (visible on desktop and phone), read where the cursor is drawn, and tap just right of it.
+ * Tap a bar the way a musician does: on the engraved music. OSMD draws each measure and staff as a
+ * `g.vf-measure` with the id `osmd-m<measure index>-<staff index>`. Click the first notehead inside it
+ * (or the measure itself when it holds no notes). Playwright waits for the element to stop moving and
+ * resolves its position at the moment of the click, so a late reflow cannot turn a tap on bar 3 into bar 4.
  */
 async function tapMeasure(page: Page, measure: number) {
-  const host = page.locator('.score-render-host');
-  const current = async () => Number((await host.getAttribute('data-source-measure')) ?? '1');
-  for (let guard = 0; guard < 12 && (await current()) !== measure; guard++) {
-    const direction = (await current()) < measure ? 'Next measure' : 'Previous measure';
-    await page.getByRole('button', { name: direction, exact: true }).click();
-    await page.waitForTimeout(80);
-  }
-  await expect(host).toHaveAttribute('data-source-measure', String(measure));
-  const cursor = host.locator('img[id^="cursorImg"]').first();
-  await cursor.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const box = (await cursor.boundingBox())!;
-  await page.mouse.click(box.x + 22, box.y + box.height / 2);
+  const bar = page.locator(`.score-render-host g.vf-measure[id^="osmd-m${measure - 1}-"]`).first();
+  await expect(bar).toBeAttached();
+  const heads = bar.locator('.vf-notehead');
+  await ((await heads.count()) ? heads.first() : bar).click();
 }
 
 const loopStart = (page: Page) => page.getByRole('spinbutton', { name: 'Loop start measure' });
@@ -192,21 +186,10 @@ test('in horizontal page mode a passage can start on one page and end on the nex
   expect(firstOnPageTwo).toBeGreaterThan(2);
   const lastOnPageOne = firstOnPageTwo - 1;
 
-  async function tapInPageMode(measure: number) {
-    await position.fill(String((measure - 1) * 4));
-    await expect(host).toHaveAttribute('data-source-measure', String(measure));
-    const cursor = host.locator('img[id^="cursorImg"]').first();
-    await expect.poll(async () => (await cursor.boundingBox())?.x ?? -1).toBeGreaterThan(0);
-    await cursor.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
-    await page.waitForTimeout(400);
-    const box = (await cursor.boundingBox())!;
-    await page.mouse.click(box.x + 14, box.y + box.height / 2);
-  }
-
   await page.getByRole('button', { name: 'Select passage' }).click();
-  await tapInPageMode(lastOnPageOne);
+  await tapMeasure(page, lastOnPageOne);
   await expect(page.getByText(new RegExp(`Starts at measure ${lastOnPageOne}\\b`))).toBeVisible();
-  await tapInPageMode(firstOnPageTwo);
+  await tapMeasure(page, firstOnPageTwo);
   await expect(loopStart(page)).toHaveValue(String(lastOnPageOne));
   await expect(loopEnd(page)).toHaveValue(String(firstOnPageTwo));
   await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
@@ -271,8 +254,8 @@ test('a passage chosen on the score is what the resume card offers next time, an
   await page.goto('/');
   await expect(page.locator('.resume-practice')).toContainText('Saved practice · 60 BPM · loop measures 5–6');
   await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
-  // Resume restores the saved playhead (the last measure tapped), still inside the loop, and does not play.
-  await expect(page.locator('.score-render-host')).toHaveAttribute('data-source-measure', '6');
+  // Turning the loop on parked the playhead at the loop start. Resume restores it there and does not play.
+  await expect(page.locator('.score-render-host')).toHaveAttribute('data-source-measure', '5');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(page.locator('.passage-status')).toHaveText('Loop: measures 5–6');
   await expect(page.locator('.passage-box.loop')).not.toHaveCount(0);

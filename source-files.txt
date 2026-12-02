@@ -178,6 +178,7 @@ server/job-files.ts
 server/job-store.ts
 server/library.ts
 server/messages.ts
+server/pdf-pages.ts
 server/recognition-queue.ts
 server/request-guard.ts
 server/routes/context.ts
@@ -222,6 +223,7 @@ src/components/Icon.tsx
 src/components/LibrarySidebar.tsx
 src/components/Masthead.tsx
 src/components/PassageBar.tsx
+src/components/PdfRangeRetry.tsx
 src/components/PreviewLeaveDialog.tsx
 src/components/ResumePractice.tsx
 src/components/ReviewPanel.tsx
@@ -305,6 +307,7 @@ tests/e2e/migration.spec.ts
 tests/e2e/multi-instruments.spec.ts
 tests/e2e/novice-practice.spec.ts
 tests/e2e/open-continuity.spec.ts
+tests/e2e/pdf-range-retry.spec.ts
 tests/e2e/percussion-review.spec.ts
 tests/e2e/playback-keyboard.spec.ts
 tests/e2e/playback-position.spec.ts
@@ -393,6 +396,7 @@ tests/server/error-status.test.ts
 tests/server/library.test.ts
 tests/server/localization.test.ts
 tests/server/original-formats.test.ts
+tests/server/pdf-range.test.ts
 tests/server/product-continuity.test.ts
 tests/server/retry-gate-close.test.ts
 tests/server/saved-library.test.ts

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 import { getScanJobIfAvailable, validJobId } from './api/scorecraft';
-import type { ScanJob } from './api/scorecraft';
+import type { PdfPageRange, ScanJob } from './api/scorecraft';
 import { t } from './i18n/catalogs/shell';
 import { useLocale } from './i18n/react';
 import { transposeXml } from './music';
@@ -13,7 +13,7 @@ import { buildLibraryItems, displaySource, savedPracticePreview } from './app/li
 import type { LibraryItem, ResumeTarget } from './app/library-items';
 import { configurePlayer } from './app/player-config';
 import { measureIndexAt, practiceSummary, scoreBounds, tempoPresets } from './app/score-helpers';
-import type { ActiveDocument, Notice, Original } from './app/types';
+import type { ActiveDocument, Notice, Original, RetryablePdf } from './app/types';
 import { useDocumentLibrary } from './app/useDocumentLibrary';
 import { useHealth } from './app/useHealth';
 import { useInstrumentArrangement } from './app/useInstrumentArrangement';
@@ -339,7 +339,8 @@ export default function App() {
   const loadDemoSafely = guarded((repeatStudy?: boolean) => opening.loadDemo(repeatStudy));
   const importFileSafely = guarded((file: File) => opening.importFile(file));
   const openScanSafely = guarded((job: ScanJob) => opening.openScan(job));
-  const retryWithoutCoverSafely = guarded((job: ScanJob) => opening.retryWithoutCover(job));
+  const retryWithoutCoverSafely = guarded((job: ScanJob) => opening.retryPdf(job));
+  const retryPagesSafely = guarded((job: RetryablePdf, range: PdfPageRange) => opening.retryPdf(job, range));
   function practiceCurrentSegment() {
     if (!score) return;
     const start = currentMeasureIndex + 1;
@@ -448,6 +449,7 @@ export default function App() {
           scans={scans}
           onOpenScan={openScanSafely}
           onRetryWithoutCover={retryWithoutCoverSafely}
+          onRetryPages={retryPagesSafely}
           onDeleteScan={(job) =>
             void scans.deleteScan(job, (jobId) => {
               setOriginal((current) => (current?.jobId === jobId ? null : current));
@@ -487,6 +489,7 @@ export default function App() {
           onShowLibrary={showLibrary}
           notice={notice}
           onDismissNotice={() => setNotice(null)}
+          onRetryPages={retryPagesSafely}
           busy={typeof busy === 'function' ? busy() : busy}
           onCancelWaiting={opening.cancelWaiting}
           original={original}

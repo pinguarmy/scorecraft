@@ -12,17 +12,17 @@ import {
   getScanJobIfAvailable,
   jobOriginalUrl,
   probeJobOriginal,
-  retryScanJobWithoutCover,
+  retryScanJob,
   submitRecognition,
   validJobId,
 } from '../api/scorecraft';
-import type { Health, ScanJob, ScanResult } from '../api/scorecraft';
+import type { Health, PdfPageRange, ScanJob, ScanResult } from '../api/scorecraft';
 import { scoreBounds } from './score-helpers';
 import { isDesktopApp, recognitionErrorMessage, recognitionUnavailableMessage } from './engine-guidance';
 import type { DocumentLibrary } from './useDocumentLibrary';
 import type { ScanJobsState } from './useScanJobs';
 import type { ToolsSection } from './useMobileTools';
-import type { ActiveDocument, Original, SetNotice } from './types';
+import type { ActiveDocument, Original, RetryablePdf, SetNotice } from './types';
 import { displaySource, scanDisplayName } from './library-items';
 
 export type ActivateDocument = (
@@ -227,14 +227,21 @@ export function useScoreOpening({
   }
 
   /** Poll every 1.2 seconds for up to 10 minutes. Show queued or running progress as we wait. */
-  async function waitForJob(id: string, controller: AbortController, token: number): Promise<ScanResult> {
+  async function waitForJob(
+    id: string,
+    controller: AbortController,
+    token: number,
+    onFailed?: () => void,
+  ): Promise<ScanResult> {
     const started = Date.now();
     while (!controller.signal.aborted && generation.current === token) {
       if (Date.now() - started > 10 * 60 * 1000)
         throw new Error(t('The browser stopped waiting after 10 minutes. Check the local recognition service.'));
       const job = await getScanJob(id, controller.signal);
-      if (job.status === 'error')
+      if (job.status === 'error') {
+        onFailed?.();
         throw new Error(job.message || t('Audiveris could not read this score. Try a clear scan of a flat page.'));
+      }
       if (job.status === 'done') return job;
       setBusy(() =>
         job.status === 'queued'
@@ -284,6 +291,7 @@ export function useScoreOpening({
     const { controller, token } = beginRequest();
     setNotice(null);
     setBusy(() => t('Reading {name}…', { name: file.name }));
+    let failedPdf: RetryablePdf | undefined;
     try {
       if (/\.(musicxml|xml|mxl)$/i.test(file.name)) {
         if (file.size > 20 * 1024 * 1024)
@@ -307,7 +315,9 @@ export function useScoreOpening({
       if (!queued.id || !validJobId(queued.id))
         throw new Error(t('The recognition service did not return a valid job ID.'));
       if (queued.reused) setBusy(() => t('Found a matching scan. Restoring the results…'));
-      const job = await waitForJob(queued.id, controller, token);
+      const job = await waitForJob(queued.id, controller, token, () => {
+        if (/\.pdf$/i.test(file.name)) failedPdf = { id: queued.id, originalName: file.name };
+      });
       const opened = await loadRecognizedJob(queued.id, job, file.name, controller, token);
       void refreshScans();
       if (opened && generation.current === token) {
@@ -320,34 +330,44 @@ export function useScoreOpening({
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
         const message = e instanceof Error ? e.message : t('Could not import the file. Try again.');
-        setNotice({ kind: 'error', text: recognitionErrorMessage(message, desktop) });
+        if (failedPdf) void refreshScans();
+        setNotice({ kind: 'error', text: recognitionErrorMessage(message, desktop), failedPdf });
       }
     } finally {
       if (generation.current === token) setBusy('');
     }
   }
 
-  /** Retry a failed PDF from page 2, keeping both the original and the failed scan. */
-  async function retryWithoutCover(job: ScanJob) {
-    if (!validJobId(job.id) || job.status !== 'error' || !/\.pdf$/i.test(job.originalName || '')) return;
+  /** Retry a failed PDF, keeping both the complete original and the failed scan. */
+  async function retryPdf(job: RetryablePdf, range?: PdfPageRange) {
+    if (!validJobId(job.id) || deletedJobs.current.has(job.id) || !/\.pdf$/i.test(job.originalName || '')) return;
     const { controller, token } = beginRequest();
     setRetryingJob(job.id);
-    setBusy(() => t('Scanning from page 2. The original PDF is unchanged…'));
-    setNotice({
-      kind: 'info',
-      text: t(
-        'Starting a new scan without the cover page. The original PDF and failed scan are kept. The remaining pages may still fail to scan.',
-      ),
-    });
+    setBusy(() =>
+      t(range ? 'Scanning the selected PDF pages…' : 'Scanning from page 2. The original PDF is unchanged…'),
+    );
+    setNotice(
+      range
+        ? null
+        : {
+            kind: 'info',
+            text: t(
+              'Starting a new scan without the cover page. The original PDF and failed scan are kept. The remaining pages may still fail to scan.',
+            ),
+          },
+    );
+    let failedPdf = range ? { ...job, pageRange: range } : job;
     try {
-      const queued = await retryScanJobWithoutCover(job.id, controller.signal);
+      const queued = await retryScanJob(job.id, range, controller.signal);
       if (!validJobId(queued.id)) throw new Error(t('The retry did not return a valid job ID.'));
       void refreshScans();
-      const completed = await waitForJob(queued.id, controller, token);
+      const completed = await waitForJob(queued.id, controller, token, () => {
+        failedPdf = { ...failedPdf, id: queued.id };
+      });
       const opened = await loadRecognizedJob(
         queued.id,
         completed,
-        `${job.originalName || 'Scanned PDF'} · Page 1 skipped`,
+        range ? job.originalName || 'Scanned PDF' : `${job.originalName || 'Scanned PDF'} · Page 1 skipped`,
         controller,
         token,
       );
@@ -362,16 +382,22 @@ export function useScoreOpening({
             jobId: queued.id,
           },
           completed.warnings,
-          t('Loaded the scan from page 2 onward. The full PDF is available in the review panel.'),
+          range
+            ? t('Loaded the selected PDF pages. The full PDF is available for comparison.')
+            : t('Loaded the scan from page 2 onward. The full PDF is available in the review panel.'),
         );
       }
     } catch (e) {
       if (!controller.signal.aborted && generation.current === token) {
         setNotice({
           kind: 'error',
-          text: t('Could not retry without the cover: {message}', {
-            message: recognitionErrorMessage(e instanceof Error ? e.message : String(e), desktop),
-          }),
+          text: t(
+            range ? 'Could not scan the selected PDF pages: {message}' : 'Could not retry without the cover: {message}',
+            {
+              message: recognitionErrorMessage(e instanceof Error ? e.message : String(e), desktop),
+            },
+          ),
+          failedPdf,
         });
       }
     } finally {
@@ -566,7 +592,7 @@ export function useScoreOpening({
     }
   }
 
-  return { loadDemo, importFile, retryWithoutCover, openSavedDocument, openRecent, openScan, cancelWaiting };
+  return { loadDemo, importFile, retryPdf, openSavedDocument, openRecent, openScan, cancelWaiting };
 }
 
 export type ScoreOpening = ReturnType<typeof useScoreOpening>;

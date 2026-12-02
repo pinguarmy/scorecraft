@@ -3,7 +3,8 @@ import { t as discovery } from '../i18n/catalogs/library-discovery';
 import { useLibraryDiscovery } from '../app/useLibraryDiscovery';
 import '../styles/library-discovery.css';
 import type { KeyboardEvent, RefObject } from 'react';
-import type { Health, ScanJob } from '../api/scorecraft';
+import type { Health, PdfPageRange, ScanJob } from '../api/scorecraft';
+import type { RetryablePdf } from '../app/types';
 import { libraryItemDetail, libraryItemStateLabels } from '../app/library-items';
 import type { LibraryItem, ResumeTarget } from '../app/library-items';
 import type { ScanJobsState } from '../app/useScanJobs';
@@ -35,6 +36,7 @@ type Props = {
   scans: ScanJobsState;
   onOpenScan: (job: ScanJob) => void;
   onRetryWithoutCover: (job: ScanJob) => void;
+  onRetryPages: (job: RetryablePdf, range: PdfPageRange) => void;
   onDeleteScan: (job: ScanJob) => void;
   health: Health | null;
   healthError: boolean;
@@ -216,6 +218,7 @@ export function LibrarySidebar(props: Props) {
             scans={scans}
             onOpenScan={props.onOpenScan}
             onRetryWithoutCover={props.onRetryWithoutCover}
+            onRetryPages={props.onRetryPages}
             onDeleteScan={props.onDeleteScan}
           />
           <EnginePanel

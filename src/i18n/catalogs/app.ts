@@ -77,6 +77,10 @@ export const t = createTranslator({
   'Loaded the scan from page 2 onward. The full PDF is available in the review panel.':
     '已载入从第 2 页开始的识别结果。完整原 PDF 保留，请在识谱校对中检查原稿。',
   'Could not retry without the cover: {message}': '跳过封面重试失败：{message}',
+  'Scanning the selected PDF pages…': '正在识别所选 PDF 页面…',
+  'Loaded the selected PDF pages. The full PDF is available for comparison.':
+    '已载入所选 PDF 页面的识别结果，可对照完整原稿校对。',
+  'Could not scan the selected PDF pages: {message}': '所选 PDF 页面识别失败：{message}',
   'Opening the saved score…': '正在打开已保存的谱…',
   'This score is no longer in the local library.': '本机谱库中已找不到这份乐谱。',
   'Could not open the saved score.': '已存乐谱打开失败。',
