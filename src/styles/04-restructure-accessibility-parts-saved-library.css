@@ -57,6 +57,33 @@ details summary::-webkit-details-marker {
   word-break: break-word;
   min-width: 0;
 }
+.part-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.parts-section .part-status,
+.parts-section .solo-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #566a49;
+}
+.parts-section .solo-note {
+  margin: 0 0 8px;
+}
+.part-row.silenced .part-name {
+  color: #6b7561;
+}
+.parts-section .part-button[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.parts-section .part-button[aria-disabled='true']:hover {
+  border-color: #d3d8c5;
+  color: var(--text-quiet);
+}
 .parts-section .part-button,
 .part-button {
   width: auto;

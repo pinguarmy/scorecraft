@@ -27,7 +27,7 @@ test('active listening and loop settings stay visible with a safe silence recove
     'aria-pressed',
     'false',
   );
-  await page.getByRole('button', { name: 'All parts', exact: true }).click();
+  await page.getByRole('button', { name: 'Leave solo', exact: true }).click();
   for (const part of ['Right hand', 'Left hand'])
     await page.getByRole('button', { name: `Mute Piano · ${part}`, exact: true }).click();
   await expect(page.locator('.practice-state')).toContainText(/All parts are muted/);

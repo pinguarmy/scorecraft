@@ -35,6 +35,12 @@ export const t = createTranslator({
     '按四分音符计拍。预备拍仅用于播放，不写入导出。',
   'Parts to hear': '听哪些声部',
   'All parts': '全部声部',
+  'Leave solo': '退出独奏',
+  'Only {name} is audible. Mute buttons are paused; your mutes return when you leave Solo.':
+    '现在只听 {name}。静音按钮暂时停用，退出独奏后已设置的静音会恢复。',
+  'Playing alone': '单独播放',
+  'Playing alone · your mute is paused': '单独播放 · 静音已暂停',
+  'Silent during solo': '独奏期间无声',
   'Unmute {name}': '取消静音 {name}',
   'Mute {name}': '静音 {name}',
   Muted: '已静音',
