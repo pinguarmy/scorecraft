@@ -143,6 +143,86 @@ test('single bar clipping derives note measures from source positions rather tha
   );
 });
 
+test('unordered notes keep their order and use half-open measure bounds', () => {
+  const score = fixture();
+  score.parts[0].notes = [
+    makeNote('right-crossing', 11, 4, 60),
+    { ...makeNote('left-crossing', 3, 2, 61), tie: 'merged' },
+    { ...makeNote('boundary', 8, 1, 62), measure: 10 },
+    makeNote('same-onset', 8, 1, 63),
+    makeNote('ends-at-start', 3, 1, 64),
+    makeNote('starts-at-end', 12, 1, 65),
+    makeNote('zero-duration', 8, 0, 66),
+    makeNote('negative-duration', 8, -1, 66),
+    makeNote('nonfinite-beat', Infinity, 1, 66),
+    makeNote('nan-duration', 8, NaN, 66),
+    makeNote('infinite-duration', 9, Infinity, 66),
+  ];
+  const excerpt = excerptScore(score, { start: 2, end: 3 });
+  assert.deepEqual(
+    excerpt.parts[0].notes.map((n) => [n.id, n.beat, n.duration, n.measure, n.tie]),
+    [
+      ['right-crossing', 7, 1, 2, undefined],
+      ['left-crossing', 0, 1, 1, 'merged'],
+      ['boundary', 4, 1, 2, undefined],
+      ['same-onset', 4, 1, 2, undefined],
+      ['infinite-duration', 5, 3, 2, undefined],
+    ],
+  );
+});
+
+test('measure assignment keeps the first overlap and defaults to one in a tolerated gap', () => {
+  const score = fixture();
+  score.measures[2].startBeat -= 0.0000005;
+  score.parts[0].notes = [
+    makeNote('overlap', 7.99999975, 0.25, 60),
+    makeNote('first-end', 8, 0.25, 61),
+    makeNote('gap', 11.99999975, 0.25, 62),
+    makeNote('last-start', 12, 0.25, 63),
+  ];
+  assert.deepEqual(
+    excerptScore(score, { start: 1, end: 4 }).parts[0].notes.map((n) => n.measure),
+    [2, 3, 1, 4],
+  );
+});
+
+test('measure assignment uses rebased bounds even if subtraction rounds across an edge', () => {
+  const score = fixture();
+  score.measures = [
+    { number: 10, startBeat: 0, duration: 0.3 },
+    { number: 11, startBeat: 0.3, duration: 0.6 },
+    { number: 12, startBeat: 0.3 + 0.6, duration: 4 },
+  ];
+  score.parts[0].notes = [makeNote('source-boundary', score.measures[2].startBeat, 1, 60)];
+  assert.equal(excerptScore(score, { start: 2, end: 3 }).parts[0].notes[0].measure, 1);
+});
+
+test('unusual measure bounds already accepted by validation keep their first-match behavior', () => {
+  const score = fixture();
+  for (const [middleStart, middleDuration] of [
+    [3.9999995, 0.0000001],
+    [NaN, 4],
+  ]) {
+    score.measures = [
+      { number: 10, startBeat: 0, duration: 4 },
+      { number: 11, startBeat: middleStart, duration: middleDuration },
+      { number: 12, startBeat: Number.isNaN(middleStart) ? 4 : middleStart + middleDuration, duration: 4 },
+    ];
+    score.parts[0].notes = [makeNote('first-match', 3.9999998, 1, 60), makeNote('last', 4, 1, 61)];
+    assert.deepEqual(
+      excerptScore(score, { start: 1, end: 3 }).parts[0].notes.map((n) => n.measure),
+      [1, 3],
+    );
+  }
+  score.measures = [
+    { number: 10, startBeat: 0, duration: 4 },
+    { number: 11, startBeat: 4.0000007, duration: 0.0000002 },
+    { number: 12, startBeat: 4.0000003, duration: 4 },
+  ];
+  score.parts[0].notes = [makeNote('between-starts', 4.0000005, 1, 60)];
+  assert.equal(excerptScore(score, { start: 1, end: 3 }).parts[0].notes[0].measure, 3);
+});
+
 test('invalid, empty, fractional, nonfinite, reversed and out-of-bounds ranges fail explicitly', async () => {
   const score = fixture();
   for (const range of [
@@ -161,10 +241,12 @@ test('invalid, empty, fractional, nonfinite, reversed and out-of-bounds ranges f
     assert.throws(() => excerptScore(score, range as { start: number; end: number }), /measure range/i);
   }
   assert.throws(() => excerptScore({ ...score, measures: [] }, { start: 1, end: 1 }), /measure range/i);
-  assert.throws(
-    () => excerptScore({ ...score, measures: [{ number: 1, startBeat: 0, duration: 0 }] }, { start: 1, end: 1 }),
-    /invalid durations/i,
-  );
+  for (const duration of [0, -1, NaN, Infinity]) {
+    assert.throws(
+      () => excerptScore({ ...score, measures: [{ number: 1, startBeat: 0, duration }] }, { start: 1, end: 1 }),
+      /invalid durations/i,
+    );
+  }
   assert.throws(() => exportMidi(score, { measureRange: { start: 2, end: 1 } }), /measure range/i);
   await assert.rejects(scoreToWav(score, { measureRange: { start: 2, end: 1 } }), /measure range/i);
 });

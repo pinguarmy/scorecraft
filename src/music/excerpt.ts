@@ -1,5 +1,29 @@
 import { t } from '../i18n/catalogs/music';
-import type { Score } from './types';
+import type { Score, ScoreMeasure } from './types';
+
+function measureLookup(measures: ScoreMeasure[]): (beat: number) => number {
+  const ends = measures.map(({ startBeat, duration }) => startBeat + duration);
+  const ordered = ends.every(
+    (end, i) =>
+      Number.isFinite(end) && (i === 0 || (end >= ends[i - 1] && measures[i].startBeat >= measures[i - 1].startBeat)),
+  );
+  if (!ordered) {
+    // Keep first-match behavior when range validation accepts unusual bounds.
+    return (beat) => measures.find((item, i) => beat >= item.startBeat && beat < ends[i])?.number ?? 1;
+  }
+  return (beat) => {
+    // Search ends, not starts, so a rounding overlap still belongs to the first measure.
+    let low = 0;
+    let high = ends.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (ends[mid] <= beat) low = mid + 1;
+      else high = mid;
+    }
+    const measure = measures[low];
+    return measure && beat >= measure.startBeat ? measure.number : 1;
+  };
+}
 
 /** Performance-only copy. XML deliberately remains the complete source notation. */
 export function excerptScore(score: Score, range: { start: number; end: number }): Score {
@@ -31,6 +55,7 @@ export function excerptScore(score: Score, range: { start: number; end: number }
     number: index + 1,
     startBeat: measure.startBeat - from,
   }));
+  const measureAtBeat = measureLookup(measures);
   const parts = score.parts.map((part) => ({
     ...part,
     notes: part.notes.flatMap((note) => {
@@ -38,8 +63,7 @@ export function excerptScore(score: Score, range: { start: number; end: number }
       const clippedEnd = Math.min(to, note.beat + note.duration);
       if (!(clippedEnd > clippedStart) || !Number.isFinite(clippedStart) || !Number.isFinite(clippedEnd)) return [];
       const beat = clippedStart - from;
-      const measure = measures.find((item) => beat >= item.startBeat && beat < item.startBeat + item.duration);
-      return [{ ...note, beat, duration: clippedEnd - clippedStart, measure: measure?.number ?? 1 }];
+      return [{ ...note, beat, duration: clippedEnd - clippedStart, measure: measureAtBeat(beat) }];
     }),
   }));
   return { ...score, parts, measures, totalBeats: to - from, playback: undefined, warnings: [...score.warnings] };
