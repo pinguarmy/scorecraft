@@ -187,8 +187,6 @@ server/routes/recognize.ts
 server/routes/retry.ts
 server/static-files.ts
 source-files.txt
-source-files.txt
-source-files.txt
 src/App.tsx
 src/api/scorecraft.ts
 src/app/engine-guidance.ts
