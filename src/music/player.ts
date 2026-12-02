@@ -3,7 +3,7 @@ import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { getPlaybackScore, playbackToSource, sourceToPlayback } from './playback';
 import { PIANO_MASTER_GAIN } from './piano';
 import { playbackMidi } from './sounding-pitch';
-import { clampTempo, createTempoClock } from './tempo';
+import { clampTempo, createTempoClock, pulseQuarterBeats } from './tempo';
 import {
   loadInstrumentBank,
   scheduleInstrumentNote,
@@ -24,9 +24,8 @@ type TempoClock = ReturnType<typeof createTempoClock>;
 type CountIn = {
   startTime: number;
   endTime: number;
-  duration: number;
-  /** Constant click tempo: the written tempo where playback actually enters. */
-  bpm: number;
+  durationPulses: number;
+  pulseBpm: number;
   nextClick: number;
   remaining: number;
 };
@@ -249,13 +248,15 @@ export class ScorePlayer {
       if (duration && Number.isFinite(duration) && duration > 0) {
         const startTime = this.context.currentTime;
         const bpm = this.clock().bpmAt(this.position);
+        const pulse = pulseQuarterBeats(measure.meter);
+        const durationPulses = duration / pulse;
         this.counting = {
           startTime,
           endTime: startTime + (duration * 60) / bpm,
-          duration,
-          bpm,
+          durationPulses,
+          pulseBpm: bpm / pulse,
           nextClick: 0,
-          remaining: duration,
+          remaining: durationPulses,
         };
       }
     }
@@ -302,15 +303,15 @@ export class ScorePlayer {
     if (!this.playing || !this.score || !this.context || this.disposed) return;
     if (this.counting) {
       const count = this.counting;
-      const elapsed = Math.max(0, ((this.context.currentTime - count.startTime) * count.bpm) / 60);
+      const elapsed = Math.max(0, ((this.context.currentTime - count.startTime) * count.pulseBpm) / 60);
       if (this.context.currentTime < count.endTime) {
-        const until = Math.min(count.duration, elapsed + (AUDIO_LOOKAHEAD_SECONDS * count.bpm) / 60);
-        count.nextClick = Math.max(count.nextClick, Math.ceil(elapsed - (0.025 * count.bpm) / 60));
+        const until = Math.min(count.durationPulses, elapsed + (AUDIO_LOOKAHEAD_SECONDS * count.pulseBpm) / 60);
+        count.nextClick = Math.max(count.nextClick, Math.ceil(elapsed - (0.025 * count.pulseBpm) / 60));
         // Reuse the same audio-clock lookahead as music. Missed clicks are skipped,
         // not bunched together after a background-tab scheduler delay.
         while (count.nextClick < until) {
           const beat = count.nextClick++;
-          const at = count.startTime + (beat * 60) / count.bpm;
+          const at = count.startTime + (beat * 60) / count.pulseBpm;
           if (at + 0.025 < this.context.currentTime) continue;
           this.tone(
             beat === 0 ? 96 : 89,
@@ -321,7 +322,8 @@ export class ScorePlayer {
             count.endTime,
           );
         }
-        const remaining = count.duration - Math.min(Math.floor(elapsed + 1e-7), Math.ceil(count.duration) - 1);
+        const remaining =
+          count.durationPulses - Math.min(Math.floor(elapsed + 1e-7), Math.ceil(count.durationPulses) - 1);
         if (remaining !== count.remaining) {
           count.remaining = remaining;
           this.callbacks.onCountIn?.(remaining);
@@ -402,15 +404,16 @@ export class ScorePlayer {
     }
     if (this.metronome) {
       const epsilon = 1e-7;
-      // A pickup or odd meter can place a downbeat between global quarter beats.
+      // Each bar starts its own pulse grid, including after a pickup or meter change.
       for (let i = firstMeasureEndingAfter(active.measures, from - epsilon); i < active.measures.length; i++) {
-        const { startBeat, duration } = active.measures[i];
+        const { startBeat, duration, meter } = active.measures[i];
+        const pulse = pulseQuarterBeats(meter);
         const measureUntil = Math.min(until, startBeat + duration);
         if (startBeat >= until - epsilon) break;
         for (
-          let offset = Math.max(0, Math.ceil(from - startBeat - epsilon));
+          let offset = Math.max(0, Math.ceil((from - startBeat - epsilon) / pulse)) * pulse;
           startBeat + offset < measureUntil - epsilon;
-          offset++
+          offset += pulse
         ) {
           const at = this.timeAt(startBeat + offset);
           this.tone(offset === 0 ? 96 : 89, 100, at, 0.025, true);

@@ -20,7 +20,9 @@ Speeds are in quarter notes per minute. Written and practice speeds are limited 
 
 A part with staff-specific transposition, a mid-measure transposition change, octave doubling or an invalid or fractional transposition falls back to written pitch with a warning. Drum mappings keep their original keys. ScoreCraft does not infer transposition from an instrument name or change the selected playback sound. Saved scores keep their MusicXML and need no conversion or re-import.
 
-MIDI export writes explicit time signatures shared by all parts, including changes at measure boundaries. Excerpts start with the signature active in the first selected measure. Expanded repeats restore the signature active at each return. The metronome click unit in the MIDI file remains a quarter note, even in 6/8.
+The metronome and count-in use two dotted-quarter pulses in a full 6/8 measure, three in 9/8 and four in 12/8. At 120 quarter notes per minute, a 6/8 bar lasts 1.5 seconds and clicks twice, 0.75 seconds apart. This grouping changes the clicks, not the tempo or the length of a pickup. Other meters, including ambiguous ones, keep the quarter-note click.
+
+MIDI export writes explicit time signatures shared by all parts, including the click unit and changes at measure boundaries. Excerpts start with the signature active in the first selected measure. Expanded repeats restore the signature active at each return.
 
 MIDI uses one time signature at a time and cannot clear it once set. ScoreCraft omits the time-signature map if the exported passage includes conflicting or partially specified part meters, staff-specific meters, mid-measure changes, additive or composite signatures, free meter or unsupported number pairs. A wholly unspecified starting meter has no marker; an explicit change later can still be exported. ScoreCraft never writes a 4/4 marker just because the source gives no signature. MIDI editors may show their own default grid, and a pickup or irregular bar can still appear differently in that grid. These markers do not change note timing.
 

@@ -5,7 +5,7 @@ import { excerptScore } from './excerpt';
 import { renderPianoWav } from './piano-wav';
 import { playbackMidi } from './sounding-pitch';
 import { transposeFifths } from './key-signature';
-import { createTempoClock } from './tempo';
+import { createTempoClock, pulseQuarterBeats } from './tempo';
 import { INSTRUMENTS, DEFAULT_INSTRUMENT, SUPPORTED_DRUM_NOTES, type InstrumentId } from './instruments';
 
 export type ExportOptions = {
@@ -94,8 +94,8 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
     };
   });
   const meters = midiSignatureEvents(score, totalScoreTicks, 0x58, ({ meter }) => {
-    // 24 MIDI clocks per quarter-note click; 8 notated 32nds per quarter note.
-    return meter ? [meter.numerator, Math.log2(meter.denominator), 24, 8] : meter;
+    // MIDI uses 24 clocks per quarter note regardless of the metronome's pulse.
+    return meter ? [meter.numerator, Math.log2(meter.denominator), 24 * pulseQuarterBeats(meter), 8] : meter;
   });
   const keys = midiSignatureEvents(score, totalScoreTicks, 0x59, ({ key }) => {
     if (!key) return key;

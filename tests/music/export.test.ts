@@ -252,10 +252,10 @@ const scoreXml = (...parts: string[]) =>
     .join(
       '',
     )}</part-list>${parts.map((measures, index) => `<part id="P${index}">${measures}</part>`).join('')}</score-partwise>`;
-const timeSignature = (tick: number, numerator: number, denominatorPower: number) => ({
+const timeSignature = (tick: number, numerator: number, denominatorPower: number, clocks = 24) => ({
   tick,
   type: 0x58,
-  data: [numerator, denominatorPower, 24, 8],
+  data: [numerator, denominatorPower, clocks, 8],
 });
 const metersIn = (score: Score, options?: ExportOptions) =>
   readConductor(exportMidi(score, options)).events.filter((event) => event.type === 0x58);
@@ -275,7 +275,7 @@ test('explicit meters produce conductor events without changing tempo, end time 
   const result = readConductor(exportMidi(score, options));
   assert.deepEqual(
     result.events.filter((event) => event.type === 0x58),
-    [timeSignature(0, 3, 2), timeSignature(1920, 6, 3), timeSignature(4800, 4, 2)],
+    [timeSignature(0, 3, 2), timeSignature(1920, 6, 3, 36), timeSignature(4800, 4, 2)],
   );
   assert.deepEqual(
     result.events.filter((event) => event.type !== 0x58),
@@ -284,7 +284,7 @@ test('explicit meters produce conductor events without changing tempo, end time 
   assert.deepEqual(result.partTracks, baseline.partTracks);
   assert.deepEqual(result.events.at(-1), { tick: 6720, type: 0x2f, data: [] });
   assert.deepEqual(metersIn(score, { measureRange: { start: 4, end: 5 } }), [
-    timeSignature(0, 6, 3),
+    timeSignature(0, 6, 3, 36),
     timeSignature(1440, 4, 2),
   ]);
 });
@@ -300,14 +300,14 @@ test('expanded repeats restore each source measure meter; an excerpt uses writte
   assert.equal(score.playback?.expanded, true);
   assert.deepEqual(metersIn(score), [
     timeSignature(0, 3, 2),
-    timeSignature(2880, 6, 3),
+    timeSignature(2880, 6, 3, 36),
     timeSignature(4320, 3, 2),
-    timeSignature(5760, 6, 3),
+    timeSignature(5760, 6, 3, 36),
   ]);
-  assert.deepEqual(metersIn(score, { followRepeats: false }), [timeSignature(0, 3, 2), timeSignature(2880, 6, 3)]);
+  assert.deepEqual(metersIn(score, { followRepeats: false }), [timeSignature(0, 3, 2), timeSignature(2880, 6, 3, 36)]);
   assert.deepEqual(metersIn(score, { measureRange: { start: 2, end: 3 } }), [
     timeSignature(0, 3, 2),
-    timeSignature(1440, 6, 3),
+    timeSignature(1440, 6, 3, 36),
   ]);
 });
 
@@ -343,7 +343,7 @@ test('unsupported meter inside an export omits the map, but does not affect a se
     );
     assert.deepEqual(metersIn(score), [], marking);
     assert.deepEqual(metersIn(score, { measureRange: { start: 3, end: 3 } }), [], marking);
-    assert.deepEqual(metersIn(score, { measureRange: { start: 4, end: 4 } }), [timeSignature(0, 6, 3)], marking);
+    assert.deepEqual(metersIn(score, { measureRange: { start: 4, end: 4 } }), [timeSignature(0, 6, 3, 36)], marking);
   }
   const midMeasure = await readScore(scoreXml(measure(1, '', attributes(time(6, 8))) + measure(2)));
   assert.deepEqual(metersIn(midMeasure), []);
@@ -533,7 +533,7 @@ test('key changes share the meter timeline without changing any part track', asy
     [
       timeSignature(0, 3, 2),
       keySignature(0, 4), // E major
-      timeSignature(1920, 6, 3),
+      timeSignature(1920, 6, 3, 36),
       keySignature(1920, -5, true), // B-flat minor
     ],
   );

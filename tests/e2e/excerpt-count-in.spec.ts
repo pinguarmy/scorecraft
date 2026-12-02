@@ -318,6 +318,50 @@ test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML
   );
 });
 
+test('a 6/8 count-in and metronome share two dotted-quarter clicks per bar', async ({ page }, testInfo) => {
+  await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
+  await page.goto('/');
+  const xml = createAuthoredScoreXml('Dotted-quarter entry', { measures: 1 })
+    .replace('<beats>4</beats><beat-type>4', '<beats>6</beats><beat-type>8')
+    .replace('<duration>4', '<duration>3')
+    .replace('<type>whole</type>', '<type>half</type><dot/>');
+  await page.getByLabel('Import score file').setInputFiles({
+    name: 'compound-entry.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(xml),
+  });
+  await expect(page.locator('.score-heading h2')).toHaveText('Dotted-quarter entry');
+  await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('120');
+  await ensurePlaybackOptions(page);
+  await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
+  await page.getByRole('button', { name: /Metronome/ }).click();
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await play.click();
+  const initialCount = await page.locator('.count-in-status.is-counting').innerText();
+  await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
+  await expect
+    .poll(async () => (await events(page)).some((e) => e.type === 'sample'), { intervals: [50] })
+    .toBeTruthy();
+  await expect.poll(() => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
+  await expect(play).toBeVisible();
+  const all = await events(page);
+  const clicks = all.filter((e) => e.type === 'square');
+  const sample = all.find((e) => e.type === 'sample')!;
+  const start = clicks[0].scheduledAt;
+  const times = clicks.map((e) => e.scheduledAt - start);
+  const musicEntry = sample.scheduledAt - start;
+  await testInfo.attach('real Web Audio timing', {
+    body: JSON.stringify({ initialCount, times, musicEntry }),
+    contentType: 'application/json',
+  });
+  expect(initialCount).toContain('2 beats left');
+  expect(clicks).toHaveLength(4);
+  [0, 0.75, 1.5, 2.25].forEach((expected, i) => expect(Math.abs(times[i] - expected)).toBeLessThan(0.08));
+  expect(Math.abs(musicEntry - 1.5)).toBeLessThan(0.08);
+  expect(clicks[0].frequency).toBeGreaterThan(clicks[1].frequency);
+  expect(clicks.slice(2).map((e) => e.frequency)).toEqual(clicks.slice(0, 2).map((e) => e.frequency));
+});
+
 test('real one-bar count-in holds cursor, hands off to music and persists without recounting loop wraps', async ({
   page,
 }) => {
