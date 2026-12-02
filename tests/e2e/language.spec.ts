@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from './helpers/test';
-import { createAuthoredScoreXml, ensureSoundDetails } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureMeasureControls, ensureSoundDetails } from './helpers/workspace';
 
 test('switches the live instrument warning with the language and keeps the selected sound and practice settings', async ({
   page,
@@ -35,6 +35,7 @@ test('switches the live instrument warning with the language and keeps the selec
   });
   await expect(page.locator('.score-heading h2')).toHaveText(title);
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('76');
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure', exact: true }).fill('3');
   await page.getByRole('button', { name: 'Loop these measures', exact: true }).click();
   await page.getByRole('button', { name: 'Next measure', exact: true }).click();
@@ -159,10 +160,10 @@ test.describe('Simplified Chinese system language', () => {
 
     await page.reload();
     await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en');
-    await expect(page.getByRole('heading', { name: 'Start with a score' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resume practice', exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
     await page.reload();
     await expect(page.getByRole('combobox', { name: '语言' })).toHaveValue('zh-CN');
-    await expect(page.getByRole('heading', { name: '从一页谱开始' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '继续练习', exact: true })).toBeVisible();
   });
 });

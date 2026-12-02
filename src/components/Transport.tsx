@@ -7,6 +7,7 @@ import type { ToolsSection } from '../app/useMobileTools';
 import type { PracticePlayer } from '../app/usePracticePlayer';
 import { useNumberField } from '../app/useNumberField';
 import { Icon } from './Icon';
+import '../styles/simple-practice.css';
 
 type Props = {
   /** Disable the transport while the narrow-screen tools dialog is open. */
@@ -38,10 +39,6 @@ export function Transport(props: Props) {
   });
   return (
     <section className="transport" aria-label={t('Playback controls')} inert={props.inert ? true : undefined}>
-      <div className="section-heading transport-heading">
-        <h2>{t('Playback and progress')}</h2>
-        <span className="eyebrow">PLAY</span>
-      </div>
       <div className="transport-core">
         <div className="timeline">
           <label className="sr-only" htmlFor="score-position">
@@ -86,8 +83,7 @@ export function Transport(props: Props) {
                 ? t('Count-in · Start at measure {measure}', { measure: currentMeasureIndex + 1 })
                 : playing
                   ? t('Playing')
-                  : t('Press Space to start')}
-              <kbd>space</kbd>
+                  : ''}
             </span>
           </div>
         </div>
@@ -186,7 +182,7 @@ export function Transport(props: Props) {
             </div>
           )}
         </div>
-        {/* Both buttons open the same tools panel at different sections. */}
+        {/* One phone entry; deep links to review, sound and export still go through onOpenTools. */}
         <div className="mobile-tools-actions">
           <button
             ref={props.practiceTriggerRef}
@@ -195,15 +191,7 @@ export function Transport(props: Props) {
             aria-controls={TOOLS_PANEL_ID}
             onClick={() => props.onOpenTools('practice')}
           >
-            {t('Current practice')}
-          </button>
-          <button
-            className="mobile-tools-trigger"
-            aria-haspopup="dialog"
-            aria-controls={TOOLS_PANEL_ID}
-            onClick={() => props.onOpenTools('tools')}
-          >
-            {t('Tools')}
+            {t('Practice and tools')}
           </button>
         </div>
       </div>

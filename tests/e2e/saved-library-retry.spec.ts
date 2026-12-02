@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { ensureNoteCorrection, ensureReviewDetails } from './helpers/workspace';
+import { ensureNoteCorrection, ensureReviewDetails, ensureSampleScores } from './helpers/workspace';
 
 const originalXml = (title: string) =>
   `<score-partwise><work><work-title>${title}</work-title></work><part-list><score-part id="P"><part-name>Piano</part-name></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
@@ -102,6 +102,7 @@ test('a large score stays in the library after its first save fails, and retry s
   await expect(page.locator('.library-save-status')).toContainText('Save failed');
 
   // 2. Switch to another score (demo score)
+  await ensureSampleScores(page);
   await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-heading h2')).toHaveText('First Light · 初光');
 

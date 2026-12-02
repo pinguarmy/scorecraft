@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { ensurePlaybackOptions } from './helpers/workspace';
 
 test('legacy recent scores migrate without erasing source data and failed imports keep the current context', async ({
   page,
@@ -32,6 +33,8 @@ test('legacy recent scores migrate without erasing source data and failed import
   await migratedBtn.click();
   await expect(page.locator('.score-heading h2')).toHaveText(title);
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('68');
+  await ensurePlaybackOptions(page);
+  await expect(page.locator('#transpose')).toBeVisible();
   await expect(page.locator('#transpose')).toContainText('-2');
   const before = await page.evaluate(() => ({
     legacy: localStorage.getItem('scorecraft.recent.v1'),

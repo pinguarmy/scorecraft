@@ -131,6 +131,11 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
       section === 'practice' ? 'current-practice' : section === 'tools' ? 'sound-settings' : section + '-settings';
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
+        // The inspector mounts with the score, so a section requested while the score opens is expanded here.
+        if (section === 'review' || section === 'sound' || section === 'export') {
+          const details = reviewRef.current && section === 'review' ? reviewRef.current : document.getElementById(id);
+          if (details instanceof HTMLDetailsElement) details.open = true;
+        }
         const target = document.getElementById(id);
         if (isCompactLayout()) {
           const panel = toolsRef.current;

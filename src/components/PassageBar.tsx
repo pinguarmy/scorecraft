@@ -1,5 +1,6 @@
 import { t } from '../i18n/catalogs/practice-ui';
 import type { PassageSelection } from '../app/usePassageSelection';
+import '../styles/simple-practice.css';
 
 /**
  * The visible way into passage selection. It stays at the top of the notation while the score scrolls.
@@ -20,7 +21,7 @@ export function PassageBar({ passage }: { passage: PassageSelection }) {
               ? loopStart === loopEnd
                 ? t('Loop: measure {measure}', { measure: loopStart })
                 : t('Loop: measures {start}–{end}', { start: loopStart, end: loopEnd })
-              : t('Pick the measures to repeat.')}
+              : ''}
       </p>
       {passage.selecting ? (
         <button className="button quiet" onClick={passage.cancel}>

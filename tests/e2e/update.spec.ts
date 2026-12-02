@@ -2,7 +2,14 @@ import { test, expect, type Page } from './helpers/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readScore, getPlaybackScore } from '../../src/music/index';
-import { ensureExportDetails, ensureReviewDetails, ensureNoteCorrection } from './helpers/workspace';
+import {
+  ensureExportDetails,
+  ensureReviewDetails,
+  ensureNoteCorrection,
+  ensureScoreOptions,
+  ensureMeasureControls,
+  ensurePlaybackOptions,
+} from './helpers/workspace';
 
 const evidence = 'evidence/v0.2';
 async function importXml(page: Page, xml: string, filename: string) {
@@ -11,7 +18,9 @@ async function importXml(page: Page, xml: string, filename: string) {
     .setInputFiles({ name: filename, mimeType: 'application/xml', buffer: Buffer.from(xml) });
   // Existing score SVG remains visible during async hashing/import. Wait for the
   // new document identity before changing its controls, not merely any old SVG.
+  await ensureScoreOptions(page);
   await expect(page.locator('.score-source')).toHaveText(filename);
+  await expect(page.locator('.score-source')).toBeVisible();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
 }
 async function seekBySlider(page: Page, beat: number) {
@@ -39,9 +48,11 @@ test('two same-title scores retain separate practice positions, settings and cor
   await importXml(page, xmlA, 'same-title-a.musicxml');
   const idA = await page.locator('.saved-document-list .active').locator('..').getAttribute('data-document-id');
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('76');
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true }).click();
   await page.getByRole('button', { name: /Metronome/ }).click();
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
   await page.getByRole('button', { name: 'Loop these measures' }).click();
@@ -58,12 +69,14 @@ test('two same-title scores retain separate practice positions, settings and cor
   const scoreA = page.locator(`.saved-document-list li[data-document-id="${idA}"] button`);
   await scoreA.click();
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('76');
+  await ensurePlaybackOptions(page);
   await expect(page.locator('#transpose')).toContainText('+1');
   await expect(page.getByRole('button', { name: 'Unmute Piano · Left hand', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(page.getByRole('button', { name: /Metronome/ })).toHaveAttribute('aria-pressed', 'true');
+  await ensureMeasureControls(page);
   await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('9');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
@@ -97,8 +110,11 @@ test('two same-title scores retain separate practice positions, settings and cor
   await scoreB.click();
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('112');
   await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('17');
+  await ensurePlaybackOptions(page);
+  await ensureMeasureControls(page);
   await expect(page.locator('#transpose')).toContainText('0');
   await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
+  await ensureScoreOptions(page);
   await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
   await page.getByLabel('Score title', { exact: true }).fill('初光 · 我的练习版');
   await page.getByLabel('Composer', { exact: true }).fill('本地校订');
@@ -162,6 +178,7 @@ test('written repeat jumps the actual source cursor and exports follow the selec
   expect(original.playback?.expanded).toBeTruthy();
   const expanded = getPlaybackScore(original);
   await importXml(page, xml, 'repeat-study.musicxml');
+  await ensureMeasureControls(page);
   const follow = page.getByRole('button', { name: 'Follow written repeats', exact: true });
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
@@ -252,7 +269,10 @@ test('one new real scan reopens its original without rescanning and deletes only
   });
   try {
     await page.getByLabel('Import score file').setInputFiles('public/samples/first-light.png');
+    await expect(page.locator('.score-heading h2')).toBeVisible({ timeout: 330_000 });
+    await ensureScoreOptions(page);
     await expect(page.locator('.score-source')).toContainText('first-light.png', { timeout: 330_000 });
+    await expect(page.locator('.score-source')).toBeVisible();
     const listed = await request.get('/api/jobs').then((r) => r.json());
     newId = listed.jobs.find((job: { id: string }) => !existing.has(job.id))?.id;
     expect(newId).toBeTruthy();
@@ -263,6 +283,7 @@ test('one new real scan reopens its original without rescanning and deletes only
     const recognizedMidi = Number(await page.locator('#correct-pitch').inputValue());
     await page.locator('#correct-pitch').selectOption(String(recognizedMidi + 1));
     await page.getByRole('button', { name: 'Apply pitch correction' }).click();
+    await ensureScoreOptions(page);
     await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
     await page.getByLabel('Score title', { exact: true }).fill('扫描校正版 · 保留');
     await page.getByRole('button', { name: 'Save title and composer', exact: true }).click();
@@ -274,8 +295,10 @@ test('one new real scan reopens its original without rescanning and deletes only
     await expect(row).toBeVisible();
     await expect(page.getByRole('button', { name: /Refresh scan archive/ })).toBeEnabled();
     await row.getByRole('button', { name: /Open scan/ }).click();
-    await expect(page.locator('.score-source')).toContainText('first-light.png');
     await expect(page.locator('.score-heading h2')).toHaveText('扫描校正版 · 保留');
+    await ensureScoreOptions(page);
+    await expect(page.locator('.score-source')).toContainText('first-light.png');
+    await expect(page.locator('.score-source')).toBeVisible();
     await ensureReviewDetails(page);
     await ensureNoteCorrection(page);
     await page.locator('#note-select').selectOption({ index: 1 });

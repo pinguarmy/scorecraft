@@ -1,6 +1,6 @@
 import { t } from '../i18n/catalogs/library-ui';
 import { t as desktopText } from '../i18n/catalogs/desktop-downloads';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { t as sizeText } from '../i18n/catalogs/library-size';
 import type { Score } from '../music';
@@ -14,9 +14,11 @@ import { downloadScoreBackup } from '../app/useScoreExport';
 import type { PassageSelection } from '../app/usePassageSelection';
 import type { ScoreCorrections } from '../app/useScoreCorrections';
 import { Icon } from './Icon';
+import { FirstScoreActions } from './LibrarySidebar';
 import { PdfRangeRetry } from './PdfRangeRetry';
 import { ResumePractice } from './ResumePractice';
 import '../styles/library-size.css';
+import '../styles/score-first.css';
 
 const ScoreView = lazy(() => import('./ScoreView'));
 
@@ -27,6 +29,7 @@ type Props = {
   inert: boolean;
   score: Score | null;
   resumeTarget?: ResumeTarget;
+  firstUseOnStand: boolean;
   onResume: (item: LibraryItem) => void;
   source: string;
   renderXml: string;
@@ -61,53 +64,37 @@ type Props = {
   onSeek: (beat: number) => void;
   passage: PassageSelection;
   onChooseFile: () => void;
-  onLoadDemo: () => void;
+  onLoadDemo: (repeatStudy?: boolean) => void;
 };
 
 /** The score, its metadata, and controls for viewing it alongside the original. */
 export function ScoreDesk(props: Props) {
-  const { score, original } = props;
+  const { score, original, reviewWarningCount } = props;
+  const showReview = !!original || reviewWarningCount > 0;
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const failedPdf = props.notice?.failedPdf;
+  useEffect(() => {
+    // On phones the first-use library may fill the screen. Show each new retry once.
+    if (!failedPdf || score || !window.matchMedia('(max-width: 760px)').matches) return;
+    const notice = noticeRef.current;
+    notice?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [failedPdf, score]);
   const keyLabel = props.transpose
     ? t(Math.abs(props.transpose) === 1 ? '{amount} semitone' : '{amount} semitones', {
         amount: `${props.transpose > 0 ? '+' : ''}${props.transpose}`,
       })
     : t('Original key');
   return (
-    <main id="score-desk" className="desk" tabIndex={-1} inert={props.inert ? true : undefined}>
-      <div className="desk-topline">
-        <span className="eyebrow">{t('PRACTICE')}</span>
-        <span>
-          {score
-            ? t('Measures: {measures} · Parts: {parts}', { measures: score.measures.length, parts: score.parts.length })
-            : t('One score for a quiet afternoon')}
-        </span>
-      </div>
-      {!props.resumeTarget && (
+    <main
+      id="score-desk"
+      className={`desk score-first${score ? ' score-first-active' : ''}`}
+      tabIndex={-1}
+      inert={props.inert ? true : undefined}
+    >
+      {score && (
         <div className="score-heading">
-          <div>
-            <div className="score-source">{score ? props.source : t('Your next score')}</div>
-            <h2>{score?.title || t('Hear your score.')}</h2>
-            <p>{score ? score.composer || t('Composer not listed') : t('Read, listen, and make corrections here.')}</p>
-            {score && (
-              <button
-                className="text-button edit-metadata-button"
-                aria-expanded={props.metadata.editing}
-                onClick={props.metadata.toggleEditor}
-              >
-                {t('Edit score title')}
-              </button>
-            )}
-          </div>
-          {score && (
-            <button
-              className="icon-button print-button"
-              onClick={() => window.print()}
-              aria-label={t('Print current score')}
-              title={t('Print current score')}
-            >
-              <Icon name="print" />
-            </button>
-          )}
+          <h2 dir="auto">{score.title}</h2>
+          {score.composer && <p dir="auto">{score.composer}</p>}
         </div>
       )}
       {score && (
@@ -119,34 +106,12 @@ export function ScoreDesk(props: Props) {
           scanRetention={props.scanRetention}
         />
       )}
-      {score && (
-        <div className="score-follow-controls">
-          <button className="text-button return-library-button" onClick={props.onShowLibrary}>
-            {t('Library and import')}
-          </button>
-          <label htmlFor="follow-mode">{t('Follow mode')}</label>
-          <select
-            id="follow-mode"
-            value={props.followMode}
-            onChange={(e) => props.onFollowModeChange(e.target.value === 'page' ? 'page' : 'scroll')}
-          >
-            <option value="scroll">{t('Scroll vertically')}</option>
-            <option value="page">{t('Turn pages horizontally')}</option>
-          </select>
-          <button
-            className={`toggle-row ${props.followEnabled ? 'enabled' : ''}`}
-            aria-label={t('Auto-follow score')}
-            aria-pressed={props.followEnabled}
-            onClick={props.onToggleFollow}
-          >
-            <span>{t('Auto-follow score')}</span>
-            <span className="switch" />
-          </button>
-        </div>
-      )}
-      {score && props.metadata.editing && <MetadataForm metadata={props.metadata} />}
       {props.notice && (
-        <div className={`notice ${props.notice.kind}`} role={props.notice.kind === 'error' ? 'alert' : 'status'}>
+        <div
+          ref={noticeRef}
+          className={`notice ${props.notice.kind}`}
+          role={props.notice.kind === 'error' ? 'alert' : 'status'}
+        >
           <div className="notice-body">
             <span>{props.notice.text}</span>
             {props.notice.failedPdf && (
@@ -173,29 +138,85 @@ export function ScoreDesk(props: Props) {
           </button>
         </div>
       )}
-      {original && <OriginalPreview original={original} originalRef={props.originalRef} />}
       {score && (
-        <div className="review-notice">
-          <button className="text-button" onClick={props.onOpenReview}>
-            {props.reviewWarningCount
-              ? t('Review and original · {count} to review', { count: props.reviewWarningCount })
-              : t('Review and original')}
-          </button>
-          {original && (
-            <button className="text-button" onClick={props.onShowOriginal}>
-              {t('Compare with original ↗')}
-            </button>
+        <div className="score-actions">
+          {showReview && (
+            <div className={`review-notice${reviewWarningCount ? ' has-warnings' : ''}`}>
+              <button className="text-button" onClick={props.onOpenReview}>
+                {reviewWarningCount
+                  ? t('Review and original · {count} to review', { count: reviewWarningCount })
+                  : t('Review and original')}
+              </button>
+              {original && (
+                <button className="text-button" onClick={props.onShowOriginal}>
+                  {t('Compare with original ↗')}
+                </button>
+              )}
+            </div>
           )}
+          <details className="score-options">
+            <summary>{t('Score options')}</summary>
+            <div className="score-options-panel">
+              <div className="score-source" dir="auto">
+                {props.source}
+              </div>
+              <div className="score-follow-controls">
+                <label htmlFor="follow-mode">{t('Follow mode')}</label>
+                <select
+                  id="follow-mode"
+                  value={props.followMode}
+                  onChange={(e) => props.onFollowModeChange(e.target.value === 'page' ? 'page' : 'scroll')}
+                >
+                  <option value="scroll">{t('Scroll vertically')}</option>
+                  <option value="page">{t('Turn pages horizontally')}</option>
+                </select>
+                <button
+                  className={`toggle-row ${props.followEnabled ? 'enabled' : ''}`}
+                  aria-label={t('Auto-follow score')}
+                  aria-pressed={props.followEnabled}
+                  onClick={props.onToggleFollow}
+                >
+                  <span>{t('Auto-follow score')}</span>
+                  <span className="switch" />
+                </button>
+              </div>
+              <div className="score-option-buttons">
+                <button
+                  className="text-button edit-metadata-button"
+                  aria-expanded={props.metadata.editing}
+                  onClick={props.metadata.toggleEditor}
+                >
+                  {t('Edit score title')}
+                </button>
+                <button className="text-button" onClick={() => window.print()}>
+                  {t('Print current score')}
+                </button>
+                {!showReview && (
+                  <button className="text-button" onClick={props.onOpenReview}>
+                    {t('Review and original')}
+                  </button>
+                )}
+              </div>
+              {props.metadata.editing && <MetadataForm metadata={props.metadata} />}
+            </div>
+          </details>
+          <button className="text-button return-library-button" onClick={props.onShowLibrary}>
+            {t('Library and import')}
+          </button>
         </div>
       )}
-      <div className={`score-paper ${score ? 'has-score' : ''}`}>
-        {!props.resumeTarget && (
+      {!score && original && <OriginalPreview original={original} originalRef={props.originalRef} />}
+      {score ? (
+        <div className="score-paper has-score">
           <div className="paper-meta">
-            <span>{score ? t('SCORE') : t('Empty music stand')}</span>
-            <span>{score ? `${keyLabel} · ${props.tempo} BPM` : t('Start when you’re ready')}</span>
+            <span>
+              {t('Measures: {measures} · Parts: {parts}', {
+                measures: score.measures.length,
+                parts: score.parts.length,
+              })}
+            </span>
+            <span>{`${keyLabel} · ${props.tempo} BPM`}</span>
           </div>
-        )}
-        {score ? (
           <Suspense
             fallback={
               <div className="score-render-message" role="status">
@@ -215,27 +236,38 @@ export function ScoreDesk(props: Props) {
               passage={props.passage}
             />
           </Suspense>
-        ) : (
-          <EmptyScore
-            onChooseFile={props.onChooseFile}
-            onLoadDemo={props.onLoadDemo}
-            resumeTarget={props.resumeTarget}
-            onResume={props.onResume}
-            opening={!!props.busy}
-          />
-        )}
-        <div className="paper-footer">
-          <span>{t('ScoreCraft')}</span>
-          <span>
-            {score
-              ? t('Measure {current} of {total}', {
-                  current: props.currentMeasureIndex + 1,
-                  total: score.measures.length,
-                })
-              : t('YOUR PERSONAL PRACTICE DESK')}
-          </span>
+          <div className="paper-footer">
+            <span>{t('ScoreCraft')}</span>
+            <span>
+              {t('Measure {current} of {total}', {
+                current: props.currentMeasureIndex + 1,
+                total: score.measures.length,
+              })}
+            </span>
+          </div>
         </div>
-      </div>
+      ) : props.resumeTarget ? (
+        <div className="score-paper">
+          <div className="empty-score">
+            <ResumePractice target={props.resumeTarget} onOpen={props.onResume} disabled={!!props.busy} />
+          </div>
+        </div>
+      ) : props.firstUseOnStand ? (
+        <div className="score-paper first-score-stand">
+          <div className="empty-score">
+            <div className="empty-staff" aria-hidden="true">
+              <span>𝄞</span>
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
+            <FirstScoreActions onChooseFile={props.onChooseFile} onLoadDemo={props.onLoadDemo} />
+          </div>
+        </div>
+      ) : null}
+      {score && original && <OriginalPreview original={original} originalRef={props.originalRef} />}
     </main>
   );
 }
@@ -439,60 +471,5 @@ function OriginalPreview({ original, originalRef }: OriginalPreviewProps) {
         <img src={original.url} alt={t('Original score image: {name}', { name: original.name })} />
       )}
     </details>
-  );
-}
-
-/** Shown until the user opens a score. */
-function EmptyScore({
-  onChooseFile,
-  onLoadDemo,
-  resumeTarget,
-  onResume,
-  opening,
-}: {
-  onChooseFile: () => void;
-  onLoadDemo: () => void;
-  resumeTarget?: ResumeTarget;
-  onResume: (item: LibraryItem) => void;
-  opening: boolean;
-}) {
-  return (
-    <div className="empty-score">
-      {resumeTarget ? (
-        <ResumePractice target={resumeTarget} onOpen={onResume} disabled={opening} />
-      ) : (
-        <>
-          <div className="empty-staff" aria-hidden="true">
-            <span>𝄞</span>
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
-          <span className="eyebrow">{t('THE FIRST NOTE IS YOURS')}</span>
-          <h3>{t('Put a score on the stand.')}</h3>
-          <p>
-            {t('Open a MusicXML file or scan a paper score.')}
-            <br />
-            {t('No file yet? Listen to our original sample.')}
-          </p>
-        </>
-      )}
-      <div className="empty-actions">
-        <button className={`button ${resumeTarget ? 'quiet' : 'ink'}`} onClick={() => onChooseFile()}>
-          <Icon name="upload" />
-          {t('Choose a score')}
-        </button>
-        <button className="button quiet" onClick={() => onLoadDemo()}>
-          {t('Open First Light')} <span>↗</span>
-        </button>
-      </div>
-      {!resumeTarget && (
-        <span className="empty-footnote">
-          {t('The sample opens only when you choose it. It never replaces a scan result.')}
-        </span>
-      )}
-    </div>
   );
 }

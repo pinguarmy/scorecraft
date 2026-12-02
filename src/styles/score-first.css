@@ -1,0 +1,316 @@
+/* Keep the paper and engraving as the main surface; the controls serve the current task. */
+.masthead.score-first-masthead {
+  height: auto;
+  min-height: 66px;
+  padding: 8px clamp(12px, 2.4vw, 34px);
+}
+.score-first-masthead .brand-seal {
+  width: 30px;
+  height: 35px;
+  font-size: 23px;
+}
+.score-first-masthead .brand-name {
+  font-size: 23px;
+}
+.score-first-masthead:lang(zh-CN) .brand-name {
+  letter-spacing: 0.14em;
+}
+.score-first-masthead:lang(zh-CN) .brand-name > span {
+  margin-top: 4px;
+}
+
+.library.score-first-library {
+  padding: 20px clamp(13px, 1.55vw, 25px);
+}
+.score-first-library .import-button {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  letter-spacing: 0;
+}
+.score-first-library .library-import-actions {
+  margin: 0 0 18px;
+}
+.score-first .drop-hint,
+.score-first-library .drop-hint {
+  margin: 6px 0 0;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.score-first-library > .scan-error {
+  margin: 0 0 12px;
+}
+.score-first-library .library-management {
+  padding: 0;
+}
+.score-first-library .library-management > summary {
+  min-height: 44px;
+  gap: 8px;
+}
+.sample-scores {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.sample-scores > summary,
+.score-options > summary {
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 2px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.sample-scores > summary:hover,
+.score-options > summary:hover {
+  color: var(--red);
+}
+.sample-actions {
+  display: flex;
+  align-items: center;
+  justify-content: inherit;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.sample-actions .button {
+  min-height: 44px;
+}
+.sample-actions .repeat-demo-link {
+  margin: 0;
+  text-align: start;
+  font-size: 12px;
+}
+
+.desk.score-first {
+  padding: 18px clamp(13px, 2vw, 32px) 24px;
+}
+.score-first .score-heading {
+  display: block;
+  padding: 0;
+  margin: 0 0 4px;
+}
+.score-first .score-heading h2 {
+  margin: 0;
+  font-size: clamp(25px, 2.5vw, 37px);
+  letter-spacing: normal;
+  line-height: 1.2;
+}
+.score-first .score-heading p {
+  margin-top: 4px;
+  color: var(--text-quiet);
+  font-size: 12px;
+}
+.score-first .library-save-status {
+  margin: 0 0 6px;
+  color: #4d6547;
+}
+.score-first .library-save-status.error,
+.score-first .library-save-status.conflict,
+.score-first .library-save-status.too-large,
+.score-first .library-save-status.preview {
+  color: #793a28;
+}
+.score-first .library-save-status.error,
+.score-first .library-save-status.conflict,
+.score-first .library-save-status.preview {
+  padding: 7px 10px;
+  border-inline-start: 3px solid var(--red);
+  background: #f5e8de;
+}
+.score-first .library-save-status small {
+  color: var(--text-quiet);
+}
+.score-first .library-save-status .outbox-warning {
+  color: #793a28;
+  font-weight: 600;
+}
+.score-first .score-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 12px;
+  margin-bottom: 8px;
+}
+.score-first .review-notice {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+}
+.score-first .review-notice button {
+  padding-block: 7px;
+  white-space: normal;
+  text-align: start;
+}
+.score-first .review-notice.has-warnings button:first-child {
+  font-weight: 600;
+  color: #793a28;
+}
+.score-options[open] {
+  flex: 1 0 100%;
+}
+.score-options-panel {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+}
+.score-options-panel .score-source {
+  max-width: none;
+  font-size: 12px;
+  letter-spacing: normal;
+  color: var(--text-quiet);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.score-options-panel .score-follow-controls {
+  margin: 6px 0 4px;
+  padding: 7px 0;
+  border-top: 0;
+}
+.score-options-panel .score-follow-controls .toggle-row {
+  margin-left: 0;
+}
+.score-option-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+.score-option-buttons .text-button {
+  min-height: 32px;
+  padding: 2px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.score-first .paper-meta {
+  padding: 8px 16px;
+  color: var(--text-quiet);
+  font-size: 11px;
+  letter-spacing: 0.3px;
+}
+.score-first .passage-bar {
+  padding-block: 4px;
+}
+.score-first .passage-bar:not(.is-selecting) .button {
+  background: var(--ink);
+  color: #fffdf4;
+}
+.score-first .passage-bar:not(.is-selecting) .button:hover {
+  background: #3a4943;
+}
+.score-first .original-preview {
+  margin: 18px 0 0;
+}
+.score-first:not(.score-first-active) .original-preview {
+  margin: 0 0 16px;
+}
+.score-first .empty-score {
+  min-height: 380px;
+  padding: 24px 16px;
+}
+.score-first .empty-score .resume-practice {
+  margin: 0;
+}
+.score-first .first-score-stand .empty-score {
+  gap: 8px;
+}
+.first-score-actions h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(25px, 3.2vw, 38px);
+  font-weight: 500;
+  line-height: 1.2;
+}
+.first-score-actions .first-score-formats {
+  margin: 8px 0 14px;
+  color: var(--text-quiet);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.first-score-actions .import-button {
+  width: auto;
+  min-height: 44px;
+  letter-spacing: 0;
+}
+.first-score-actions .sample-actions {
+  margin-top: 14px;
+}
+.score-first .first-score-actions .sample-actions {
+  justify-content: center;
+}
+
+@media (max-width: 999px) {
+  .score-first .return-library-button {
+    margin-left: auto;
+  }
+  .score-first .score-actions .text-button,
+  .score-options > summary,
+  .sample-scores > summary,
+  .sample-actions .text-button {
+    min-height: 44px;
+    align-content: center;
+  }
+  .score-first .score-actions .review-notice {
+    flex-basis: 100%;
+    margin-bottom: 4px;
+  }
+}
+@media (max-width: 760px) {
+  .library.score-first-library {
+    padding: 12px 16px;
+  }
+  .score-first-library.has-active-score .mobile-library-toggle {
+    margin-bottom: 0;
+  }
+  .score-first-library.has-active-score.expanded .library-content {
+    padding-top: 12px;
+  }
+  .score-first-library > .scan-error {
+    margin: 8px 0 0;
+  }
+  .score-first-library .first-score-actions {
+    margin-bottom: 16px;
+  }
+  .score-first-library .resume-practice {
+    margin-top: 0;
+  }
+  .desk.score-first {
+    padding-top: 12px;
+  }
+  .desk.score-first:empty {
+    padding: 0;
+  }
+  .score-first .return-library-button {
+    display: none;
+  }
+  .score-first .paper-meta,
+  .score-first .passage-bar {
+    padding-inline: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .score-first-masthead .masthead-actions > .icon-button,
+  .score-first-masthead .language-setting select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@media print {
+  .desk.score-first {
+    padding: 0;
+  }
+  .score-first .score-heading {
+    padding: 15px 20px;
+  }
+  .score-first .score-heading h2 {
+    font-size: 25px;
+  }
+  .score-first .score-actions {
+    display: none;
+  }
+}

@@ -1,9 +1,11 @@
 import { test, expect } from './helpers/test';
+import { ensureMeasureControls } from './helpers/workspace';
 
 test('keyboard and slider seeks pause outside an armed loop without leaving it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.getByText('Saved to local library', { exact: true })).toBeVisible();
+  await ensureMeasureControls(page);
 
   const play = page.getByRole('button', { name: 'Play', exact: true });
   const pause = page.getByRole('button', { name: 'Pause', exact: true });

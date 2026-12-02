@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { strToU8, zipSync } from 'fflate';
 import { readScore } from '../../src/music';
 import { expect, test } from './helpers/test';
-import { createAuthoredScoreXml, ensureExportDetails } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureExportDetails, ensurePlaybackOptions } from './helpers/workspace';
 
 test('a transposed UTF-16 score downloads as UTF-8 XML that other readers can open', async ({ page }) => {
   const title = '练习曲 · Étude';
@@ -14,6 +14,7 @@ test('a transposed UTF-16 score downloads as UTF-8 XML that other readers can op
     buffer: Buffer.from(`\uFEFF${xml}`, 'utf16le'),
   });
   await expect(page.locator('.score-heading h2')).toHaveText(title);
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await ensureExportDetails(page);
   const pending = page.waitForEvent('download');

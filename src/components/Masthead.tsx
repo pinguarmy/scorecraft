@@ -9,7 +9,7 @@ type Props = {
 
 export function Masthead({ inert, locale, onToggleShortcuts }: Props) {
   return (
-    <header className="masthead" inert={inert ? true : undefined}>
+    <header className="masthead score-first-masthead" inert={inert ? true : undefined}>
       <a
         className="brand"
         href="#"
@@ -29,7 +29,6 @@ export function Masthead({ inert, locale, onToggleShortcuts }: Props) {
           )}
         </span>
       </a>
-      <div className="masthead-note">{t('Make time for a page of music.')}</div>
       <div className="masthead-actions">
         <span className="local-badge">
           <i />

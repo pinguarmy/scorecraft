@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
-import { ensureExportDetails, ensureReviewDetails } from './helpers/workspace';
+import { ensureExportDetails, ensureReviewDetails, ensureScoreOptions } from './helpers/workspace';
 
 const NS = 'http://www.musicxml.org/ns/musicxml';
 const DOCTYPE =
@@ -30,7 +30,7 @@ async function importAndEdit(page: Page, xml: string, title: string, composer: s
     buffer: Buffer.from(xml),
   });
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
-  await ensureReviewDetails(page);
+  await ensureScoreOptions(page);
   await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
   await page.getByLabel('Score title', { exact: true }).fill(title);
   await page.getByLabel('Composer', { exact: true }).fill(composer);
@@ -95,6 +95,7 @@ test('title and composer added to default-namespace MusicXML stay in the MusicXM
   expect(exported).toContain('Printed heading');
 
   // Undo returns the original header-less score.
+  await ensureReviewDetails(page);
   await page.getByRole('button', { name: /Undo correction/ }).click();
   await expect(page.locator('.score-heading h2')).not.toHaveText('Edited 题名');
   const undone = await inspect(page, await download(page));

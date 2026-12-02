@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createAuthoredScoreXml } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureScoreOptions } from './helpers/workspace';
 
 test('printing lays out all engraved pages and restores the selected reading mode', async ({ page }) => {
   const xml = createAuthoredScoreXml('Print rehearsal', { measures: 160 });
@@ -12,6 +12,7 @@ test('printing lays out all engraved pages and restores the selected reading mod
   const pages = page.locator('.score-render-host > [data-score-page]');
   await expect(pages.first().locator('svg')).toBeVisible();
   for (const mode of ['scroll', 'page']) {
+    await ensureScoreOptions(page);
     await page.locator('#follow-mode').selectOption(mode);
     if (mode === 'page') await expect.poll(() => pages.count()).toBeGreaterThan(1);
     // Drive both sides of the print dialog to inspect the layout even after a cancel.
@@ -31,6 +32,8 @@ test('printing lays out all engraved pages and restores the selected reading mod
     await expect(page.locator('.score-view nav')).toBeHidden();
     await page.emulateMedia({ media: 'screen' });
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await ensureScoreOptions(page);
+    await expect(page.getByLabel('Follow mode', { exact: true })).toBeVisible();
     await expect(page.locator('#follow-mode')).toHaveValue(mode);
     if (mode === 'scroll') await expect(pages).toHaveCount(1);
     else await expect(page.getByRole('button', { name: 'Next score page' })).toBeVisible();

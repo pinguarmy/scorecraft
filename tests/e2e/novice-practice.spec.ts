@@ -79,7 +79,7 @@ test('explicit meter correction retains source notes and renders six over two', 
   await page
     .getByLabel('Import score file')
     .setInputFiles({ name: 'original-meter.musicxml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
-  await expect(page.locator('.score-source')).toHaveText('original-meter.musicxml');
+  await expect(page.locator('.score-heading h2')).toHaveText('Original meter check');
   await expect(page.locator('.score-render-host svg').first()).toBeVisible();
   await ensureReviewDetails(page);
   await page.getByLabel('Time signature numerator', { exact: true }).fill('6');

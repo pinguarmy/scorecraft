@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test';
+import { ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -40,6 +41,8 @@ test('a held Space toggles playback only once and a new press pauses', async ({ 
 });
 
 test('holding M or L toggles once per press, while holding an arrow still moves through measures', async ({ page }) => {
+  await ensurePlaybackOptions(page);
+  await ensureMeasureControls(page);
   await page.getByRole('main').focus();
   for (const [key, control] of [
     ['m', page.getByRole('button', { name: /Metronome/ })],

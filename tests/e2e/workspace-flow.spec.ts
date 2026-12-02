@@ -5,6 +5,10 @@ import {
   ensureSoundDetails,
   ensureReviewDetails,
   ensureExportDetails,
+  ensureMeasureControls,
+  ensurePlaybackOptions,
+  ensureSampleScores,
+  ensureScoreOptions,
   openMobileSheet,
   closeMobileSheet,
 } from './helpers/workspace';
@@ -59,6 +63,12 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(practicePanel).toBeVisible();
 
     // Loop toggle and loop start/end
+    for (const selector of ['details.measure-group', 'details.options-group']) {
+      const disclosure = practicePanel.locator(selector);
+      await expect(disclosure.locator('> summary')).toBeVisible();
+      await expect(disclosure).not.toHaveAttribute('open', '');
+    }
+    await ensureMeasureControls(page);
     const loopToggle = practicePanel.getByRole('button', { name: 'Loop these measures' });
     await expect(loopToggle).toBeVisible();
     await expect(practicePanel.getByLabel('Loop start measure')).toBeVisible();
@@ -86,6 +96,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(tempoInput).toHaveValue('100');
 
     // Transpose in #current-practice
+    await ensurePlaybackOptions(page);
     const raiseBtn = practicePanel.getByRole('button', { name: 'Raise by one semitone' });
     await expect(raiseBtn).toBeVisible();
     await raiseBtn.click();
@@ -122,6 +133,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(exportDetails).not.toHaveAttribute('open', '');
 
     // Score header 'Review and original' entrance opens review-settings
+    await ensureScoreOptions(page);
     const reviewHeaderBtn = page.getByRole('button', { name: /Review and original/ });
     await expect(reviewHeaderBtn).toBeVisible();
     await reviewHeaderBtn.click();
@@ -162,6 +174,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(page.locator('.library-save-status')).toContainText('Save failed');
 
     // Switch away to demo score
+    await ensureSampleScores(page);
     await page.getByRole('button', { name: /Try a sample score/ }).click();
     await expect(page.locator('.score-heading h2')).toHaveText(/First Light/);
 
@@ -213,11 +226,9 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     expect(dockBox!.height).toBeLessThanOrEqual(145);
     expect(dockBox!.y + dockBox!.height).toBeGreaterThanOrEqual(840);
 
-    // Verify dock triggers are in viewport
-    const triggerPractice = dock.getByRole('button', { name: 'Current practice', exact: true });
-    const triggerReview = dock.getByRole('button', { name: 'Tools', exact: true });
-    await expect(triggerPractice).toBeInViewport();
-    await expect(triggerReview).toBeInViewport();
+    const launcher = dock.getByRole('button', { name: 'Practice and tools', exact: true });
+    await expect(launcher).toHaveCount(1);
+    await expect(launcher).toBeInViewport();
 
     // Verify no horizontal overflow initially
     const overflow = await page.evaluate(() => ({
@@ -230,9 +241,9 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await page.locator('#score-position').fill('4');
     const positionVal = await page.locator('#score-position').inputValue();
 
-    // 3. Open sheet via 'Current practice'
-    await triggerPractice.focus();
-    const dialog = await openMobileSheet(page, 'Current practice');
+    // 3. Open the practice and tools sheet.
+    await launcher.focus();
+    const dialog = await openMobileSheet(page);
     await expect(dialog).toBeVisible();
 
     // Verify backdrop is present and modal is non-penetrable (score-position ancestor has inert, focus cannot penetrate)
@@ -252,10 +263,6 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     const practiceInDialog = dialog.locator('#current-practice');
     await expect(practiceInDialog).toBeVisible();
 
-    // Change transpose inside dialog
-    await practiceInDialog.getByRole('button', { name: 'Raise by one semitone' }).click();
-    await expect(practiceInDialog.locator('#transpose')).toContainText('+1');
-
     // 4. Verify focus trap inside sheet with Tab
     await page.keyboard.press('Tab');
     const insideActive = await page.evaluate(() => {
@@ -271,19 +278,24 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await page.keyboard.press('Tab');
     await expect(close).toBeFocused();
 
-    // 5. Close sheet with Escape and verify focus returns to triggerPractice
+    // Change transpose inside the dialog after checking the initially collapsed tab order.
+    await ensurePlaybackOptions(page);
+    await practiceInDialog.getByRole('button', { name: 'Raise by one semitone' }).click();
+    await expect(practiceInDialog.locator('#transpose')).toContainText('+1');
+
+    // 5. Close with Escape and verify focus returns to the launcher.
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect(triggerPractice).toBeFocused();
+    await expect(launcher).toBeFocused();
 
     // 6. Verify score, tempo, position were NOT lost after closing sheet
     await expect(page.locator('.score-heading h2')).toHaveText(title);
     expect(await page.locator('#score-position').inputValue()).toBe(positionVal);
     await expect(page.locator('.practice-state')).toContainText('+1');
 
-    // 7. Open sheet via 'Tools'
-    await triggerReview.focus();
-    await openMobileSheet(page, 'Tools');
+    // 7. Reopen the sheet and reach review and export.
+    await launcher.focus();
+    await openMobileSheet(page);
     await expect(dialog).toBeVisible();
 
     // Verify review and export can be reached in sheet
@@ -294,10 +306,10 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await ensureExportDetails(page);
     await expect(dialog.locator('details.export-settings')).toHaveAttribute('open', '');
 
-    // 8. Close sheet via close button 'Close practice tools' and verify focus returns to triggerReview
+    // 8. Close with the close button and verify focus returns to the launcher.
     await closeMobileSheet(page, false);
     await expect(dialog).toBeHidden();
-    await expect(triggerReview).toBeFocused();
+    await expect(launcher).toBeFocused();
 
     // Still no horizontal overflow after interactions
     const afterOverflow = await page.evaluate(() => ({
@@ -385,6 +397,8 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     const healthResponse = page.waitForResponse((response) => response.url().endsWith('/api/health'));
     await page.goto('/');
     await healthResponse;
+    await page.getByText('Library settings and import help', { exact: true }).click();
+    await expect(page.locator('.engine-heading strong')).toBeVisible();
     await expect(page.locator('.engine-heading strong')).toHaveText('Audiveris is ready');
 
     // Upload dummy image to trigger mocked recognition

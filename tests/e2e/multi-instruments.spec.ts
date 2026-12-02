@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './helpers/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ensureSoundDetails, ensureExportDetails } from './helpers/workspace';
+import { ensureSoundDetails, ensureExportDetails, ensureMeasureControls } from './helpers/workspace';
 
 const output = 'evidence/v0.6';
 const right = 'Instrument for Piano · Right hand';
@@ -159,6 +159,7 @@ test('two independently selected recorded instruments play together and export m
   const midi = midiEvents(await download(page, 'MIDI', 'guitar-bass.mid'));
   expect(midi.programs.map((event) => event.program)).toEqual(expect.arrayContaining([24, 33]));
   expect(midi.notes.filter((event) => event.tick === 0).length).toBeGreaterThanOrEqual(2);
+  await ensureMeasureControls(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('2');
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const wav = wavInfo(await download(page, 'WAV', 'mixed-demo.wav'));
@@ -309,7 +310,6 @@ test('authored GM kick snare and hat mix with sampled guitar and export on percu
     mimeType: 'application/xml',
     buffer: Buffer.from(percussionXml),
   });
-  await expect(page.locator('.score-source')).toHaveText('original-percussion.musicxml');
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   await ensureSoundDetails(page);
   await page.getByRole('button', { name: /^Set instruments by part/ }).click();

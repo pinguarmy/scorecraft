@@ -1,50 +1,48 @@
 import { expect, type Page, type Locator } from '@playwright/test';
 
-/**
- * Strict workspace UI helpers targeting the 2026-11-03 restructuring.
- * All functions assert expected visibility directly without silent skips or legacy fallbacks.
- */
+async function openDisclosure(details: Locator): Promise<Locator> {
+  const summary = details.locator('> summary');
+  await expect(summary).toBeVisible();
+  if ((await details.getAttribute('open')) === null) await summary.click();
+  await expect(details).toHaveAttribute('open', '');
+  return details;
+}
+
+export async function ensureScoreOptions(page: Page): Promise<Locator> {
+  return openDisclosure(page.locator('details.score-options'));
+}
+
+export async function ensureSampleScores(page: Page): Promise<Locator> {
+  return openDisclosure(page.locator('details.sample-scores'));
+}
+
+export async function ensureMeasureControls(page: Page): Promise<Locator> {
+  return openDisclosure(page.locator('details.measure-group'));
+}
+
+export async function ensurePlaybackOptions(page: Page): Promise<Locator> {
+  return openDisclosure(page.locator('details.options-group'));
+}
 
 /**
  * Opens the sound settings.
  */
 export async function ensureSoundDetails(page: Page): Promise<Locator> {
-  const details = page.locator('details.sound-settings');
-  await expect(details).toBeVisible();
-  const isOpen = await details.evaluate((el: HTMLElement) => el.hasAttribute('open'));
-  if (!isOpen) {
-    await details.locator('> summary').click();
-  }
-  await expect(details).toHaveAttribute('open', '');
-  return details;
+  return openDisclosure(page.locator('details.sound-settings'));
 }
 
 /**
  * Opens the score review settings.
  */
 export async function ensureReviewDetails(page: Page): Promise<Locator> {
-  const details = page.locator('details.review-settings');
-  await expect(details).toBeVisible();
-  const isOpen = await details.evaluate((el: HTMLElement) => el.hasAttribute('open'));
-  if (!isOpen) {
-    await details.locator('> summary').click();
-  }
-  await expect(details).toHaveAttribute('open', '');
-  return details;
+  return openDisclosure(page.locator('details.review-settings'));
 }
 
 /**
  * Opens the score and audio export settings.
  */
 export async function ensureExportDetails(page: Page): Promise<Locator> {
-  const details = page.locator('details.export-settings');
-  await expect(details).toBeVisible();
-  const isOpen = await details.evaluate((el: HTMLElement) => el.hasAttribute('open'));
-  if (!isOpen) {
-    await details.locator('> summary').click();
-  }
-  await expect(details).toHaveAttribute('open', '');
-  return details;
+  return openDisclosure(page.locator('details.export-settings'));
 }
 
 /**
@@ -57,10 +55,10 @@ export async function ensureNoteCorrection(page: Page): Promise<void> {
 }
 
 /**
- * Opens the mobile sheet with one of its two dock buttons.
+ * Opens the mobile sheet using the dock launcher.
  */
-export async function openMobileSheet(page: Page, action: 'Current practice' | 'Tools'): Promise<Locator> {
-  const button = page.getByRole('button', { name: action, exact: true });
+export async function openMobileSheet(page: Page): Promise<Locator> {
+  const button = page.getByRole('button', { name: 'Practice and tools', exact: true });
   await expect(button).toBeVisible();
   await button.click();
   const dialog = page.locator('.inspector-settings[role="dialog"]');

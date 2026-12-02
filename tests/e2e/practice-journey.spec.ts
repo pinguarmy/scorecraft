@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test';
+import { ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
 
 test('count-in points to the actual loop start before the first note', async ({ page }) => {
   await page.goto('/');
@@ -7,6 +8,7 @@ test('count-in points to the actual loop start before the first note', async ({ 
   const score = page.locator('.score-render-host');
   await expect(score.locator('svg').first()).toBeVisible();
 
+  await ensureMeasureControls(page);
   await page.getByLabel('Loop start measure', { exact: true }).fill('5');
   await page.getByLabel('Loop end measure', { exact: true }).fill('6');
   await page.getByRole('button', { name: 'Loop these measures' }).click();
@@ -18,6 +20,7 @@ test('count-in points to the actual loop start before the first note', async ({ 
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('66');
   const leftHand = page.getByRole('button', { name: 'Solo Piano · Left hand' });
   await leftHand.click();
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in' }).click();
 
   // An explicit rewind still goes to the beginning, even with the passage loop on.

@@ -22,7 +22,7 @@ test('a mapped kick or snare is read-only with its MIDI key, while pitched C and
     mimeType: 'application/xml',
     buffer: Buffer.from(xml),
   });
-  await expect(page.locator('.score-source')).toHaveText('mixed-kit.musicxml');
+  await expect(page.locator('.score-heading h2')).toHaveText('Mixed kit review');
   await ensureNoteCorrection(page);
   const list = page.locator('#note-select');
   await expect(list.locator('option')).toHaveText([
@@ -83,7 +83,7 @@ test.describe('Simplified Chinese', () => {
         mimeType: 'application/xml',
         buffer: Buffer.from(xml),
       });
-    await expect(page.locator('.score-source')).toHaveText('mixed-kit.musicxml');
+    await expect(page.locator('.score-heading h2')).toHaveText('Mixed kit review');
     await ensureNoteCorrection(page);
     const list = page.locator('#note-select');
     await expect(list.locator('option')).toHaveText([

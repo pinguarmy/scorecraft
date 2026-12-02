@@ -2,14 +2,17 @@ import { createTranslator } from '../runtime';
 
 export const t = createTranslator({
   'Current practice': '当前练习',
-  'Passage practice': '选段 · 慢练',
+  'Practice and tools': '练习与工具',
+  'Measure controls': '小节设置',
+  'Playback options': '播放选项',
+  'Count-in': '预备拍',
+  'Transpose {amount}': '移调 {amount}',
   'Base tempo: {tempo} BPM': '基准速度 {tempo} BPM',
   'Slow to 75% of base tempo': '放慢至基准速度75%',
   'Restore base tempo': '恢复基准速度',
   'Set tempo to {tempo} BPM': '将速度设为 {tempo} BPM',
   'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.':
     '识别未提供速度时使用默认值，并非原稿核实速度。',
-  'Percentages are relative to the base tempo.': '按谱内基准速度调整。',
   'Practice this measure': '从当前小节练1小节',
   'Practice {count} measures from here': '从当前小节练{count}小节',
   'Start measure': '起始小节',
@@ -31,8 +34,6 @@ export const t = createTranslator({
   'Metronome (M)': '节拍器 M',
   Metronome: '节拍器',
   'One-measure count-in': '播放前预备一小节',
-  'The count-in uses quarter-note beats. You hear it during playback only, not in exports.':
-    '按四分音符计拍。预备拍仅用于播放，不写入导出。',
   'Parts to hear': '听哪些声部',
   'All parts': '全部声部',
   'Leave solo': '退出独奏',
@@ -52,7 +53,6 @@ export const t = createTranslator({
   Go: '跳转',
 
   'Playback controls': '播放控制',
-  'Playback and progress': '播放与进度',
   'Playback position': '播放位置',
   'Measure {current} of {total}': '第 {current} 小节，共 {total} 小节',
   'End of score': '乐谱结尾',
@@ -60,7 +60,6 @@ export const t = createTranslator({
   'No score loaded': '等待载入乐谱',
   'Count-in · Start at measure {measure}': '预备拍 · 第 {measure} 小节开始',
   Playing: '正在练习',
-  'Press Space to start': '按空格开始',
   'Stop and return to the beginning': '停止并回到开头',
   'Previous measure': '上一小节',
   'Previous measure ←': '上一小节 ←',
@@ -80,7 +79,6 @@ export const t = createTranslator({
   'MIDI and WAV will contain no notes. MusicXML still includes the whole score.':
     '所有声部均已静音，导出的 MIDI 和 WAV 都没有音符。MusicXML 仍包含整首乐谱。',
   'Unmute all parts': '恢复全部声部',
-  Tools: '工具',
   'Count-in: {count} beat left. Start at measure {measure}.': '预备拍 · 还剩 {count} 拍。第 {measure} 小节开始。',
   'Count-in: {count} beats left. Start at measure {measure}.': '预备拍 · 还剩 {count} 拍。第 {measure} 小节开始。',
   'Count-in canceled. Press play to start again.': '预备拍已取消，按播放重新开始。',
@@ -211,7 +209,6 @@ export const t = createTranslator({
   'Select passage': '选择段落',
   'Cancel selection': '取消选择',
   'Tap the first measure of your passage.': '点谱上段落的第一小节。',
-  'Pick the measures to repeat.': '选出要反复练的小节。',
   'Starts at measure {measure}. Tap the last measure, or the same one again for a single measure.':
     '从第 {measure} 小节开始。点最后一小节；再点同一小节则只练这一小节。',
   Start: '开始',

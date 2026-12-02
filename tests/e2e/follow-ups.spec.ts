@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from './helpers/test';
-import { createAuthoredScoreXml } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureMeasureControls } from './helpers/workspace';
 
 async function openDemo(page: Page) {
   await page.goto('/');
@@ -48,6 +48,7 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   await expect(page.getByRole('alert').filter({ hasText: 'Restored to 400.' })).toBeVisible();
 
   // Loop end below the start stays as typed until settled; it is not rewritten mid-typing.
+  await ensureMeasureControls(page);
   const start = page.getByRole('spinbutton', { name: 'Loop start measure' });
   const end = page.getByRole('spinbutton', { name: 'Loop end measure' });
   await start.fill('5');
@@ -194,6 +195,8 @@ test('recognition that finishes after the window narrows opens the phone tools s
   const health = page.waitForResponse((response) => response.url().endsWith('/api/health'));
   await page.goto('/');
   await health;
+  await page.getByText('Library settings and import help', { exact: true }).click();
+  await expect(page.locator('.engine-heading strong')).toBeVisible();
   await expect(page.locator('.engine-heading strong')).toHaveText('Audiveris is ready');
 
   await page.getByLabel('Import score file').setInputFiles({
@@ -203,7 +206,7 @@ test('recognition that finishes after the window narrows opens the phone tools s
   });
   await expect(page.locator('.job-status')).toContainText('Audiveris is reading the score');
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('button', { name: 'Current practice', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Practice and tools', exact: true })).toHaveCount(0);
   finished = true;
 
   await expect(page.locator('.score-heading h2')).toHaveText(title);
@@ -214,31 +217,25 @@ test('recognition that finishes after the window narrows opens the phone tools s
   await expect(sheet).toBeHidden();
 });
 
-test('the two dock buttons announce a dialog and open it where their labels say', async ({ page }) => {
+test('the single dock launcher announces the dialog and opens at the practice controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openDemo(page);
-  const practiceButton = page.getByRole('button', { name: 'Current practice', exact: true });
-  const toolsButton = page.getByRole('button', { name: 'Tools', exact: true });
-  for (const button of [practiceButton, toolsButton]) {
-    await expect(button).toHaveAttribute('aria-haspopup', 'dialog');
-    await expect(button).toHaveAttribute('aria-controls', 'practice-tools');
-    await expect(button).not.toHaveAttribute('aria-expanded', /.*/);
-  }
+  const launcher = page.locator('section.transport').getByRole('button', { name: 'Practice and tools', exact: true });
+  await expect(launcher).toHaveCount(1);
+  await expect(launcher).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(launcher).toHaveAttribute('aria-controls', 'practice-tools');
+  await expect(launcher).not.toHaveAttribute('aria-expanded', /.*/);
 
-  await toolsButton.click();
-  const sheet = page.locator('#practice-tools[role="dialog"]');
+  await launcher.click();
+  const sheet = page.getByRole('dialog', { name: 'Practice and tools' });
   await expect(sheet).toBeVisible();
-  // "Tools" lands on the tool sections below the current practice, without choosing one of them.
-  await expect(sheet.locator('details.sound-settings > summary')).toBeInViewport();
+  await expect(sheet.locator('details.measure-group > summary')).toBeInViewport();
+  await expect(sheet.locator('details.measure-group')).not.toHaveAttribute('open', '');
   await expect(sheet.locator('details.review-settings')).not.toHaveAttribute('open', '');
   await expect(sheet.locator('details.sound-settings')).not.toHaveAttribute('open', '');
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
-  await expect(toolsButton).toBeFocused();
-
-  await practiceButton.click();
-  await expect(sheet).toBeVisible();
-  await expect(sheet.locator('#current-practice-title')).toBeInViewport();
+  await expect(launcher).toBeFocused();
 });
 
 test('a field that was focused but not edited follows outside changes and never writes its old text back', async ({
@@ -271,6 +268,7 @@ test('a field that was focused but not edited follows outside changes and never 
 
 test('a hint that appears on leaving a field does not swallow the click that caused it', async ({ page }) => {
   await openDemo(page);
+  await ensureMeasureControls(page);
   const end = page.getByRole('spinbutton', { name: 'Loop end measure' });
   const loop = page.getByRole('button', { name: 'Loop these measures' });
   await expect(loop).toHaveAttribute('aria-pressed', 'false');

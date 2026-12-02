@@ -401,7 +401,7 @@ export default function App() {
 
   return (
     <div
-      className={`app ${dragging ? 'is-dragging' : ''} ${mobileToolsOpen ? 'mobile-tools-open' : ''}`}
+      className={`app ${score ? 'has-score' : 'empty-desk'} ${dragging ? 'is-dragging' : ''} ${mobileToolsOpen ? 'mobile-tools-open' : ''}`}
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -426,6 +426,8 @@ export default function App() {
       <div className="workspace">
         <LibrarySidebar
           hasScore={!!score}
+          hasResumeTarget={!!resumeTarget}
+          firstUseOnStand={!stackedLayout && !score && !resumeTarget}
           expanded={libraryExpanded}
           onToggleExpanded={() => setLibraryExpanded((value) => !value)}
           inert={sheetOpen}
@@ -466,6 +468,7 @@ export default function App() {
           onRefreshHealth={() => void refreshHealth()}
         />
         <ScoreDesk
+          firstUseOnStand={!stackedLayout && !score && !resumeTarget}
           inert={sheetOpen}
           score={score}
           resumeTarget={!stackedLayout ? resumeTarget : undefined}
@@ -501,76 +504,78 @@ export default function App() {
           onSeek={playback.seek}
           passage={passage}
           onChooseFile={chooseFile}
-          onLoadDemo={() => loadDemoSafely()}
+          onLoadDemo={loadDemoSafely}
         />
-        <aside className="inspector" aria-label={t('Practice settings and note corrections')}>
-          <Transport
-            inert={sheetOpen}
-            score={score}
-            playback={playback}
-            currentMeasureIndex={currentMeasureIndex}
-            tempo={tempo}
-            onTempoChange={practice.setTempo}
-            practiceSummary={summary.text}
-            loop={loop}
-            onEndLoop={() => practice.setLoop(false)}
-            allPartsMuted={summary.allPartsMuted}
-            onHearAllParts={practice.hearAllParts}
-            practiceTriggerRef={tools.practiceTriggerRef}
-            onOpenTools={openTools}
-            onSkipMeasure={skipMeasure}
-          />
-          <div
-            ref={tools.toolsRef}
-            id={TOOLS_PANEL_ID}
-            className="inspector-settings"
-            role={sheetOpen ? 'dialog' : undefined}
-            aria-modal={sheetOpen ? true : undefined}
-            aria-label={sheetOpen ? t('Practice and tools') : undefined}
-            inert={compactLayout && !mobileToolsOpen ? true : undefined}
-            tabIndex={-1}
-          >
-            <div className="mobile-tools-header">
-              <h2>{t('Practice and tools')}</h2>
-              <button
-                className="text-button"
-                aria-label={t('Close practice tools')}
-                onClick={() => setMobileToolsOpen(false)}
-              >
-                {t('Back to score')} ×
-              </button>
-            </div>
-            <CurrentPracticePanel
+        {score && (
+          <aside className="inspector" aria-label={t('Practice settings and note corrections')}>
+            <Transport
+              inert={sheetOpen}
               score={score}
-              practice={practice}
-              jump={jump}
-              baseTempo={baseTempo}
-              slowTempo={slowTempo}
-              fullTempo={fullTempo}
-              quickLoopLength={quickLoopLength}
-              onPracticeCurrentSegment={practiceCurrentSegment}
-            />
-            <SoundSettings
-              score={score}
-              partInstruments={practice.partInstruments}
-              instruments={instruments}
-              audioReady={playback.audioState === 'ready'}
-              onToggleShortcuts={shortcuts.toggleKeys}
-            />
-            <ReviewPanel
-              reviewRef={reviewRef}
-              score={score}
-              original={original}
-              scanJobId={activeRef.current?.jobId}
-              onShowOriginal={showOriginal}
-              onLocateNote={locateNote}
-              reviewWarnings={reviewWarnings}
+              playback={playback}
               currentMeasureIndex={currentMeasureIndex}
-              corrections={corrections}
+              tempo={tempo}
+              onTempoChange={practice.setTempo}
+              practiceSummary={summary.text}
+              loop={loop}
+              onEndLoop={() => practice.setLoop(false)}
+              allPartsMuted={summary.allPartsMuted}
+              onHearAllParts={practice.hearAllParts}
+              practiceTriggerRef={tools.practiceTriggerRef}
+              onOpenTools={openTools}
+              onSkipMeasure={skipMeasure}
             />
-            <ExportPanel score={score} exporter={exporter} onHearAllParts={practice.hearAllParts} />
-          </div>
-        </aside>
+            <div
+              ref={tools.toolsRef}
+              id={TOOLS_PANEL_ID}
+              className="inspector-settings"
+              role={sheetOpen ? 'dialog' : undefined}
+              aria-modal={sheetOpen ? true : undefined}
+              aria-label={sheetOpen ? t('Practice and tools') : undefined}
+              inert={compactLayout && !mobileToolsOpen ? true : undefined}
+              tabIndex={-1}
+            >
+              <div className="mobile-tools-header">
+                <h2>{t('Practice and tools')}</h2>
+                <button
+                  className="text-button"
+                  aria-label={t('Close practice tools')}
+                  onClick={() => setMobileToolsOpen(false)}
+                >
+                  {t('Back to score')} ×
+                </button>
+              </div>
+              <CurrentPracticePanel
+                score={score}
+                practice={practice}
+                jump={jump}
+                baseTempo={baseTempo}
+                slowTempo={slowTempo}
+                fullTempo={fullTempo}
+                quickLoopLength={quickLoopLength}
+                onPracticeCurrentSegment={practiceCurrentSegment}
+              />
+              <SoundSettings
+                score={score}
+                partInstruments={practice.partInstruments}
+                instruments={instruments}
+                audioReady={playback.audioState === 'ready'}
+                onToggleShortcuts={shortcuts.toggleKeys}
+              />
+              <ReviewPanel
+                reviewRef={reviewRef}
+                score={score}
+                original={original}
+                scanJobId={activeRef.current?.jobId}
+                onShowOriginal={showOriginal}
+                onLocateNote={locateNote}
+                reviewWarnings={reviewWarnings}
+                currentMeasureIndex={currentMeasureIndex}
+                corrections={corrections}
+              />
+              <ExportPanel score={score} exporter={exporter} onHearAllParts={practice.hearAllParts} />
+            </div>
+          </aside>
+        )}
       </div>
       {sheetOpen && (
         <div className="mobile-tools-backdrop" onClick={() => setMobileToolsOpen(false)} aria-hidden="true" />
