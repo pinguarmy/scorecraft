@@ -10,7 +10,7 @@ type Props = {
 };
 
 export function ExportPanel({ score, exporter, onHearAllParts }: Props) {
-  const { exportScope, exporting, handoff } = exporter;
+  const { exportScope, exporting, handoff, result } = exporter;
   return (
     <details id="export-settings" className="practice-disclosure export-settings">
       <summary>{t('Export score and audio')}</summary>
@@ -70,8 +70,19 @@ export function ExportPanel({ score, exporter, onHearAllParts }: Props) {
           {t(
             'MusicXML keeps corrections, transposition and repeat markings. MIDI and WAV use the selected sounds without the count-in or metronome.',
           )}
-          {exporting ? ` ${t('Generating file…')}` : ''}
         </p>
+        {result && (
+          <p
+            className={result.status === 'error' ? 'field-error' : 'micro-copy'}
+            role={result.status === 'error' ? 'alert' : 'status'}
+          >
+            {result.status === 'error'
+              ? t('Could not export {name}: {error}', { name: result.name, error: result.error ?? '' })
+              : t(result.status === 'pending' ? 'Preparing {name}…' : 'Download started: {name}', {
+                  name: result.name,
+                })}
+          </p>
+        )}
       </section>
     </details>
   );
