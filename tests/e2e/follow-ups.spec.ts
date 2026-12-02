@@ -106,46 +106,33 @@ test('a score reopened unchanged from the library does not claim to be saving', 
   const id = await page.locator('.saved-document-list li:has(.recent-item.active)').getAttribute('data-document-id');
   expect(id).toBeTruthy();
 
-  // Fresh page: no save state for this document yet. While the document is read from the
-  // library, hold the browser outbox (IndexedDB) so the saver cannot report back.
+  // A confirmed library read needs neither a server write nor a draft to acknowledge it.
   await page.reload();
+  await expect(page.locator('.saved-document-list')).toHaveAttribute('aria-busy', 'false');
   const documentPath = `/api/library/${encodeURIComponent(id!)}`;
-  await page.route(
-    (url) => url.pathname === documentPath,
-    async (route) => {
-      if (route.request().method() === 'GET') {
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve, reject) => {
-              const request = indexedDB.open('scorecraft-library-outbox', 1);
-              request.onupgradeneeded = () => request.result.createObjectStore('pending-documents', { keyPath: 'id' });
-              request.onerror = () => reject(request.error);
-              request.onsuccess = () => {
-                const store = request.result
-                  .transaction('pending-documents', 'readonly')
-                  .objectStore('pending-documents');
-                const w = window as unknown as { releaseOutbox?: boolean };
-                const spin = () => {
-                  if (!w.releaseOutbox) store.count().onsuccess = spin;
-                };
-                spin();
-                resolve();
-              };
-            }),
-        );
-      }
-      await route.continue();
-    },
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith(documentPath) && ['PUT', 'PATCH'].includes(request.method()))
+      writes.push(request.method());
+  });
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    document.documentElement.dataset.draftWrites = '0';
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'pending-documents')
+        document.documentElement.dataset.draftWrites = String(Number(document.documentElement.dataset.draftWrites) + 1);
+      return put.apply(this, args);
+    };
+  });
+  const read = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === documentPath && response.request().method() === 'GET',
   );
   await page.locator(`li[data-document-id="${id}"] button`).click();
+  expect((await read).ok()).toBe(true);
   await expect(page.locator('.score-heading h2')).toContainText('First Light');
-  await page.waitForTimeout(500);
-  await expect(status).not.toHaveText('Saving…');
-  await expect(status).toHaveText('Matches the local library copy');
-  await page.evaluate(() => {
-    (window as unknown as { releaseOutbox?: boolean }).releaseOutbox = true;
-  });
   await expect(status).toHaveText('Saved to local library');
+  await expect(page.locator('html')).toHaveAttribute('data-draft-writes', '0');
+  expect(writes).toEqual([]);
 });
 
 test('recognition that finishes after the window narrows opens the phone tools sheet', async ({ page }) => {

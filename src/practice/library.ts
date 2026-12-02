@@ -343,6 +343,10 @@ export function createLibrarySaver(
   };
   const entries = new Map<string, Entry>();
 
+  function isIdle(entry: Entry): boolean {
+    return !entry.pending && !entry.running && !entry.failed && !entry.conflict && !entry.tooLarge;
+  }
+
   async function persistOutbox(id: string, entry: Entry): Promise<void> {
     if (!entry.pending) return;
     const docToPersist = entry.pending;
@@ -461,6 +465,9 @@ export function createLibrarySaver(
     enqueue(document: RecentDocument, knownVersion?: number): void {
       endpoint(document.id);
       const entry = entries.get(document.id) ?? { revision: 0 };
+      // The outbox is shared across tabs. An unchanged score must not replace another tab's draft.
+      if (entry.saved && isIdle(entry) && sameContent(entry.saved, document) && sameSession(entry.saved, document))
+        return;
       entries.set(document.id, entry);
       entry.revision = (entry.revision || 0) + 1;
       entry.pending = snapshot(document);
@@ -499,9 +506,12 @@ export function createLibrarySaver(
       const entry = entries.get(document.id) ?? { revision: 0 };
       entries.set(document.id, entry);
       entry.saved = snapshot(document);
+      entry.receipt = undefined;
       if (version !== undefined) {
         entry.knownUpdatedAt = version;
       }
+      // Reading a saved copy confirms its status but does not produce a write receipt.
+      if (isIdle(entry)) onState({ id: document.id, status: 'saved', outboxError: entry.outboxError });
     },
 
     getKnownVersion(id: string): number | undefined {

@@ -5,6 +5,7 @@ import {
   getSavedDocument,
   migrateBrowserDocuments,
   saveSavedDocument,
+  type LibrarySaveState,
 } from '../../src/practice/library';
 import { sanitizeSession, type RecentDocument } from '../../src/practice/session';
 const id = `sha256:${'a'.repeat(64)}`;
@@ -106,6 +107,53 @@ test('saver serializes an in-flight score and collapses queued edits to the newe
       assert.equal(bodies.length, 2);
       assert.equal(bodies[1].xml, '<score-partwise>latest</score-partwise>');
       assert.deepEqual(states, ['saving', 'saving', 'saved']);
+    },
+  );
+});
+
+test('opening a saved score reports saved without a write receipt, and unchanged saves stay quiet', async () => {
+  const states: LibrarySaveState[] = [];
+  const doc = document();
+  await withFetch(
+    () => assert.fail('opening or enqueueing an unchanged saved score must not write'),
+    async () => {
+      const saver = createLibrarySaver((state) => states.push(state));
+      saver.setSaved(doc, 1000);
+      assert.equal(states.length, 1);
+      assert.equal(states[0].status, 'saved');
+      assert.equal(states[0].receipt, undefined);
+      saver.enqueue(structuredClone(doc));
+      await saver.flush();
+      assert.equal(states.length, 1);
+    },
+  );
+});
+
+test('reverting to a saved session while a change is in flight still writes the revert', async () => {
+  const base = document();
+  const positions: number[] = [];
+  let release!: (response: Response) => void;
+  await withFetch(
+    (_url, init) => {
+      assert.equal(init?.method, 'PATCH');
+      positions.push(JSON.parse(String(init.body)).session.position);
+      if (positions.length === 1) {
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      }
+      assert.equal(new Headers(init.headers).get('If-Match'), '"1000"');
+      return response({ ...receipt(), updatedAt: 1001 });
+    },
+    async () => {
+      const saver = createLibrarySaver(() => {});
+      saver.setSaved(base, 999);
+      saver.enqueue({ ...base, session: { ...base.session, position: 4 } });
+      saver.enqueue(base);
+      assert.deepEqual(positions, [4]);
+      release(response(receipt()));
+      await saver.flush();
+      assert.deepEqual(positions, [4, base.session.position]);
     },
   );
 });

@@ -1,15 +1,16 @@
 import { test, expect, type Page } from './helpers/test';
-import { ensureReviewDetails, ensureNoteCorrection } from './helpers/workspace';
+import { ensureReviewDetails, ensureNoteCorrection, ensureScoreOptions } from './helpers/workspace';
+import type { OutboxEntry, RemoteSavedDocument } from '../../src/practice/library';
 
 const originalXml = (title: string, large = false) => {
   const padding = large ? `<!--${'Large authored padding '.repeat(20000)}-->` : '';
   return `<score-partwise><work><work-title>${title}</work-title></work>${padding}<part-list><score-part id="P"><part-name>Piano</part-name></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note></measure></part></score-partwise>`;
 };
 
-async function readOutboxTempo(page: Page, id: string): Promise<number | null> {
+async function readOutboxDraft(page: Page, id: string): Promise<OutboxEntry | null> {
   return page.evaluate(
     async (documentId) =>
-      new Promise<number | null>((resolve, reject) => {
+      new Promise<OutboxEntry | null>((resolve, reject) => {
         const request = indexedDB.open('scorecraft-library-outbox', 1);
         request.onupgradeneeded = () => {
           if (!request.result.objectStoreNames.contains('pending-documents')) {
@@ -25,14 +26,17 @@ async function readOutboxTempo(page: Page, id: string): Promise<number | null> {
             reject(get.error);
           };
           get.onsuccess = () => {
-            const tempo = get.result?.document?.session?.tempo;
             db.close();
-            resolve(typeof tempo === 'number' ? tempo : null);
+            resolve(get.result ?? null);
           };
         };
       }),
     id,
   );
+}
+
+async function readOutboxTempo(page: Page, id: string): Promise<number | null> {
+  return (await readOutboxDraft(page, id))?.document.session.tempo ?? null;
 }
 
 test('closing a tab during a large score’s first save preserves the full score for retry', async ({ browser }) => {
@@ -251,4 +255,78 @@ test("a successful save in one window preserves another window's conflicting lar
     releaseA();
     await context.close();
   }
+});
+
+test("an unchanged tab's pagehide preserves another tab's draft after that tab closes", async ({ context, page }) => {
+  const title = `Two-tab draft recovery ${Date.now()}`;
+  const editedTitle = `${title} (edited)`;
+  const importPage = await context.newPage();
+  await importPage.goto('/');
+  await importPage.getByLabel('Import score file').setInputFiles({
+    name: `${title}.musicxml`,
+    mimeType: 'application/xml',
+    buffer: Buffer.from(originalXml(title, true)),
+  });
+  await expect(importPage.locator('.library-save-status')).toContainText('Saved to local library');
+  const { documents } = await context.request.get('/api/library').then((response) => response.json());
+  const metadata = documents.find((item: { title: string }) => item.title === title);
+  expect(metadata).toBeTruthy();
+  const url = `/api/library/${encodeURIComponent(metadata.id)}`;
+  const readServer = (): Promise<RemoteSavedDocument> => context.request.get(url).then((response) => response.json());
+  const saved = await readServer();
+  await importPage.close();
+
+  // Both tabs load the confirmed server copy before B makes changes.
+  await page.goto('/');
+  await page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
+  await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
+  const pageB = await context.newPage();
+  await pageB.goto('/');
+  await pageB.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
+  await expect(pageB.locator('.library-save-status')).toContainText('Saved to local library');
+
+  await pageB.route(`**${url}{,/session}`, async (route) => {
+    const method = route.request().method();
+    if (method === 'PATCH' || method === 'PUT') await route.fulfill({ status: 503 });
+    else await route.continue();
+  });
+  const failedWrite = pageB.waitForResponse(
+    (response) => new URL(response.url()).pathname === `${url}/session` && response.status() === 503,
+  );
+  await pageB.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('90');
+  expect((await failedWrite).request().method()).toBe('PATCH');
+  await expect(pageB.locator('.library-save-status')).toContainText('Save failed');
+  await ensureScoreOptions(pageB);
+  await pageB.getByRole('button', { name: 'Edit score title', exact: true }).click();
+  await pageB.getByLabel('Score title', { exact: true }).fill(editedTitle);
+  await pageB.getByRole('button', { name: 'Save title and composer', exact: true }).click();
+  await ensureReviewDetails(pageB);
+  await ensureNoteCorrection(pageB);
+  await pageB.locator('#note-select').selectOption({ index: 1 });
+  await pageB.locator('#correct-pitch').selectOption('64');
+  await pageB.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
+  await expect.poll(async () => (await readOutboxDraft(pageB, metadata.id))?.document.xml).toContain('<step>E</step>');
+  await pageB.close();
+
+  const draft = (await readOutboxDraft(page, metadata.id))?.document;
+  expect(draft?.title).toBe(editedTitle);
+  expect(draft?.session.tempo).toBe(90);
+  expect(draft?.xml).toContain('<step>E</step>');
+  expect(await readServer()).toEqual(saved);
+
+  // Deliver the ordinary lifecycle callback without tearing down A mid-transaction.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  const restored = await context.newPage();
+  await restored.goto('/');
+  const entry = restored.locator('.saved-document-list button').filter({ hasText: title });
+  await entry.click();
+  // The large XML rules out browser history as a source of the recovered edits.
+  await expect(restored.locator('.score-heading h2')).toHaveText(editedTitle);
+  await expect(restored.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('90');
+  await ensureReviewDetails(restored);
+  await ensureNoteCorrection(restored);
+  await restored.locator('#note-select').selectOption({ index: 1 });
+  await expect(restored.locator('#correct-pitch')).toHaveValue('64');
+  expect((await readOutboxDraft(restored, metadata.id))?.document).toEqual(draft);
+  expect(await readServer()).toEqual(saved);
 });
