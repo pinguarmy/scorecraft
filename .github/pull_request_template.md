@@ -1,5 +1,7 @@
 
 
+Change note: add a one-line `changes/<branch-name>.md` if musicians will notice this change (see `changes/README.md`).
+
 ## Interface changes
 
 Delete this section if the pull request doesn't change the interface. The rules are in `docs/UI.md`.

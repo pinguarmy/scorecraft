@@ -13,7 +13,9 @@ The desktop app bundles the player, recordings, Audiveris, Java and the English 
 | Windows x64 (Intel or AMD) | On the [v0.7.0 release page](https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0), choose `ScoreCraft-0.7.0-win-x64-setup.exe`, or extract the entire portable ZIP and open `ScoreCraft.exe`. |
 | Ubuntu desktop x64 (Intel or AMD) | On the [same release page](https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0), choose `ScoreCraft-0.7.0-linux-amd64.deb` and open it with your software installer. |
 
-See the [desktop guide](docs/DESKTOP.md) for system requirements, backups and release checks. The current source tree supports English and Simplified Chinese. On first use, it follows your browser's language when supported and falls back to English otherwise. You can switch languages in the app; it remembers your choice the next time you open it.
+The installers are v0.7.0. This README describes the source on `main`; changes since v0.7.0 are listed under Unreleased in the [changelog](CHANGELOG.md).
+
+See the [desktop guide](docs/DESKTOP.md) for system requirements, backups and release checks. ScoreCraft supports English and Simplified Chinese. On first use, it follows your browser's language when supported and falls back to English otherwise. You can switch languages in the app; it remembers your choice the next time you open it.
 
 ## Run from source
 
@@ -35,11 +37,11 @@ To scan PDFs or photos in the source version, install Audiveris first. On an App
 2. Choose **Select passage** and tap its first and last measures. Tap the same measure twice to practice just that one. Press **Play** when you’re ready. To enter a range by number, open **Measure controls**. On a phone, you’ll find it under **Practice and tools**, along with the part controls and the count-in under **Playback options**. ScoreCraft saves your passage, tempo and position.
 3. Export the full score as MusicXML to edit it elsewhere. To share what you practiced, export the whole piece or just the passage as MIDI or WAV. MIDI uses the receiving player's sounds; WAV keeps the sounds you chose in ScoreCraft.
 
-The current source version opens UTF-8 scores, UTF-16 scores with a byte order mark, and scores that declare a browser-supported legacy encoding such as ISO-8859-1. This works for both MusicXML and MXL. If a file cannot be decoded, re-export it as UTF-8 MusicXML in your notation app. ScoreCraft downloads MusicXML in UTF-8.
+ScoreCraft opens UTF-8 scores, UTF-16 scores with a byte order mark, and scores that declare a browser-supported legacy encoding such as ISO-8859-1. This works for both MusicXML and MXL. If a file cannot be decoded, re-export it as UTF-8 MusicXML in your notation app. ScoreCraft downloads MusicXML in UTF-8.
 
 While a loop is playing, jumping outside it pauses at the measure you chose. The loop stays on: press Play to restart at its first measure, or turn looping off to continue from the new position. Moving within the loop does not interrupt playback.
 
-In the current source version, **Review score** can show which pitches differ from the retained scan result, even after reopening. Restore a note if you want the recognizer's pitch back; use the original page to decide what is musically correct. With eight or more scores, **My scores** lets you search by title, composer or source filename.
+**Review score** can show which pitches differ from the retained scan result, even after reopening. Restore a note if you want the recognizer's pitch back; use the original page to decide what is musically correct. With eight or more scores, **My scores** lets you search by title, composer or source filename.
 
 Recognition is for printed staff notation, not handwriting, numbered notation, tablature images or audio. Some markings display without affecting playback; see [notation and playback support](docs/NOTATION_SUPPORT.md).
 
@@ -47,7 +49,7 @@ Recognition is for printed staff notation, not handwriting, numbered notation, t
 
 Scores, scans and playback stay on your computer. You don't need an account or an API key. The desktop library lives in your user account's application data, separate from the app. In a source checkout, back up `.data/library` for saved scores and practice settings. Scan originals and recognition results live in `.data/jobs`; startup clears jobs older than seven days without deleting saved corrections. Export important scores as MusicXML. Browser history is not a backup.
 
-Opening and saving have different size limits: the app accepts a MusicXML or MXL file up to 20 MiB, but the local library stores at most 8 MiB of uncompressed XML per score. In the current source version, choose **Download MusicXML backup** beside the save status if a score is too large to save, or if another window has edited the same score. The file keeps your corrections in the original key without overwriting the library copy. Use the regular MusicXML export when you want your practice transposition applied.
+Opening and saving have different size limits: the app accepts a MusicXML or MXL file up to 20 MiB, but the local library stores at most 8 MiB of uncompressed XML per score. Choose **Download MusicXML backup** beside the save status if a score is too large to save, or if another window has edited the same score. The file keeps your corrections in the original key without overwriting the library copy. Use the regular MusicXML export when you want your practice transposition applied.
 
 Local files are not encrypted. Keep the data directory private and the server on `127.0.0.1`; it has no user authentication or account isolation.
 
