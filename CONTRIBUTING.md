@@ -14,7 +14,7 @@ Open <http://127.0.0.1:4380>. The [architecture guide](docs/ARCHITECTURE.md) exp
 Run `npm run check`. It checks TypeScript types, runs ESLint, executes the music, server and practice tests, then checks that the source archive file list has no private paths. Run `npm run format:check` separately to check Prettier formatting. Keep formatting changes to files you touched.
 
 - For a bug fix, start with a test that reproduces the bug. For a new behavior, add a test for what the user should see or hear.
-- If you change the interface or a server endpoint, run the relevant browser tests. Keep English and Chinese UI text in sync. Imported titles, part names and lyrics belong to the score; don't translate them as interface text.
+- If you change the interface or a server endpoint, run the relevant browser tests. Before adding or moving a control, read the [interface rules](docs/UI.md): each control has one home. Keep English and Chinese UI text in sync. Imported titles, part names and lyrics belong to the score; don't translate them as interface text.
 - Document changes users will notice in the README or `docs/`. Record the source and license of new dependencies, scores or recordings in [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Which tests to run
