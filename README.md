@@ -53,6 +53,6 @@ Local files are not encrypted. Keep the data directory private and the server on
 
 ## Development and licensing
 
-`npm run dev` serves the development app at <http://127.0.0.1:4380>. `npm run check` runs type checking, linting, unit tests and the source-manifest check. Formatting, browser tests and desktop package checks run separately; see [Contributing](CONTRIBUTING.md) and the [architecture guide](docs/ARCHITECTURE.md).
+`npm run dev` serves the development app at <http://127.0.0.1:4380>. `npm run check` runs type checking, linting, unit tests and the source archive file-list check. Formatting, browser tests and desktop package checks run separately; see [Contributing](CONTRIBUTING.md) and the [architecture guide](docs/ARCHITECTURE.md).
 
-The code uses [AGPL-3.0-or-later](LICENSE). `npm run package:source` builds `.data/source.zip` from the public [file list](source-files.txt), excluding user scores, scans, logs, dependencies and the recognition engine. The original [example scores](public/samples/README.md) use CC0. Recordings, bundled tools and other third-party works retain their [own licenses](THIRD_PARTY_NOTICES.md).
+The code uses [AGPL-3.0-or-later](LICENSE). `npm run package:source` builds `.data/source.zip` from the files tracked in this repository, excluding user scores, scans, logs, dependencies and the recognition engine. The original [example scores](public/samples/README.md) use CC0. Recordings, bundled tools and other third-party works retain their [own licenses](THIRD_PARTY_NOTICES.md).
