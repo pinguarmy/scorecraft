@@ -89,6 +89,14 @@ test('leaving an edited protected preview asks first; clean previews and practic
   await openB.click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Back to the score' })).toBeFocused();
+  // Clicking the explanation moves focus off the button, but the score is still behind a modal.
+  const position = p.getByLabel('Playback position', { exact: true });
+  const before = await position.inputValue();
+  await dialog.locator('#preview-leave-text').click();
+  await p.keyboard.press('ArrowRight');
+  await expect(position).toHaveValue(before);
+  await p.keyboard.press('?');
+  await expect(p.locator('dialog[open]')).toHaveCount(1);
   await p.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(heading).toHaveText(`Leave A ${run}`);
