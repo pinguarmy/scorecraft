@@ -40,6 +40,7 @@ export function useKeyboardShortcuts({
         e.isComposing ||
         showKeys ||
         (compactLayout && mobileToolsOpen) ||
+        document.querySelector('dialog:modal') ||
         (target instanceof HTMLElement && target.isContentEditable) ||
         (target instanceof Element &&
           target.closest('input, select, textarea, button, summary, a[href], [role="button"]')) ||
