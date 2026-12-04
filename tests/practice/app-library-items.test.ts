@@ -168,7 +168,7 @@ test('configurePlayer loads the score and applies the whole session before seeki
     ['setMutedParts', ['p1']],
     ['setFollowRepeats', false],
     ['setLoop', 4, 12, true],
-    ['seek', 5],
+    ['seek', 5, undefined],
   ]);
   assert.doesNotThrow(() => configurePlayer(null, score, session));
 });

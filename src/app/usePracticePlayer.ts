@@ -55,11 +55,13 @@ export function usePracticePlayer({
         setAudioState(state);
         setAudioDetail(message ? { text: message, locale: getLocale() } : null);
       },
-      onPosition: (beat) => {
+      onPosition: (beat, performancePosition) => {
         if (!countingRef.current && playingRef.current) countEndedRef.current = false;
         setPosition(beat);
         if (!switchingRef.current && !inspectingRef.current && sessionRef.current) {
           sessionRef.current.position = beat;
+          if (performancePosition === undefined) delete sessionRef.current.performancePosition;
+          else sessionRef.current.performancePosition = performancePosition;
           if (!playingRef.current || Date.now() - lastPositionSave.current >= 5000) {
             lastPositionSave.current = Date.now();
             saveRef.current();

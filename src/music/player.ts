@@ -15,7 +15,7 @@ import {
 } from './instruments';
 
 type Callbacks = {
-  onPosition?: (beat: number) => void;
+  onPosition?: (sourceBeat: number, performancePosition?: number) => void;
   onState?: (playing: boolean) => void;
   onCountIn?: (remaining: number | null) => void;
   onAudioState?: (state: 'idle' | 'loading' | 'ready' | 'error', message?: string) => void;
@@ -155,6 +155,10 @@ export class ScorePlayer {
   private sourceBeat(beat: number): number {
     return this.writtenRepeats() && this.score ? playbackToSource(this.score, beat) : beat;
   }
+  private reportPosition(beat: number): void {
+    const source = this.sourceBeat(beat);
+    this.callbacks.onPosition?.(source, source !== beat ? beat : undefined);
+  }
   private playBeat(beat: number): number {
     return this.writtenRepeats() && this.score ? sourceToPlayback(this.score, beat) : beat;
   }
@@ -263,7 +267,7 @@ export class ScorePlayer {
     this.callbacks.onState?.(true);
     if (this.counting) {
       // There are no position ticks during the count-in, so publish a corrected start now.
-      if (restart) this.callbacks.onPosition?.(this.sourceBeat(this.position));
+      if (restart) this.reportPosition(this.position);
       this.callbacks.onCountIn?.(this.counting.remaining);
     }
     if (generation !== this.generation || !this.playing) return;
@@ -422,7 +426,7 @@ export class ScorePlayer {
     }
     this.scheduledUntil = until;
     this.position = now;
-    this.callbacks.onPosition?.(this.sourceBeat(now));
+    this.reportPosition(now);
   }
   private schedulePartNote(note: ScoreNote, partId: string, from: number, end: number): void {
     const startBeat = Math.max(note.beat, from);
@@ -470,7 +474,7 @@ export class ScorePlayer {
     this.timer = undefined;
     this.silence();
     this.position = beat;
-    this.callbacks.onPosition?.(this.sourceBeat(this.position));
+    this.reportPosition(this.position);
     this.callbacks.onState?.(false);
     if (wasCounting) this.callbacks.onCountIn?.(null);
     if (wasLoading)
@@ -481,7 +485,7 @@ export class ScorePlayer {
     this.position = 0;
     this.callbacks.onPosition?.(0);
   }
-  seek(beat: number): void {
+  seek(beat: number, performancePosition?: number): void {
     if (this.counting || this.loading) this.pause();
     const safe = Math.min(this.score?.totalBeats || 0, Math.max(0, Number.isFinite(beat) ? beat : 0));
     // An explicit jump outside an armed loop is navigation, not a natural wrap.
@@ -489,8 +493,16 @@ export class ScorePlayer {
       this.pauseAt(safe);
       return;
     }
-    this.resetSchedule(this.playBeat(safe));
-    this.callbacks.onPosition?.(safe);
+    // Keep the written beat authoritative if the saved repeat map no longer fits the score.
+    const restorePass =
+      this.writtenRepeats() &&
+      performancePosition !== undefined &&
+      Number.isFinite(performancePosition) &&
+      performancePosition >= 0 &&
+      performancePosition < this.limit() &&
+      Math.abs(this.sourceBeat(performancePosition) - safe) < 1e-7;
+    this.resetSchedule(restorePass ? performancePosition : this.playBeat(safe));
+    this.reportPosition(this.position);
     if (this.playing) this.tick();
   }
   setTempo(bpm: number): void {
@@ -556,7 +568,7 @@ export class ScorePlayer {
     this.loop = { start, end, enabled: nextEnabled };
     const next = this.loop.enabled && (now < start || now >= end) ? start : now;
     this.resetSchedule(this.playBeat(next));
-    if (next !== now) this.callbacks.onPosition?.(next);
+    this.reportPosition(this.position);
   }
   setFollowRepeats(enabled: boolean): void {
     if (enabled === this.followRepeats) return;
@@ -564,7 +576,7 @@ export class ScorePlayer {
     const now = this.sourceBeat(this.currentBeat());
     this.followRepeats = enabled;
     this.resetSchedule(this.playBeat(now));
-    this.callbacks.onPosition?.(now);
+    this.reportPosition(this.position);
   }
   setMetronome(enabled: boolean): void {
     if (enabled === this.metronome) return;

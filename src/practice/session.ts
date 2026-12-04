@@ -10,6 +10,8 @@ export type PracticeSession = {
   loopStart: number;
   loopEnd: number;
   position: number;
+  /** Played beat that distinguishes repeat passes at the same source position. */
+  performancePosition?: number;
   followRepeats: boolean;
   countIn: boolean;
   /** Optional for older typed callers; sanitization always materializes a fresh map. */
@@ -50,6 +52,7 @@ export const LEGACY_RECENT_KEY = 'scorecraft.recent.v1';
 export const LEGACY_SETTINGS_KEY = 'scorecraft.practice.v1';
 export const MAX_DOCUMENTS = 4;
 export const MAX_XML_CHARS = 350_000;
+const MAX_STORED_BEATS = 1e9;
 
 const INSTRUMENT_IDS = new Set([
   'piano-bright',
@@ -149,6 +152,9 @@ export function sanitizeSession(value: unknown, bounds: SessionBounds): Practice
     typeof raw?.position === 'number' && Number.isFinite(raw.position)
       ? Math.max(0, Math.min(maxBeats, raw.position))
       : 0;
+  // Repeats may extend past totalBeats. Only the player knows the actual performance map.
+  const played = raw?.performancePosition;
+  const hasPlayedBeat = typeof played === 'number' && played >= 0 && played <= MAX_STORED_BEATS;
 
   // Follow repeats: defaults true, strictly false only when explicitly false
   const followRepeats = raw?.followRepeats === false ? false : true;
@@ -166,6 +172,7 @@ export function sanitizeSession(value: unknown, bounds: SessionBounds): Practice
     loopStart,
     loopEnd,
     position,
+    ...(hasPlayedBeat ? { performancePosition: played } : {}),
     followRepeats,
     countIn,
     partInstruments,
@@ -211,7 +218,7 @@ function deriveStorageBounds(rawSession: unknown): SessionBounds {
   }
   return {
     tempo: typeof session?.tempo === 'number' && Number.isFinite(session.tempo) ? session.tempo : 88,
-    totalBeats: 1e9,
+    totalBeats: MAX_STORED_BEATS,
     measureCount: 100_000,
     partIds,
   };

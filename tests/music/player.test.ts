@@ -130,6 +130,34 @@ const score: Score = {
   ],
 };
 
+test('resume uses only a matching repeat-pass hint; manual seeks and practice loops use the written beat', () => {
+  const positions: [number, number | undefined][] = [];
+  const player = new ScorePlayer({ onPosition: (beat, played) => positions.push([beat, played]) });
+  player.load({
+    ...score,
+    playback: {
+      expanded: true,
+      totalBeats: 16,
+      segments: [
+        { sourceStart: 0, sourceEnd: 8, playStart: 0 },
+        { sourceStart: 0, sourceEnd: 8, playStart: 8 },
+      ],
+    },
+  });
+  player.seek(2.25, 10.25);
+  assert.deepEqual(positions.at(-1), [2.25, 10.25]);
+  for (const hint of [undefined, -2, 9, 17, NaN]) {
+    player.seek(2.25, hint);
+    assert.deepEqual(positions.at(-1), [2.25, undefined]);
+  }
+  player.seek(2.25, 10.25);
+  player.setLoop(0, 8, true);
+  assert.deepEqual(positions.at(-1), [2.25, undefined]);
+  player.seek(2.25, 10.25);
+  assert.deepEqual(positions.at(-1), [2.25, undefined]);
+  player.dispose();
+});
+
 test('player supports mute, transpose, seek sustain, pause and disposal using Web Audio API', async () => {
   const old = globalThis.AudioContext;
   globalThis.AudioContext = FakeContext as unknown as typeof AudioContext;
