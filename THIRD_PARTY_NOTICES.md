@@ -43,7 +43,7 @@ Each runtime retains its `legal` directory, including `LICENSE`, `ASSEMBLY_EXCEP
 
 ## Electron and bundled npm code
 
-Electron 44.11.6 is MIT-licensed.[6] Electron's own license and the Chromium third-party notices remain at these electron-builder locations:
+Electron 45.6.1 is MIT-licensed.[6] Electron's own license and the Chromium third-party notices remain at these electron-builder locations:
 
 - macOS: `Contents/Resources/LICENSE.electron.txt` and `Contents/Resources/LICENSES.chromium.html`.
 - Windows and Linux: `LICENSE.electron.txt` and `LICENSES.chromium.html` beside the executable.
@@ -66,7 +66,7 @@ This notice index and the local validators do not certify legal compliance. They
 [2] https://raw.githubusercontent.com/Audiveris/audiveris/5.11.0/LICENSE
 [3] https://www.gnu.org/licenses/agpl-3.0.txt
 [4] https://raw.githubusercontent.com/tesseract-ocr/tessdata/ced78752cc61322fb554c280d13360b35b8684e4/LICENSE
-[6] https://raw.githubusercontent.com/electron/electron/v44.11.6/LICENSE
+[6] https://raw.githubusercontent.com/electron/electron/v45.6.1/LICENSE
 [7] https://api.github.com/repos/Audiveris/audiveris/git/ref/tags/5.11.0
 [10] https://repo1.maven.org/maven2/com/itextpdf/itextpdf/5.5.13.2/itextpdf-5.5.13.2.pom
 [12] https://download.java.net/media/jai/builds/release/1_1_3/DISTRIBUTIONREADME-jai.txt

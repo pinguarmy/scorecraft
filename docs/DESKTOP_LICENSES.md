@@ -52,7 +52,7 @@ The full runtime remains intact except for the added `SCORECRAFT-SOURCE.txt` dir
 
 ### Electron and npm packages
 
-Electron 44.11.6 is MIT-licensed.[6] electron-builder retains `LICENSE.electron.txt` and `LICENSES.chromium.html` in the packaged app. The notices validator checks those actual files after packaging and before signing.
+Electron 45.6.1 is MIT-licensed.[6] electron-builder retains `LICENSE.electron.txt` and `LICENSES.chromium.html` in the packaged app. The notices validator checks those actual files after packaging and before signing.
 
 The main process is bundled by esbuild. Its npm notice inventory comes from the metafile's real `node_modules` inputs, not from the development dependency tree. Browser code is built separately by Vite; `public/licenses/score-rendering.txt` is its authoritative inventory for OpenSheetMusicDisplay, VexFlow, Gonville outlines and browser-side transitive packages. The MIT, BSD, ISC, Apache-2.0, zlib and Blue Oak licenses used by these packages require notices, not a general npm source mirror.
 
@@ -153,7 +153,7 @@ If any step fails, the public release is blocked on the missing or mismatched ar
 [2] https://raw.githubusercontent.com/Audiveris/audiveris/5.11.0/LICENSE
 [3] https://www.gnu.org/licenses/agpl-3.0.txt
 [4] https://raw.githubusercontent.com/tesseract-ocr/tessdata/ced78752cc61322fb554c280d13360b35b8684e4/LICENSE
-[6] https://raw.githubusercontent.com/electron/electron/v44.11.6/LICENSE
+[6] https://raw.githubusercontent.com/electron/electron/v45.6.1/LICENSE
 [7] https://api.github.com/repos/Audiveris/audiveris/git/ref/tags/5.11.0
 [10] https://repo1.maven.org/maven2/com/itextpdf/itextpdf/5.5.13.2/itextpdf-5.5.13.2.pom
 [11] https://download.java.net/media/jai/builds/release/1_1_3/LICENSE-jai.txt
