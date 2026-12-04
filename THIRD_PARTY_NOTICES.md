@@ -7,7 +7,7 @@ ScoreCraft is licensed under AGPL-3.0-or-later. The desktop application also dis
 The release page that offers a ScoreCraft desktop binary must also offer these source downloads, at no additional charge:
 
 - `scorecraft-source.zip`: the source and build scripts for the ScoreCraft binary.
-- `ScoreCraft-0.7.0-omr-nonjvm-sources.zip`: Audiveris and the copyleft Java dependencies, plus the repackaging recipe.
+- `ScoreCraft-<version>-omr-nonjvm-sources.zip`, where `<version>` is the ScoreCraft release version: Audiveris and the copyleft Java dependencies, plus the repackaging recipe.
 - `ScoreCraft-Temurin-25.0.3+9-corresponding-source.tar.gz`: the macOS and Linux JVM source and build material.
 - `ScoreCraft-Microsoft-OpenJDK-25.0.3+9-corresponding-source.tar.gz`: the Windows JVM source and build material.
 

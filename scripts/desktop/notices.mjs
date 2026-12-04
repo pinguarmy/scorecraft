@@ -23,7 +23,7 @@ const remoteNotices = {
   epl1: { url: 'https://www.eclipse.org/legal/epl-v10.html', file: 'EPL-1.0.html' },
   epl2: { url: 'https://www.eclipse.org/legal/epl-v20.html', file: 'EPL-2.0.html' },
   oracle: { url: 'https://oss.oracle.com/licenses/CDDL+GPL-1.1', file: 'CDDL-1.1-or-GPL-2.0-CE.txt' },
-  edl: { url: 'https://www.eclipse.org/org/documents/edl-v10.php', file: 'EDL-1.0.html' },
+  edl: { url: 'https://www.eclipse.org/org/documents/edl-v10/EDL-1.0.txt', file: 'EDL-1.0.txt' },
   apfloat: { url: 'https://raw.githubusercontent.com/mtommila/apfloat/1.10.1/license.txt', file: 'apfloat-MIT.txt' },
   javacpp: {
     url: 'https://raw.githubusercontent.com/bytedeco/javacpp/1.5.13/LICENSE.txt',
@@ -45,7 +45,11 @@ const remoteNotices = {
     url: 'https://raw.githubusercontent.com/hub4j/github-api/github-api-1.330/LICENSE.txt',
     file: 'GitHub-API-MIT.txt',
   },
-  ccby25: { url: 'https://creativecommons.org/licenses/by/2.5/legalcode', file: 'CC-BY-2.5.html' },
+  // creativecommons.org shows the 2.5 legal code only inside its site page; this is CC's original standalone file.
+  ccby25: {
+    url: 'https://raw.githubusercontent.com/creativecommons/cc-legal-tools-data/87fb28123b520fbdc5fcd484add6e853370022c0/legacy/legalcode/by_2.5.html',
+    file: 'CC-BY-2.5.html',
+  },
   jaiLicense: {
     url: 'https://download.java.net/media/jai/builds/release/1_1_3/LICENSE-jai.txt',
     file: 'JAI-LICENSE.txt',
@@ -98,9 +102,9 @@ const expectedNoticeHashes = {
   'Apache-2.0.txt': 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
   'Audiveris-AGPL-3.0.txt': '76a97c878c9c7a8321bb395c2b44d3fe2f8d81314d219b20138ed0e2dddd5182',
   'BSAF-copyright.txt': 'f9cd617f6bfb6ee62ab9449865d3a99cb58b550faf3cb4ca203abf2bf220b3ee',
-  'CC-BY-2.5.html': '5a43b3522e36ca32e0103174f35bf5fe9e0e646bc687754eb24c4f074308a1a1',
+  'CC-BY-2.5.html': '7d9dd741a629ecd106d847eee3bf9c9fb856d28e55a9a1b0caa422984d9d90db',
   'CDDL-1.1-or-GPL-2.0-CE.txt': '9622cd4b5992f4de5014fba23d272ecb4dac6333923a267c5885f2f75cda5ee1',
-  'EDL-1.0.html': 'a10b9c840ebe610e9dd590bbdca1d29f6a5eee1c985abd2f9a7f6206174a0015',
+  'EDL-1.0.txt': 'eef5f93e13632786895283e3dfd415e552b780b0588e62d100c91dd83d5843b3',
   'EPL-1.0.html': 'a40741b59364cc49449255e9b9bfe1fcfe6a2e7ab4d37ca89db3bacbfb14e9d2',
   'EPL-2.0.html': '928c4a6af7e9cf82589e560f98ffbb6ade7385b59fec8cb4ef36a6bb91cf7018',
   'GPL-3.0.txt': '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986',

@@ -11,10 +11,10 @@ Open <http://127.0.0.1:4380>. The [architecture guide](docs/ARCHITECTURE.md) exp
 
 ## Before you submit a change
 
-Run `npm run check`. It checks TypeScript types, runs ESLint, executes the music, server and practice tests, then compares `source-files.txt` with the Git index. Run `npm run format:check` separately to check Prettier formatting. Keep formatting changes to files you touched.
+Run `npm run check`. It checks TypeScript types, runs ESLint, executes the music, server and practice tests, then checks that the source archive file list has no private paths. Run `npm run format:check` separately to check Prettier formatting. Keep formatting changes to files you touched.
 
 - For a bug fix, start with a test that reproduces the bug. For a new behavior, add a test for what the user should see or hear.
-- If you change the interface or a server endpoint, run the relevant browser tests. Keep English and Chinese UI text in sync. Imported titles, part names and lyrics belong to the score; don't translate them as interface text.
+- If you change the interface or a server endpoint, run the relevant browser tests. Before adding or moving a control, read the [interface rules](docs/UI.md): each control has one home. Keep English and Chinese UI text in sync. Imported titles, part names and lyrics belong to the score; don't translate them as interface text.
 - Document changes users will notice in the README or `docs/`. Record the source and license of new dependencies, scores or recordings in [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Which tests to run
@@ -34,11 +34,6 @@ By default, Playwright starts `npm start` on port 4382 (`SCORECRAFT_E2E_PORT`) a
 
 ## Keep the source archive public
 
-`npm run package:source` creates `.data/source.zip` from [source-files.txt](source-files.txt). Never stage private scores, scan originals, credentials, logs, caches or local build output. After adding, deleting or renaming public project files, stage those changes and run:
+`npm run package:source` creates `.data/source.zip` from the files tracked by Git (`git ls-files`). Never commit private scores, scan originals, credentials, logs, caches or local build output. The archive reads files from your working tree, so it refuses to build while tracked files have uncommitted changes; commit them first, or pass `-- --allow-dirty` for a local test archive. The file list is written into the archive as `source-files.txt`, and an extracted archive uses that list to package itself again. `npm run check:manifest` confirms that the list can be generated and contains no `.data/`, `evidence/` or `.env` files.
 
-```sh
-npm run check:manifest -- --write
-npm run check:manifest
-```
-
-Review and commit the updated file list with your changes. Outside a Git checkout, such as an extracted source archive, the manifest comparison is skipped. Desktop releases also need matching source packages for bundled third-party tools; see the [redistribution guide](docs/DESKTOP_LICENSES.md).
+Desktop releases also need matching source packages for bundled third-party tools; see the [redistribution guide](docs/DESKTOP_LICENSES.md).
