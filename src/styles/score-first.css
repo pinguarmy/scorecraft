@@ -187,12 +187,6 @@
   text-underline-offset: 3px;
 }
 
-.score-first .paper-meta {
-  padding: 8px 16px;
-  color: var(--text-quiet);
-  font-size: 11px;
-  letter-spacing: 0.3px;
-}
 .score-first .passage-bar {
   padding-block: 4px;
 }
@@ -288,7 +282,6 @@
   .score-first .return-library-button {
     display: none;
   }
-  .score-first .paper-meta,
   .score-first .passage-bar {
     padding-inline: 10px;
   }

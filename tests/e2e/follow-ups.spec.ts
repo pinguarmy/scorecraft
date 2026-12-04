@@ -12,7 +12,7 @@ async function openDemo(page: Page) {
 test('tempo and loop fields keep what is typed and settle it on Enter or leaving the field', async ({ page }) => {
   await openDemo(page);
   const tempo = page.getByRole('spinbutton', { name: 'Tempo', exact: true });
-  const paperMeta = page.locator('.paper-meta');
+  const slider = page.getByLabel('Adjust tempo');
   await expect(tempo).toHaveValue('88');
 
   // Clearing the field and typing 1, 2, 0 must not snap to 20 on the way to 120.
@@ -22,11 +22,11 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   await expect(tempo).toHaveValue('');
   await tempo.pressSequentially('1');
   await expect(tempo).toHaveValue('1');
-  await expect(paperMeta).toContainText('88 BPM');
+  await expect(slider).toHaveValue('88');
   await tempo.pressSequentially('20');
   await expect(tempo).toHaveValue('120');
   // A complete, valid value takes effect while typing (existing specs rely on fill() alone).
-  await expect(paperMeta).toContainText('120 BPM');
+  await expect(slider).toHaveValue('120');
   await tempo.press('Enter');
   await expect(tempo).toHaveValue('120');
   await expect(page.locator('#tempo-error')).toHaveCount(0);
@@ -34,10 +34,10 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   // Out of range: kept while typing, clamped with a hint on Enter.
   await tempo.fill('450');
   await expect(tempo).toHaveValue('450');
-  await expect(paperMeta).toContainText('120 BPM');
+  await expect(slider).toHaveValue('120');
   await tempo.press('Enter');
   await expect(tempo).toHaveValue('400');
-  await expect(paperMeta).toContainText('400 BPM');
+  await expect(slider).toHaveValue('400');
   await expect(page.getByRole('alert').filter({ hasText: 'Changed to 400.' })).toBeVisible();
   await expect(tempo).toHaveAttribute('aria-invalid', 'true');
 
@@ -231,7 +231,6 @@ test('a field that was focused but not edited follows outside changes and never 
   await openDemo(page);
   const tempo = page.getByRole('spinbutton', { name: 'Tempo', exact: true });
   const slider = page.getByLabel('Adjust tempo');
-  const paperMeta = page.locator('.paper-meta');
   await expect(tempo).toHaveValue('88');
 
   // Focus the field without typing, then change the tempo from elsewhere while it still has focus.
@@ -243,14 +242,12 @@ test('a field that was focused but not edited follows outside changes and never 
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await expect(tempo).toBeFocused();
-  await expect(paperMeta).toContainText('100 BPM');
   await expect(tempo).toHaveValue('100');
 
   // Leaving the field must not commit the text it showed before the change.
   await tempo.blur();
   await expect(tempo).toHaveValue('100');
   await expect(slider).toHaveValue('100');
-  await expect(paperMeta).toContainText('100 BPM');
 });
 
 test('a hint that appears on leaving a field does not swallow the click that caused it', async ({ page }) => {

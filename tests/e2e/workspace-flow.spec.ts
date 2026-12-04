@@ -9,6 +9,7 @@ import {
   ensurePlaybackOptions,
   ensureSampleScores,
   ensureScoreOptions,
+  openTempoPresets,
   openMobileSheet,
   closeMobileSheet,
 } from './helpers/workspace';
@@ -83,8 +84,9 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(loopToggle).toHaveAttribute('aria-pressed', 'true');
 
     // Tempo presets: fixture defaults to 100 BPM base tempo -> 75% is 75 BPM, 100% recovers 100 BPM
-    const tempo75 = practicePanel.getByRole('button', { name: /75%/ });
-    const tempo100 = practicePanel.getByRole('button', { name: 'Restore base tempo', exact: true });
+    const transport = await openTempoPresets(page);
+    const tempo75 = transport.getByRole('button', { name: /75%/ });
+    const tempo100 = transport.getByRole('button', { name: 'Restore base tempo', exact: true });
     await expect(tempo75).toBeVisible();
     await expect(tempo100).toBeVisible();
     await tempo75.click();
@@ -92,6 +94,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(tempoInput).toBeVisible();
     await expect(tempoInput).toHaveValue('75');
 
+    await openTempoPresets(page);
     await tempo100.click();
     await expect(tempoInput).toHaveValue('100');
 

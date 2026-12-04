@@ -62,8 +62,7 @@
     box-shadow: none;
     background: white;
   }
-  .score-paper:after,
-  .paper-meta {
+  .score-paper:after {
     display: none;
   }
   .score-view,

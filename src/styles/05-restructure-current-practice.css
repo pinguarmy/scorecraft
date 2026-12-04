@@ -12,13 +12,6 @@
 .current-practice .section-heading h2 {
   font-size: 14px;
 }
-.current-practice .tempo-presets {
-  padding: 4px 0 8px;
-  gap: 6px;
-}
-.current-practice .tempo-presets small {
-  display: none; /* keep high frequency practice area tight */
-}
 .current-practice .segment-settings,
 .current-practice .transpose-settings {
   padding: 8px 0;

@@ -12,7 +12,7 @@ import type { PracticeSession, RecentDocument } from './practice/session';
 import { buildLibraryItems, displaySource, savedPracticePreview } from './app/library-items';
 import type { LibraryItem, ResumeTarget } from './app/library-items';
 import { configurePlayer } from './app/player-config';
-import { measureIndexAt, practiceSummary, scoreBounds, tempoPresets } from './app/score-helpers';
+import { measureIndexAt, practiceSummary, scoreBounds } from './app/score-helpers';
 import type { ActiveDocument, Notice, Original, RetryablePdf } from './app/types';
 import { useDocumentLibrary } from './app/useDocumentLibrary';
 import { useHealth } from './app/useHealth';
@@ -398,7 +398,6 @@ export default function App() {
         : undefined,
   };
   const summary = practiceSummary({ score, solo, muted, loop, loopStart, loopEnd, transpose });
-  const { baseTempo, slowTempo, fullTempo } = tempoPresets(score);
   const quickLoopLength = score ? Math.min(4, score.measures.length - currentMeasureIndex) : 0;
 
   return (
@@ -479,8 +478,6 @@ export default function App() {
           renderXml={renderXml}
           position={playback.position}
           playing={playback.playing}
-          tempo={tempo}
-          transpose={transpose}
           currentMeasureIndex={currentMeasureIndex}
           followMode={practice.followMode}
           onFollowModeChange={practice.setFollowMode}
@@ -550,9 +547,6 @@ export default function App() {
                 score={score}
                 practice={practice}
                 jump={jump}
-                baseTempo={baseTempo}
-                slowTempo={slowTempo}
-                fullTempo={fullTempo}
                 quickLoopLength={quickLoopLength}
                 onPracticeCurrentSegment={practiceCurrentSegment}
               />

@@ -56,9 +56,8 @@ for (const language of ['en', 'zh-CN'] as const) {
     await ensurePlaybackOptions(page);
     const samples = [
       '.tempo-control > div > span',
-      '.tempo-control > label',
+      '.tempo-menu-trigger',
       '.timeline-labels > span',
-      '.paper-meta > span',
       '.score-options > summary',
       '.score-source',
       '.loop-range label',
@@ -83,7 +82,7 @@ for (const language of ['en', 'zh-CN'] as const) {
   test(`narrow ${language}: the tools sheet labels keep 4.5:1 and focus stays visible`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openSample(page, language);
-    for (const selector of ['.tempo-control > label', '.tempo-control > div > span', '.timeline-labels > span']) {
+    for (const selector of ['.tempo-menu-trigger', '.tempo-control > div > span', '.timeline-labels > span']) {
       expect(await ratioOf(page, selector), selector).toBeGreaterThanOrEqual(4.5);
     }
     const names = copy[language];

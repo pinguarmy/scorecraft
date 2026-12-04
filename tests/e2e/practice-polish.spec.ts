@@ -5,6 +5,7 @@ import {
   ensurePlaybackOptions,
   ensureSampleScores,
   ensureScoreOptions,
+  openTempoPresets,
 } from './helpers/workspace';
 const out = 'evidence/v0.6.2';
 async function demo(page: Page) {
@@ -58,8 +59,10 @@ test('precise jump and relative speed controls preserve source position and list
   await page.getByRole('button', { name: 'Go', exact: true }).click();
   await expect(page.locator('.score-render-host')).toHaveAttribute('data-source-measure', '6');
   const position = await page.getByLabel('Playback position', { exact: true }).inputValue();
+  await openTempoPresets(page);
   await page.getByRole('button', { name: 'Slow to 75% of base tempo', exact: true }).click();
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('66');
+  await openTempoPresets(page);
   await page.getByRole('button', { name: 'Restore base tempo', exact: true }).click();
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('88');
   await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue(position);

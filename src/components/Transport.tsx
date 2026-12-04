@@ -6,6 +6,7 @@ import { TOOLS_PANEL_ID } from '../app/useMobileTools';
 import type { ToolsSection } from '../app/useMobileTools';
 import type { PracticePlayer } from '../app/usePracticePlayer';
 import { useNumberField } from '../app/useNumberField';
+import { tempoPresets } from '../app/score-helpers';
 import { Icon } from './Icon';
 import '../styles/simple-practice.css';
 
@@ -38,6 +39,10 @@ function countLabel(remaining: number) {
 export function Transport(props: Props) {
   const { score, playback, currentMeasureIndex, tempo } = props;
   const { position, playing, audioState, audioMessage, countInRemaining, countInCancelled } = playback;
+  const tempoLabel = t(score?.measures[0]?.tempo !== undefined ? 'Starting tempo' : 'Tempo');
+  const { baseTempo, slowTempo, fullTempo } = tempoPresets(score);
+  const slowIsExact = slowTempo === baseTempo * 0.75;
+  const fullIsExact = fullTempo === baseTempo;
   const tempoField = useNumberField({
     value: tempo,
     min: TEMPO_MIN,
@@ -136,10 +141,53 @@ export function Transport(props: Props) {
             </button>
           </div>
           <div className="tempo-control">
-            <label htmlFor="tempo">{t(score?.measures[0]?.tempo !== undefined ? 'Starting tempo' : 'Tempo')}</label>
+            <button
+              type="button"
+              className="tempo-menu-trigger"
+              popoverTarget="tempo-presets"
+              aria-label={t('Tempo presets')}
+            >
+              {tempoLabel} <span aria-hidden="true">▾</span>
+            </button>
+            <section popover="auto" id="tempo-presets" aria-label={t('Tempo presets')}>
+              <span
+                title={t(
+                  'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.',
+                )}
+              >
+                {t('Base tempo: {tempo} BPM', { tempo: baseTempo })}
+              </span>
+              <div>
+                <button
+                  className="button quiet"
+                  popoverTarget="tempo-presets"
+                  popoverTargetAction="hide"
+                  aria-label={
+                    slowIsExact ? t('Slow to 75% of base tempo') : t('Set tempo to {tempo} BPM', { tempo: slowTempo })
+                  }
+                  title={`${slowTempo} BPM`}
+                  onClick={() => props.onTempoChange(slowTempo)}
+                >
+                  {slowIsExact ? '75%' : `${slowTempo} BPM`}
+                </button>
+                <button
+                  className="button quiet"
+                  popoverTarget="tempo-presets"
+                  popoverTargetAction="hide"
+                  aria-label={
+                    fullIsExact ? t('Restore base tempo') : t('Set tempo to {tempo} BPM', { tempo: fullTempo })
+                  }
+                  title={`${fullTempo} BPM`}
+                  onClick={() => props.onTempoChange(fullTempo)}
+                >
+                  {fullIsExact ? '100%' : `${fullTempo} BPM`}
+                </button>
+              </div>
+            </section>
             <div>
               <input
                 id="tempo"
+                aria-label={tempoLabel}
                 type="number"
                 min={TEMPO_MIN}
                 max={TEMPO_MAX}

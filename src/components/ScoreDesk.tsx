@@ -4,7 +4,6 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { t as sizeText } from '../i18n/catalogs/library-size';
 import type { Score } from '../music';
-import { effectiveTempo } from '../music/tempo';
 import type { LibrarySaveState } from '../practice/library';
 import { formatMiB } from '../practice/library-size';
 import type { PdfPageRange } from '../api/scorecraft';
@@ -36,8 +35,6 @@ type Props = {
   renderXml: string;
   position: number;
   playing: boolean;
-  tempo: number;
-  transpose: number;
   currentMeasureIndex: number;
   followMode: FollowMode;
   onFollowModeChange: (mode: FollowMode) => void;
@@ -71,11 +68,6 @@ type Props = {
 /** The score, its metadata, and controls for viewing it alongside the original. */
 export function ScoreDesk(props: Props) {
   const { score, original, reviewWarningCount } = props;
-  const writtenTempo = score?.measures[props.currentMeasureIndex]?.tempo;
-  const barTempo =
-    score && writtenTempo !== undefined
-      ? Number(effectiveTempo(writtenTempo, score.tempo, props.tempo).toFixed(2))
-      : props.tempo;
   const showReview = !!original || reviewWarningCount > 0;
   const noticeRef = useRef<HTMLDivElement>(null);
   const failedPdf = props.notice?.failedPdf;
@@ -85,11 +77,6 @@ export function ScoreDesk(props: Props) {
     const notice = noticeRef.current;
     notice?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [failedPdf, score]);
-  const keyLabel = props.transpose
-    ? t(Math.abs(props.transpose) === 1 ? '{amount} semitone' : '{amount} semitones', {
-        amount: `${props.transpose > 0 ? '+' : ''}${props.transpose}`,
-      })
-    : t('Original key');
   return (
     <main
       id="score-desk"
@@ -214,15 +201,6 @@ export function ScoreDesk(props: Props) {
       {!score && original && <OriginalPreview original={original} originalRef={props.originalRef} />}
       {score ? (
         <div className="score-paper has-score">
-          <div className="paper-meta">
-            <span>
-              {t('Measures: {measures} · Parts: {parts}', {
-                measures: score.measures.length,
-                parts: score.parts.length,
-              })}
-            </span>
-            <span>{`${keyLabel} · ${barTempo} BPM`}</span>
-          </div>
           <Suspense
             fallback={
               <div className="score-render-message" role="status">
