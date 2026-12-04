@@ -9,30 +9,16 @@ type Props = {
   score: Score | null;
   practice: PracticeSettings;
   jump: MeasureJump;
-  baseTempo: number;
-  slowTempo: number;
-  fullTempo: number;
   quickLoopLength: number;
   onPracticeCurrentSegment: () => void;
 };
 
-export function CurrentPracticePanel({
-  score,
-  practice,
-  jump,
-  baseTempo,
-  slowTempo,
-  fullTempo,
-  quickLoopLength,
-  onPracticeCurrentSegment,
-}: Props) {
+export function CurrentPracticePanel({ score, practice, jump, quickLoopLength, onPracticeCurrentSegment }: Props) {
   const { loop, loopStart, loopEnd, transpose, metronome, countIn, muted, solo, followRepeats } = practice;
   // Solo overrides saved mutes in playback and exports; the panel says so and leaves the mutes untouched.
   const soloPart = score?.parts.find((part) => part.id === solo) ?? null;
   const measureCount = score?.measures.length || 1;
   const quickMeasureCount = quickLoopLength || 4;
-  const slowIsExact = slowTempo === baseTempo * 0.75;
-  const fullIsExact = fullTempo === baseTempo;
   const startField = useNumberField({
     value: loopStart,
     min: 1,
@@ -75,35 +61,6 @@ export function CurrentPracticePanel({
       aria-label={t('Current practice')}
       tabIndex={-1}
     >
-      <div className="tempo-presets">
-        <span
-          title={t(
-            'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.',
-          )}
-        >
-          {t('Base tempo: {tempo} BPM', { tempo: baseTempo })}
-        </span>
-        <button
-          className="button quiet"
-          aria-label={
-            slowIsExact ? t('Slow to 75% of base tempo') : t('Set tempo to {tempo} BPM', { tempo: slowTempo })
-          }
-          title={`${slowTempo} BPM`}
-          disabled={!score}
-          onClick={() => practice.setTempo(slowTempo)}
-        >
-          {slowIsExact ? '75%' : `${slowTempo} BPM`}
-        </button>
-        <button
-          className="button quiet"
-          aria-label={fullIsExact ? t('Restore base tempo') : t('Set tempo to {tempo} BPM', { tempo: fullTempo })}
-          title={`${fullTempo} BPM`}
-          disabled={!score}
-          onClick={() => practice.setTempo(fullTempo)}
-        >
-          {fullIsExact ? '100%' : `${fullTempo} BPM`}
-        </button>
-      </div>
       <button
         className="button quiet full-width quick-loop-button"
         disabled={!score}

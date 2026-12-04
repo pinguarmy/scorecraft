@@ -8,6 +8,7 @@ export const t = createTranslator({
   'Count-in': '预备拍',
   'Transpose {amount}': '移调 {amount}',
   'Base tempo: {tempo} BPM': '基准速度 {tempo} BPM',
+  'Tempo presets': '速度预设',
   'Slow to 75% of base tempo': '放慢至基准速度75%',
   'Restore base tempo': '恢复基准速度',
   'Set tempo to {tempo} BPM': '将速度设为 {tempo} BPM',

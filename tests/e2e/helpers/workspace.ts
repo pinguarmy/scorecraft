@@ -24,6 +24,12 @@ export async function ensurePlaybackOptions(page: Page): Promise<Locator> {
   return openDisclosure(page.locator('details.options-group'));
 }
 
+export async function openTempoPresets(page: Page, name = 'Tempo presets'): Promise<Locator> {
+  const transport = page.locator('section.transport');
+  await transport.getByRole('button', { name, exact: true }).click();
+  return transport;
+}
+
 /**
  * Opens the sound settings.
  */

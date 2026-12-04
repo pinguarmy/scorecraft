@@ -12,7 +12,8 @@ The browser version can use a separately installed Audiveris. The desktop app in
 | [src/app/](../src/app) | Hooks for opening scores, library saves, playback, practice settings, corrections, instrumentation, exports, scan history and mobile panels. Pure helpers live alongside the hooks. |
 | [src/components/](../src/components) | The library sidebar, score, transport controls, scan history and tool panels. [ScoreView.tsx](../src/components/ScoreView.tsx) uses OpenSheetMusicDisplay to render SVG and keep the cursor aligned with the source score. |
 | [api/scorecraft.ts](../src/api/scorecraft.ts) | The interface to the local recognition service: health checks, scan jobs and recognition requests. |
-| [music/index.ts](../src/music/index.ts) | Reads MusicXML/MXL and parses pitches, durations, meter and staves. Expands ordinary repeats for playback without modifying the source. |
+| [src/i18n/](../src/i18n) | Selects the interface language. The `catalogs/` directory holds English and Simplified Chinese messages grouped by feature. |
+| [music/index.ts](../src/music/index.ts) | Reads MusicXML/MXL and parses pitches, durations, meter and staves. [repeats.ts](../src/music/repeats.ts) maps written measures to playback order, including paired first and second endings on a two-pass repeat. |
 | [practice/](../src/practice) | Validates practice sessions, queues library saves and keeps pending changes in a browser outbox. The server uses the same session validation. |
 | [src/styles/](../src/styles) | Stylesheets loaded by `index.css`. Their order matters because later rules can override earlier ones. |
 

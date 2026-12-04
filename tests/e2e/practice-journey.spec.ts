@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
+import { ensureMeasureControls, ensurePlaybackOptions, openTempoPresets } from './helpers/workspace';
 
 test('count-in points to the actual loop start before the first note', async ({ page }) => {
   await page.goto('/');
@@ -16,6 +16,7 @@ test('count-in points to the actual loop start before the first note', async ({ 
   await expect(position).toHaveValue('16');
   await expect(score).toHaveAttribute('data-source-measure', '5');
 
+  await openTempoPresets(page);
   await page.getByRole('button', { name: 'Slow to 75% of base tempo' }).click();
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('66');
   const leftHand = page.getByRole('button', { name: 'Solo Piano · Left hand' });

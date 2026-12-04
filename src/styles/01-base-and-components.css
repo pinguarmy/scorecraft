@@ -568,7 +568,6 @@ button svg {
   background: #f8f6ef;
   z-index: -1;
 }
-.paper-meta,
 .paper-footer {
   display: flex;
   align-items: center;
@@ -578,9 +577,6 @@ button svg {
   font-size: 8px;
   letter-spacing: 1.3px;
   padding: 18px 23px;
-}
-.paper-meta {
-  border-bottom: 1px solid #f0ede5;
 }
 .paper-footer {
   border-top: 1px solid #f0ede5;
@@ -1403,7 +1399,6 @@ html:has(.shortcut-dialog[open]) {
 .library-foot,
 .score-source,
 .score-heading p,
-.paper-meta,
 .paper-footer,
 .empty-score p,
 .empty-footnote,

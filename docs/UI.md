@@ -22,7 +22,7 @@ These are the homes for the states that already have duplicates. "Remove" lists 
 
 | State | Control home | Echo | Remove |
 | --- | --- | --- | --- |
-| Tempo | The number field and slider in `Transport`. The 75% and 100% preset buttons move here from `CurrentPracticePanel`. | — | The `paper-meta` line in `ScoreDesk`, including its key label and header BPM. |
+| Tempo | The number field, slider and preset menu in `Transport`. | — | — |
 | Loop | `PassageBar`, rendered by `ScoreView`. It holds **Select passage**, **Practice {count} measures from here** (the quick-loop button now in `CurrentPracticePanel`), **Edit range** and **× End loop**. | The practice summary in `Transport`, built by `score-helpers.ts`. | **End loop** in `Transport` and the loop toggle in `CurrentPracticePanel`. |
 | Loop range by number | **Edit range** in `PassageBar` opens the start and end fields now in the `measure-group` disclosure of `CurrentPracticePanel`. This is the only keyboard path to set a loop. Move it; don't delete it. | Practice summary in `Transport`. | The `measure-group` disclosure once its contents have moved. |
 | Follow written repeats, Jump to measure | **Playback options** in `CurrentPracticePanel`. Both move there from `measure-group`. | — | — |
