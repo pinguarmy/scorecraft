@@ -14,6 +14,13 @@ function git(root, args) {
   return run('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 });
 }
 
+function publicSourceList(origin, files) {
+  if (!files.length) throw new Error(`The source archive list from ${origin} is empty.`);
+  const found = files.filter((name) => /(^|\/)(\.data|evidence)(\/|$)|(^|\/)\.env/.test(name));
+  if (found.length) throw new Error(`The source archive list includes private paths:\n  ${found.join('\n  ')}`);
+  return { origin, files };
+}
+
 async function isRepositoryRoot(root) {
   try {
     const top = (await git(root, ['rev-parse', '--show-toplevel'])).stdout.trim();
@@ -41,9 +48,9 @@ export async function listSourceFiles(root, { requireClean = false } = {}) {
       }
     }
     // -z keeps unusual file names intact. Plain code-unit order keeps archives reproducible.
-    const files = (await git(root, ['ls-files', '-z'])).stdout.split('\0').filter(Boolean);
+    const files = (await git(root, ['ls-files', '--deduplicate', '-z'])).stdout.split('\0').filter(Boolean);
     files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    return { origin: 'git ls-files', files };
+    return publicSourceList('git ls-files', files);
   }
   let text;
   try {
@@ -54,5 +61,6 @@ export async function listSourceFiles(root, { requireClean = false } = {}) {
     });
   }
   const files = text.split(/\r?\n/).filter((line) => line && !line.startsWith('#'));
-  return { origin: MANIFEST_NAME, files };
+  if (new Set(files).size !== files.length) throw new Error(`Duplicate paths in ${MANIFEST_NAME}.`);
+  return publicSourceList(MANIFEST_NAME, files);
 }

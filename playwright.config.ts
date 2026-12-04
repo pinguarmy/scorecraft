@@ -16,8 +16,9 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   workers: 1,
-  // One retry in CI absorbs a timing blip; the CI summary lists tests that needed it.
+  // Retry for diagnostics, but keep any first-attempt failure red in CI.
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: Boolean(process.env.CI),
   reporter: [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'playwright-report/results.json' }]],
   ...(externalUrl
     ? {}
