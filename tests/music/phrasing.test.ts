@@ -32,6 +32,42 @@ test('explicit common dynamics have fixed fallback and sound dynamics takes prio
   assert.ok(unknown.warnings.some((warning) => warning.includes('fixed approximations')));
 });
 
+test('a sound in a later voice applies at its beat, but does not reattack a tie', async () => {
+  const xml = wrap(
+    n('C', '<tie type="start"/>') +
+      '<sound dynamics="80"/>' +
+      n('C', '<tie type="stop"/>') +
+      n('D') +
+      '<backup><duration>3</duration></backup>' +
+      dynamics('f', '<sound dynamics="40"/>') +
+      n('E', '', '2') +
+      n('F', '', '2'),
+  ).replace('</measure>', `</measure><measure>${n('G')}</measure>`);
+  const result = await readScore(xml);
+  assert.deepEqual(
+    result.parts[0].notes.map(({ midi, velocity, duration }) => [midi, velocity, duration]),
+    [
+      [60, 36, 2],
+      [62, 72, 1],
+      [64, 36, 1],
+      [65, 72, 1],
+      [67, 72, 1],
+    ],
+  );
+});
+
+test('a scoped or offset dynamic is not promoted to a part-wide beat change', async () => {
+  for (const scope of ['<staff>1</staff>', '<voice>2</voice>', '<offset>1</offset>']) {
+    const result = await readScore(
+      wrap(n() + '<backup><duration>1</duration></backup>' + dynamics('p', scope) + n('E', '', '2')),
+    );
+    assert.deepEqual(
+      result.parts[0].notes.map((note) => note.velocity),
+      [84, 48],
+    );
+  }
+});
+
 test('closed slur marks only continuous same-voice notes without changing onsets or durations', async () => {
   const xml = wrap(n('C', slur('start')) + n('D') + n('E', slur('stop')) + n('F'));
   const result = await readScore(xml);

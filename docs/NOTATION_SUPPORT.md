@@ -24,6 +24,8 @@ A part with staff-specific transposition, a mid-measure transposition change, oc
 
 The metronome and count-in use two dotted-quarter pulses in a full 6/8 measure, three in 9/8 and four in 12/8. At 120 quarter notes per minute, a 6/8 bar lasts 1.5 seconds and clicks twice, 0.75 seconds apart. This grouping changes the clicks, not the tempo or the length of a pickup. Other meters, including ambiguous ones, keep the quarter-note click.
 
+When dynamics apply to the whole part, all voices follow the mark at the beat where their notes start. For example, a change from *p* to *f* on the second beat leaves the first beat quiet in both voices. ScoreCraft uses fixed levels for *ppp* through *fff*, unless the same direction gives a numeric playback level. Staff-specific, voice-specific and offset markings do not have separate timing support.
+
 MIDI export writes explicit time signatures shared by all parts, including the click unit and changes at measure boundaries. Excerpts start with the signature active in the first selected measure. Expanded repeats restore the signature active at each return.
 
 MIDI uses one time signature at a time and cannot clear it once set. ScoreCraft omits the time-signature map if the exported passage includes conflicting or partially specified part meters, staff-specific meters, mid-measure changes, additive or composite signatures, free meter or unsupported number pairs. A wholly unspecified starting meter has no marker; an explicit change later can still be exported. ScoreCraft never writes a 4/4 marker just because the source gives no signature. MIDI editors may show their own default grid, and a pickup or irregular bar can still appear differently in that grid. These markers do not change note timing.

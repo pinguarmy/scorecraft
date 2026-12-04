@@ -881,6 +881,29 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
     return tracks;
   }
 
+  test('both voices export the part dynamics at their attack beats after a backup', async () => {
+    const direction = (symbol: string) =>
+      `<direction><direction-type><dynamics><${symbol}/></dynamics></direction-type></direction>`;
+    const note = (step: string, voice: number) =>
+      `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>${voice}</voice><type>quarter</type></note>`;
+    const score =
+      await readScore(`<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+      <part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>
+        ${direction('p')}${note('C', 1)}${direction('f')}${note('D', 1)}
+        <backup><duration>2</duration></backup>${note('E', 2)}${note('F', 2)}
+      </measure></part></score-partwise>`);
+    const attacks = parseMidiTrackEvents(exportMidi(score))[1].events.filter((event) => event.type === 0x90);
+    assert.deepEqual(
+      attacks.map(({ tick, data }) => [tick, ...data]),
+      [
+        [0, 60, 48],
+        [0, 64, 48],
+        [480, 62, 92],
+        [480, 65, 92],
+      ],
+    );
+  });
+
   test('rejects score when melodic parts exceed 15 channels', () => {
     // 16 melodic parts alternating registered instruments ('piano-bright', 'guitar-acoustic')
     const registeredInstruments: InstrumentId[] = [

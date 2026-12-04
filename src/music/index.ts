@@ -447,6 +447,10 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     children(partEl, 'measure').forEach((measureEl, measureIndex) => {
       instrumentInterval = intervalsByMeasure?.get(measureEl)?.semitones ?? instrumentInterval;
       const measureStart = measures[measureIndex].startBeat;
+      const incomingVelocity = velocity;
+      const firstNote = notes.length;
+      const dynamicMarks: { beat: number; velocity: number }[] = [];
+      let partWideDynamics = true;
       let cursor = 0;
       let extent = 0;
       let previousNoteStart = 0;
@@ -493,10 +497,21 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
           const dynamics: Record<string, number> = { ppp: 24, pp: 36, p: 48, mp: 60, mf: 76, f: 92, ff: 108, fff: 120 };
           const symbol = all(el, 'dynamics')
             .flatMap((element) => children(element))
-            .find((element) => element.tagName in dynamics);
-          if (dynamicSound)
-            velocity = Math.max(0, Math.min(127, Math.round(Number(dynamicSound.getAttribute('dynamics')) * 0.9)));
-          else if (symbol) velocity = dynamics[symbol.tagName];
+            .find((element) => Object.hasOwn(dynamics, element.tagName));
+          if (dynamicSound || symbol) {
+            velocity = dynamicSound
+              ? Math.max(0, Math.min(127, Math.round(Number(dynamicSound.getAttribute('dynamics')) * 0.9)))
+              : dynamics[symbol!.tagName];
+            dynamicMarks.push({ beat: measureStart + cursor, velocity });
+            // Keep the existing XML-order approximation when a mark has an explicit scope or offset.
+            if (
+              first(el, 'staff') ||
+              first(el, 'voice') ||
+              hasNonzeroOffset(el) ||
+              (dynamicSound && (hasNonzeroOffset(dynamicSound) || dynamicSound.hasAttribute('time-only')))
+            )
+              partWideDynamics = false;
+          }
           if (all(el, 'wedge').length) warn('Crescendos and diminuendos are not played.');
         } else if (el.tagName === 'note') {
           const noteId = `p${partIndex}-m${measureIndex}-n${noteIndex++}`;
@@ -575,7 +590,18 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             warn('Playback only partially supports ornaments, articulations and pedal effects.');
         }
       }
-      // All parts share the precomputed canonical measure start; overfull source notes remain intact.
+      if (partWideDynamics && dynamicMarks.length) {
+        // A backup can put the next voice's attacks (or markings) earlier than those already read.
+        dynamicMarks.sort((a, b) => a.beat - b.beat);
+        let mark = 0;
+        velocity = incomingVelocity;
+        for (const note of notes.slice(firstNote).sort((a, b) => a.beat - b.beat)) {
+          while (mark < dynamicMarks.length && dynamicMarks[mark].beat <= note.beat + 1e-7)
+            velocity = dynamicMarks[mark++].velocity;
+          note.velocity = velocity;
+        }
+        velocity = dynamicMarks[dynamicMarks.length - 1].velocity;
+      }
     });
     if (openTies.size) warn('A tie has no end. Check the original score.');
     const openSlurs = new Map<string, (typeof slurEvents)[number]>();
