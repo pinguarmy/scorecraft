@@ -174,6 +174,28 @@ test('sanitizeSession clamps tempo, bounds loop range, clamps position, and stri
   assert.equal(cleanValid.followRepeats, true, 'followRepeats defaults to true');
 });
 
+test('the played beat can exceed the written score length without changing the source position', async () => {
+  const bounds = { tempo: 100, totalBeats: 16, measureCount: 4, partIds: [] };
+  const session = sanitizeSession({ position: 4.25, performancePosition: 20.25 }, bounds);
+  const storage = new MemoryStorage();
+  const doc = { id: SHA_1, title: 'Repeat', composer: '', xml: '<xml/>', opened: 1, source: '', session };
+  assert.ok(saveDocuments(storage, upsertDocument([], doc)));
+  const [restored] = await loadDocuments(storage);
+  assert.equal(restored.session.position, 4.25);
+  assert.equal(restored.session.performancePosition, 20.25);
+  assert.equal(sanitizeSession({ performancePosition: 0 }, bounds).performancePosition, 0);
+});
+
+test('legacy and invalid played beats leave the source position as the only resume coordinate', () => {
+  const bounds = { tempo: 100, totalBeats: 16, measureCount: 4, partIds: [] };
+  const legacy = sanitizeSession({ position: 4.25 }, bounds);
+  assert.equal(legacy.position, 4.25);
+  assert.equal(Object.hasOwn(legacy, 'performancePosition'), false);
+  for (const performancePosition of [null, -3, '20.25', NaN, Infinity, Number.MAX_VALUE]) {
+    assert.deepEqual(sanitizeSession({ position: 4.25, performancePosition }, bounds), legacy);
+  }
+});
+
 test('upsertDocument replaces existing record by stable ID, moves to newest, and enforces MAX_DOCUMENTS limit', () => {
   const baseSession: PracticeSession = {
     tempo: 120,

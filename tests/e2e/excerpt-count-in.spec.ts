@@ -489,7 +489,7 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
   );
 });
 
-test('first and second endings sound in pass order while excerpts and MusicXML stay written', async ({ page }) => {
+async function openTwoEndings(page: Page) {
   const title = `Two endings ${Date.now()}`;
   const bar = (side: 'left' | 'right', marks: string) => `<barline location="${side}">${marks}</barline>`;
   const note = (step: string) =>
@@ -521,6 +521,40 @@ test('first and second endings sound in pass order while excerpts and MusicXML s
   await expect(page.locator('.score-heading h2')).toHaveText(title);
   await ensureSoundDetails(page);
   await page.getByLabel('Instrument for all parts').selectOption('synth-pad');
+  return xml;
+}
+
+async function synthPitches(page: Page) {
+  return (await events(page))
+    .filter((e) => e.type === 'sine')
+    .map((e) => Math.round(69 + 12 * Math.log2(e.frequency / 440)));
+}
+
+test('reopening in the second pass stays paused and plays toward the second ending', async ({ page }) => {
+  await openTwoEndings(page);
+  const position = page.getByLabel('Playback position', { exact: true });
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await play.click();
+  // Wait for the first ending, then the jump back; measure 2 alone would match either pass.
+  for (const measure of [4, 2]) {
+    await page.waitForFunction((n) => document.querySelector(`[aria-valuetext="Measure ${n} of 6"]`), measure);
+  }
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(position).toHaveAttribute('aria-valuetext', 'Measure 2 of 6');
+  await expect(page.locator('.library-save-status')).toHaveText('Saved to local library');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
+  await expect(position).toHaveAttribute('aria-valuetext', 'Measure 2 of 6');
+  await expect(play).toBeEnabled();
+  expect(await synthPitches(page)).toEqual([]);
+  await play.click();
+  await expect(position).toHaveAttribute('aria-valuetext', 'End of score');
+  expect(await synthPitches(page), 'shared D–E, second ending G, then final A').toEqual([62, 64, 67, 69]);
+});
+
+test('first and second endings sound in pass order while excerpts and MusicXML stay written', async ({ page }) => {
+  const xml = await openTwoEndings(page);
   const position = page.getByLabel('Playback position', { exact: true });
   const labels = await position.evaluateHandle((slider) => {
     const label = () => slider.getAttribute('aria-valuetext');
@@ -533,10 +567,7 @@ test('first and second endings sound in pass order while excerpts and MusicXML s
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(position).toHaveAttribute('aria-valuetext', 'End of score');
   const performed = [60, 62, 64, 65, 62, 64, 67, 69];
-  const notes = (await events(page))
-    .filter((e) => e.type === 'sine')
-    .map((e) => Math.round(69 + 12 * Math.log2(e.frequency / 440)));
-  expect.soft(notes, 'Web Audio oscillator pitches').toEqual(performed);
+  expect.soft(await synthPitches(page), 'Web Audio oscillator pitches').toEqual(performed);
   expect
     .soft(await labels.jsonValue(), 'source measures during playback')
     .toEqual([...[1, 2, 3, 4, 2, 3, 5, 6].map((n) => `Measure ${n} of 6`), 'End of score']);

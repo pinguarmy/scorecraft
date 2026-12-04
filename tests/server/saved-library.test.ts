@@ -83,7 +83,9 @@ test('850KB XML and fifth document persist with full practice session after app 
   const xml = '<score-partwise><!--' + 'x'.repeat(850000) + '--></score-partwise>';
   try {
     for (let n = 1; n <= 5; n++) {
-      const response = await put(f.base, document(n, n === 1 ? xml : '<score-partwise/>'));
+      const doc = document(n, n === 1 ? xml : '<score-partwise/>');
+      const session = n === 1 ? { ...doc.session, followRepeats: true, performancePosition: 89.5 } : doc.session;
+      const response = await put(f.base, { ...doc, session });
       assert.equal(response.status, 200);
       const result = await response.json();
       assert.equal(typeof result.updatedAt, 'number');
@@ -100,6 +102,7 @@ test('850KB XML and fifth document persist with full practice session after app 
     const loaded = await response.json();
     assert.equal(loaded.xml, xml);
     assert.equal(loaded.session.position, 57.5);
+    assert.equal(loaded.session.performancePosition, 89.5);
     assert.equal(loaded.session.tempo, 132);
     assert.equal(loaded.session.loopEnd, 18);
     assert.deepEqual(loaded.session.partInstruments, document().session.partInstruments);
@@ -120,7 +123,10 @@ test('session PATCH preserves exact XML and metadata, missing document is 404, c
     assert.equal((await patch(f.base, 1, { session: doc.session, opened: 200 })).status, 404);
     assert.equal((await put(f.base, doc, '?createOnly=1')).status, 200);
     assert.equal((await put(f.base, { ...doc, xml: '<changed/>' }, '?createOnly=1')).status, 409);
-    const result = await patch(f.base, 1, { session: { ...doc.session, position: 62.25, tempo: 144 }, opened: 500 });
+    const result = await patch(f.base, 1, {
+      session: { ...doc.session, position: 62.25, performancePosition: 94.25, followRepeats: true, tempo: 144 },
+      opened: 500,
+    });
     assert.equal(result.status, 200);
     const summary = await result.json();
     assert.equal(summary.xmlBytes, Buffer.byteLength(doc.xml));
@@ -129,16 +135,19 @@ test('session PATCH preserves exact XML and metadata, missing document is 404, c
     assert.equal(loaded.title, doc.title);
     assert.equal(loaded.opened, 500);
     assert.equal(loaded.session.position, 62.25);
+    assert.equal(loaded.session.performancePosition, 94.25);
     assert.equal(loaded.session.tempo, 144);
     const list = await fetch(`${f.base}/api/library`).then((r) => r.json());
     assert.deepEqual(list.documents[0].practicePreview, { tempo: 144, loop: { start: 2, end: 18 } });
     const first = patch(f.base, 1, { session: { ...doc.session, position: 65 }, opened: 600 });
-    const second = patch(f.base, 1, { session: { ...doc.session, position: 66 }, opened: 601 });
+    const second = patch(f.base, 1, {
+      session: { ...doc.session, position: 66, performancePosition: null },
+      opened: 601,
+    });
     assert((await Promise.all([first, second])).every((r) => r.status === 200));
-    assert.equal(
-      (await fetch(`${f.base}/api/library/${encodeURIComponent(doc.id)}`).then((r) => r.json())).session.position,
-      66,
-    );
+    const latest = await fetch(`${f.base}/api/library/${encodeURIComponent(doc.id)}`).then((r) => r.json());
+    assert.equal(latest.session.position, 66);
+    assert.equal(Object.hasOwn(latest.session, 'performancePosition'), false);
   } finally {
     await f.close();
   }

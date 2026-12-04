@@ -39,5 +39,5 @@ export function configurePlayer(p: ConfigurablePlayer | null, next: Score, sessi
     last ? last.startBeat + last.duration : next.totalBeats,
     session.loop,
   );
-  p.seek(session.position);
+  p.seek(session.position, session.performancePosition);
 }
