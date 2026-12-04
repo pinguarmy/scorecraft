@@ -62,8 +62,8 @@ export async function notarizeMacDmg(image) {
 
 export async function signDevelopmentApp(app) {
   // PRs never import certificates, discover a real identity, or submit a build to Apple.
-  const { signAsync } = await import('@electron/osx-sign');
-  await signAsync({
+  const { sign } = await import('@electron/osx-sign');
+  await sign({
     app,
     platform: 'darwin',
     identity: '-',
