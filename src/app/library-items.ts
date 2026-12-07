@@ -4,7 +4,7 @@ import type { ScanJob } from '../api/scorecraft';
 import type { LibrarySaveState, SavedDocumentMetadata } from '../practice/library';
 import type { PracticePreview, PracticeSession, RecentDocument } from '../practice/session';
 
-export type LibraryItemState = 'saved' | 'saving' | 'unsaved' | 'cached' | 'scan';
+export type LibraryItemState = 'saved' | 'saving' | 'unsaved' | 'cached' | 'scan' | 'scanning';
 
 export type LibraryItem = {
   id: string;
@@ -43,6 +43,9 @@ export const libraryItemStateLabels: Record<LibraryItemState, string> = {
   },
   get scan() {
     return t('Scan complete');
+  },
+  get scanning() {
+    return t('Scanning…');
   },
 };
 
@@ -83,7 +86,8 @@ export function libraryItemDetail(item: LibraryItem) {
 
 /**
  * For the same ID, a library entry takes precedence over browser history, and a live
- * snapshot over both. List completed scans only if no document represents them.
+ * snapshot over both. List completed scans only if no document represents them, and
+ * scans still in progress as items that cannot be opened yet.
  * Sort by most recently opened. Resolve fallback titles when read, even on memoized items.
  */
 export function buildLibraryItems(
@@ -140,6 +144,22 @@ export function buildLibraryItems(
     });
   }
   for (const job of scanJobs) {
+    // A scan still waiting or running is listed so a batch of dropped files shows up at once.
+    if (job.status === 'queued' || job.status === 'running') {
+      const id = 'job:' + job.id;
+      if (!items.has(id))
+        items.set(id, {
+          id,
+          get title() {
+            return scanDisplayName(job.originalName);
+          },
+          opened: new Date(job.createdAt).getTime(),
+          jobId: job.id,
+          state: 'scanning',
+          scan: job,
+        });
+      continue;
+    }
     if (
       job.status !== 'done' ||
       [...items.values()].some((item) => item.jobId === job.id || item.id === 'job:' + job.id)

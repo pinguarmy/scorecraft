@@ -35,6 +35,7 @@ export const t = createTranslator({
   Saving: '保存中',
   'Not saved': '未保存',
   'Recently cached': '最近缓存',
+  'Scanning…': '正在识别…',
   'Scan complete': '扫描已完成',
   'Untitled score': '未命名乐谱',
   'Archived scan': '历史扫描',
@@ -60,6 +61,13 @@ export const t = createTranslator({
   'Audiveris is reading the score. Complex pages can take a few minutes…':
     'Audiveris 正在识别，复杂谱页可能需要几分钟…',
   'Reading {name}…': '正在读取 {name}…',
+  '{name}: choose a MusicXML, MXL, PDF, PNG or JPEG file.': '{name}：请选择 MusicXML、MXL、PDF、PNG 或 JPEG 文件。',
+  '{name}: larger than the {limit} MB upload limit.': '{name}：超过 {limit} MB 的上传上限。',
+  'Scanning {count} files one at a time. Each score appears in My scores when it is ready.':
+    '正在逐个识别 {count} 个文件。每份乐谱识别完成后会出现在“我的乐谱”中。',
+  'Could not scan {names}. Failed scans stay in the scan archive under Library settings.':
+    '无法识别：{names}。失败的扫描保留在“谱库管理与导入帮助”的扫描档案中。',
+  'Imported {count} of {total} files into My scores.': '已将 {total} 个文件中的 {count} 个导入“我的乐谱”。',
   'MusicXML files must be 20 MB or smaller. Split the score and try again.':
     'MusicXML 文件上限为 20 MB。请先拆分乐谱。',
   'Choose a MusicXML, MXL, PDF, PNG or JPEG file.': '请选择 MusicXML、MXL、PDF、PNG 或 JPEG 文件。',

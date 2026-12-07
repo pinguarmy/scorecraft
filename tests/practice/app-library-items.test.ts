@@ -172,3 +172,22 @@ test('configurePlayer loads the score and applies the whole session before seeki
   ]);
   assert.doesNotThrow(() => configurePlayer(null, score, session));
 });
+
+test('scans still waiting or running are listed so every dropped file shows up', () => {
+  const waiting = jobC.replace('3', '5');
+  const items = buildLibraryItems([], [], {}, new Map(), [
+    scan(jobA, 'queued', 1),
+    scan(jobB, 'running', 2),
+    scan(jobC, 'done', 3),
+    scan(waiting, 'error', 4),
+  ]);
+  assert.deepEqual(
+    items.map((item) => [item.id, item.state]),
+    [
+      [`job:${jobC}`, 'scan'],
+      [`job:${jobB}`, 'scanning'],
+      [`job:${jobA}`, 'scanning'],
+    ],
+  );
+  assert.equal(items[1].title, 'scan 2');
+});

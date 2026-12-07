@@ -27,6 +27,7 @@ import { useScanJobs } from './app/useScanJobs';
 import { useScoreCorrections } from './app/useScoreCorrections';
 import { useScoreExport } from './app/useScoreExport';
 import { useScoreOpening } from './app/useScoreOpening';
+import { useBatchImport } from './app/useBatchImport';
 import { usePreviewLeaveGuard } from './app/usePreviewLeaveGuard';
 import { useShortcutsDialog } from './app/useShortcutsDialog';
 import { CurrentPracticePanel } from './components/CurrentPracticePanel';
@@ -292,6 +293,17 @@ export default function App() {
     setRecognitionWarnings,
   });
 
+  // Several files at once: each becomes its own score, without replacing an open one.
+  const batch = useBatchImport({
+    health,
+    library,
+    scans,
+    hasScore: () => !!scoreRef.current,
+    openSavedDocument: opening.openSavedDocument,
+    openScan: opening.openScan,
+    setNotice,
+  });
+
   /** Run an action that replaces the open score, after the user agrees to drop unsaved preview edits. */
   function guarded<Args extends unknown[]>(action: (...args: Args) => unknown) {
     return (...args: Args) => {
@@ -361,13 +373,15 @@ export default function App() {
   function drop(e: DragEvent) {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file) importFileSafely(file);
+    importFiles([...e.dataTransfer.files]);
   }
   function changeFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) importFileSafely(file);
+    importFiles([...(e.target.files ?? [])]);
     e.target.value = '';
+  }
+  function importFiles(files: File[]) {
+    if (files.length > 1) void batch.importFiles(files);
+    else if (files[0]) importFileSafely(files[0]);
   }
 
   const currentSaveState = activeDocumentId ? library.saveStates[activeDocumentId] : undefined;
@@ -418,6 +432,7 @@ export default function App() {
       <input
         ref={fileInput}
         type="file"
+        multiple
         className="sr-only"
         accept=".xml,.musicxml,.mxl,.pdf,.png,.jpg,.jpeg"
         onChange={changeFile}

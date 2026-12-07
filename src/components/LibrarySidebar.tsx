@@ -79,7 +79,7 @@ export function LibrarySidebar(props: Props) {
                 <Icon name="upload" />
                 {t('Import score')}
               </button>
-              <p className="drop-hint">{t('Or drop a file here')}</p>
+              <p className="drop-hint">{t('Or drop files here')}</p>
             </div>
           )
         )}
@@ -133,7 +133,7 @@ export function LibrarySidebar(props: Props) {
               <li key={item.id} data-document-id={item.id}>
                 <button
                   className={activeDocumentId === item.id ? 'recent-item active' : 'recent-item'}
-                  disabled={!props.sessionReady}
+                  disabled={!props.sessionReady || item.state === 'scanning'}
                   aria-label={t('Open score: {title}', { title: item.title })}
                   aria-describedby={libraryItemDetail(item) ? `score-detail-${item.id}` : undefined}
                   aria-current={activeDocumentId === item.id ? 'true' : undefined}
@@ -288,7 +288,7 @@ export function FirstScoreActions({
         <Icon name="upload" />
         {t('Import score')}
       </button>
-      <p className="drop-hint">{t('Or drop a file here')}</p>
+      <p className="drop-hint">{t('Or drop files here')}</p>
       <SampleScoreButtons onLoadDemo={onLoadDemo} />
     </div>
   );
