@@ -1,0 +1,1 @@
+Dropping or choosing several files now imports each as its own score, the playback controls sit in a bar along the bottom of wide windows instead of sliding with the inspector, and scans that Audiveris could not finish keep every page it can read, with parts that change label between systems joined.
