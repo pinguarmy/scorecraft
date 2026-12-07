@@ -147,6 +147,8 @@ test('engine archive export passes exact bounded sheets and never transcribes sa
       pageCount: 3,
       remainingComplete: true,
       completePages: [2, 3],
+      invalidPages: [1],
+      unfinishedPages: [],
     });
     await createAudiverisEngine({ root, bin }).recognize(path.join(root, 'input.pdf'), output, {
       skipFirstPage: true,

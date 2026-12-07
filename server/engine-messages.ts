@@ -121,6 +121,26 @@ const catalog = {
     '第 {value} 页未能完成识别，已略过。乐谱缺少这些页的小节，请对照原稿检查。',
     'pages',
   ],
+  pageReread: [
+    'Audiveris stopped partway through page {value}, so it read that page again on its own at another resolution. Check that page closely against the original.',
+    '第 {value} 页首次识别中途停止，已单独以其他分辨率重新识别。请对照原稿仔细检查该页。',
+    'number',
+  ],
+  pagesReread: [
+    'Audiveris stopped partway through pages {value}, so it read each of them again on its own at another resolution. Check those pages closely against the original.',
+    '第 {value} 页首次识别中途停止，已逐页以其他分辨率重新识别。请对照原稿仔细检查这些页。',
+    'pages',
+  ],
+  pageNoStaves: [
+    'Page {value} has no staff lines Audiveris could find, so it was skipped. Check that it is a cover, text or blank page.',
+    '第 {value} 页未检测到五线谱，已跳过。请确认该页为封面、文字页或空白页。',
+    'number',
+  ],
+  pagesNoStaves: [
+    'Pages {value} have no staff lines Audiveris could find, so they were skipped. Check that they are cover, text or blank pages.',
+    '第 {value} 页未检测到五线谱，已跳过。请确认这些页为封面、文字页或空白页。',
+    'pages',
+  ],
   partsJoined: [
     'Parts that changed name or layout between systems were joined into {value} parts. Check that each part follows the right staff in the original.',
     '各行谱表之间名称或版式变化的声部已合并为 {value} 个声部。请对照原稿确认每个声部对应正确的谱表。',
