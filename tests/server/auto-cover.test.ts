@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { zipSync, strToU8 } from 'fflate';
 import { createAudiverisEngine, type RecognitionEngine } from '../../server/engine';
-import { createApp } from '../../server/app';
+import { createApp, RECOGNITION_REVISION } from '../../server/app';
 const coverError =
   'WARN [input#1] Book | Error processing stub org.audiveris.omr.step.StepException: No regularly spaced lines found\nException occurred java.lang.Exception: Error in reaching step PAGE';
 function book(first = 'invalid', remaining = 'PAGE', pages = 3) {
@@ -67,10 +67,31 @@ test('confirmed first nonmusic page automatically exports all remaining complete
     await f.close();
   }
 });
-test('non-first failure, music PAGE failure, incomplete remainder, one page and symlink refuse auto recovery', async () => {
+test('other failures with finished pages export them without claiming a cover skip', async () => {
   const cases = [
     { log: coverError.replace('#1', '#2'), archive: book() },
     { log: 'WARN [input#1] Error processing stub java.lang.NullPointerException\n' + coverError, archive: book() },
+  ];
+  for (const item of cases) {
+    const f = await fixture(item.log, item.archive);
+    try {
+      const result = await f.engine.recognize(f.input, f.output);
+      assert.equal(result.autoSkippedCover, undefined);
+      assert.equal(result.skippedPages, undefined);
+      assert.equal(result.pageCount, 3);
+      assert(result.file.endsWith('/pages-2-3/recovery.musicxml'));
+      assert(result.warnings.some((w) => /could not finish page 1, so it was left out/.test(w)));
+      const calls = (await readFile(path.join(f.root, 'calls.txt'), 'utf8')).trim().split('\n');
+      assert.equal(calls.length, 2);
+      assert.match(calls[1], /-sheets 2-3 -export/);
+      assert.doesNotMatch(calls[1], /-transcribe/);
+    } finally {
+      await f.close();
+    }
+  }
+});
+test('all-complete, no finished page, one page and symlink archives refuse automatic recovery', async () => {
+  const cases = [
     { log: coverError, archive: book('PAGE') },
     { log: coverError, archive: book('invalid', 'GRID') },
     { log: coverError, archive: book('invalid', 'invalid') },
@@ -129,7 +150,7 @@ test('ordinary HTTP job publishes automatic skip metadata without error state or
     assert.equal(job.pageCount, 3);
     assert.equal(job.sourceJobId, undefined);
     const metadata = JSON.parse(await readFile(path.join(root, '.data/jobs', id, 'job.json'), 'utf8'));
-    assert.equal(metadata.recognitionRevision, 'v063-auto-cover');
+    assert.equal(metadata.recognitionRevision, RECOGNITION_REVISION);
     assert.equal(metadata.autoSkippedCover, true);
     assert.equal(await fetch(`${base}/api/jobs/${id}/original`).then((r) => r.text()), '%PDF-test');
   } finally {

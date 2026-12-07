@@ -197,7 +197,11 @@ function align(system: Source[], logical: Logical[], assignment: Map<Source, Log
   for (let i = rows - 1; i >= 0; i--) {
     for (let j = cols - 1; j >= 0; j--) {
       const match = score(i, j);
-      best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], match === -Infinity ? -Infinity : match + best[i + 1][j + 1]);
+      best[i][j] = Math.max(
+        best[i + 1][j],
+        best[i][j + 1],
+        match === -Infinity ? -Infinity : match + best[i + 1][j + 1],
+      );
     }
   }
   const result = new Array<number>(rows).fill(-1);
@@ -215,9 +219,7 @@ function align(system: Source[], logical: Logical[], assignment: Map<Source, Log
 
 function preferredName(logical: Logical): Source {
   const named = logical.sources.filter((source) => source.family);
-  return (
-    named.sort((a, b) => normalizedName(b.name).length - normalizedName(a.name).length)[0] ?? logical.sources[0]
-  );
+  return named.sort((a, b) => normalizedName(b.name).length - normalizedName(a.name).length)[0] ?? logical.sources[0];
 }
 
 /**
@@ -420,7 +422,8 @@ function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): string
 /** Attributes the next source assumes but the merged part does not yet have. */
 function difference(wanted: AttributeState, emitted: AttributeState, doc: Document): Element | undefined {
   const parts: string[] = [];
-  if (wanted.divisions && wanted.divisions !== emitted.divisions) parts.push(`<divisions>${wanted.divisions}</divisions>`);
+  if (wanted.divisions && wanted.divisions !== emitted.divisions)
+    parts.push(`<divisions>${wanted.divisions}</divisions>`);
   if (wanted.key && wanted.key !== emitted.key) parts.push(wanted.key);
   if (wanted.time && wanted.time !== emitted.time) parts.push(wanted.time);
   if (wanted.staves && wanted.staves !== emitted.staves) parts.push(`<staves>${wanted.staves}</staves>`);

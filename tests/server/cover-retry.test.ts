@@ -143,7 +143,11 @@ test('engine archive export passes exact bounded sheets and never transcribes sa
     await writeFile(path.join(output, 'score.musicxml'), '<score-partwise/>');
     const saved = path.join(root, 'saved.omr');
     await writeFile(saved, archive());
-    assert.deepEqual(await inspectRecognitionArchive(saved), { pageCount: 3, remainingComplete: true });
+    assert.deepEqual(await inspectRecognitionArchive(saved), {
+      pageCount: 3,
+      remainingComplete: true,
+      completePages: [2, 3],
+    });
     await createAudiverisEngine({ root, bin }).recognize(path.join(root, 'input.pdf'), output, {
       skipFirstPage: true,
       pageCount: 3,

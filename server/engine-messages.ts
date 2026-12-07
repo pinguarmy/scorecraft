@@ -111,6 +111,21 @@ const catalog = {
     '已按你的选择跳过原稿第 1 页，仅处理第 2–{value} 页。原稿完整保留；请确认第一页没有需要练习的乐谱。',
     'number',
   ],
+  pageLeftOut: [
+    'Audiveris could not finish page {value}, so it was left out. The score skips the measures on that page. Check the result against the original.',
+    '第 {value} 页未能完成识别，已略过。乐谱缺少该页的小节，请对照原稿检查。',
+    'number',
+  ],
+  pagesLeftOut: [
+    'Audiveris could not finish pages {value}, so they were left out. The score skips the measures on those pages. Check the result against the original.',
+    '第 {value} 页未能完成识别，已略过。乐谱缺少这些页的小节，请对照原稿检查。',
+    'pages',
+  ],
+  partsJoined: [
+    'Parts that changed name or layout between systems were joined into {value} parts. Check that each part follows the right staff in the original.',
+    '各行谱表之间名称或版式变化的声部已合并为 {value} 个声部。请对照原稿确认每个声部对应正确的谱表。',
+    'number',
+  ],
   noExport: [
     'Audiveris did not export MusicXML. Use a clear, complete scan of a printed score. Handwritten music and complex layouts may not be recognized.',
     'Audiveris 未导出 MusicXML。请使用清晰、完整的印刷乐谱；手写谱和复杂版面可能无法识别。',

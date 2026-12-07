@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DOMParser } from '@xmldom/xmldom';
+import { assembleRecognizedScore } from '../../src/music/score-assembly';
+import { readScore } from '../../src/music';
+
+/** A measure as Audiveris writes it: drawn measures carry a width, filler rests do not. */
+type Cell = { pitch?: string; clef?: 'G' | 'F'; drawn: boolean; divisions?: number; staves?: number };
+type PartSpec = { name: string; cells: Cell[] };
+
+function note(pitch: string, duration: number, staff = 1) {
+  const [step, octave] = [pitch[0], pitch.slice(1)];
+  return `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>${duration}</duration><voice>1</voice><type>whole</type><staff>${staff}</staff></note>`;
+}
+function rest(duration: number) {
+  return `<note><rest measure="yes"/><duration>${duration}</duration><voice>1</voice></note>`;
+}
+
+/** Systems of two measures each: a new system starts at measures 1, 3, 5... */
+function score(parts: PartSpec[], firstNumber = 1): string {
+  const list = parts
+    .map(
+      (part, index) =>
+        `<score-part id="P${index + 1}"><part-name>${part.name}</part-name><score-instrument id="P${index + 1}-I1"><instrument-name>${part.name}</instrument-name></score-instrument></score-part>`,
+    )
+    .join('');
+  const body = parts
+    .map((part, index) => {
+      let divisions = 1;
+      const measures = part.cells
+        .map((cell, m) => {
+          const attributes: string[] = [];
+          if (m === 0 || (cell.divisions && cell.divisions !== divisions)) {
+            divisions = cell.divisions ?? divisions;
+            attributes.push(`<divisions>${divisions}</divisions>`);
+            if (m === 0)
+              attributes.push('<key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>');
+            if (cell.staves) attributes.push(`<staves>${cell.staves}</staves>`);
+            attributes.push(`<clef><sign>${cell.clef ?? 'G'}</sign><line>${cell.clef === 'F' ? 4 : 2}</line></clef>`);
+          }
+          const print = m % 2 === 0 && m > 0 ? '<print new-system="yes"/>' : '';
+          const content = cell.pitch ? note(cell.pitch, 4 * divisions) : rest(4 * divisions);
+          const width = cell.drawn ? ' width="200"' : '';
+          return `<measure number="${firstNumber + m}"${width}>${print}${attributes.length ? `<attributes>${attributes.join('')}</attributes>` : ''}${content}</measure>`;
+        })
+        .join('');
+      return `<part id="P${index + 1}">${measures}</part>`;
+    })
+    .join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><work><work-title>Test</work-title></work><part-list>${list}</part-list>${body}</score-partwise>`;
+}
+const on = (pitch: string, clef: 'G' | 'F' = 'G'): Cell => ({ pitch, clef, drawn: true });
+const off = (clef: 'G' | 'F' = 'G'): Cell => ({ clef, drawn: false });
+const empty = (clef: 'G' | 'F' = 'G'): Cell => ({ clef, drawn: true });
+
+function partNames(xml: string): string[] {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  return Array.from(doc.getElementsByTagName('part-name')).map((node) => node.textContent ?? '');
+}
+async function pitchesByPart(xml: string) {
+  const parsed = await readScore(xml, 'assembled.musicxml');
+  return parsed.parts.map((part) => part.notes.map((item) => `${item.beat}:${item.midi}`));
+}
+
+test('voices relabelled between systems become one part each, keeping every note in place', async () => {
+  const xml = score([
+    { name: 'SOPRANO', cells: [on('E5'), on('D5'), off(), off()] },
+    { name: 'BASS', cells: [on('C3', 'F'), on('G2', 'F'), off('F'), off('F')] },
+    { name: 'S.', cells: [off(), off(), on('C5'), on('B4')] },
+    { name: 'B.', cells: [off('F'), off('F'), on('A2', 'F'), on('G2', 'F')] },
+  ]);
+  const result = assembleRecognizedScore([xml]);
+  assert.equal(result.partsBefore, 4);
+  assert.equal(result.partsAfter, 2);
+  assert.deepEqual(partNames(result.xml), ['SOPRANO', 'BASS']);
+  assert.deepEqual(await pitchesByPart(result.xml), [
+    ['0:76', '4:74', '8:72', '12:71'],
+    ['0:48', '4:43', '8:45', '12:43'],
+  ]);
+});
+
+test('unnamed parts follow their position and OCR misreadings of pedal still match', async () => {
+  const xml = score([
+    { name: 'Voice', cells: [on('C5'), on('C5'), off(), off()] },
+    { name: 'Ped.', cells: [on('C3', 'F'), on('C3', 'F'), off('F'), off('F')] },
+    { name: 'Voice', cells: [off(), off(), on('D5'), on('D5')] },
+    { name: 'Fed.', cells: [off('F'), off('F'), on('D3', 'F'), on('D3', 'F')] },
+  ]);
+  const result = assembleRecognizedScore([xml]);
+  assert.equal(result.partsAfter, 2);
+  assert.deepEqual(partNames(result.xml), ['Voice', 'Ped.']);
+});
+
+test('parts drawn in the same system, or with different names, never merge', () => {
+  const sameSystem = score([
+    { name: 'Voice', cells: [on('C5'), on('C5'), empty(), on('C5')] },
+    { name: 'Voice', cells: [on('A4'), on('A4'), on('A4'), on('A4')] },
+  ]);
+  assert.equal(assembleRecognizedScore([sameSystem]).partsAfter, 2);
+  const differentNames = score([
+    { name: 'Flute', cells: [on('C5'), on('C5'), off(), off()] },
+    { name: 'Oboe', cells: [off(), off(), on('D5'), on('D5')] },
+  ]);
+  assert.equal(assembleRecognizedScore([differentNames]).partsAfter, 2);
+});
+
+test('a later source with other divisions gets its own divisions so durations stay right', async () => {
+  const xml = score([
+    { name: 'Alto', cells: [on('A4'), on('A4'), off(), off()] },
+    { name: 'A.', cells: [{ ...off(), divisions: 3 }, off(), on('B4'), on('C5')] },
+  ]);
+  const result = assembleRecognizedScore([xml]);
+  assert.equal(result.partsAfter, 1);
+  assert.deepEqual(await pitchesByPart(result.xml), [['0:69', '4:69', '8:71', '12:72']]);
+});
+
+test('page runs exported separately join in order with continuing measure numbers', async () => {
+  const first = score([
+    { name: 'Voice', cells: [on('C5'), on('D5')] },
+    { name: 'Voice', cells: [on('C3', 'F'), on('D3', 'F')] },
+  ]);
+  const second = score([
+    { name: 'Voice', cells: [on('E5'), on('F5')] },
+    { name: 'Voice', cells: [on('E3', 'F'), on('F3', 'F')] },
+  ]);
+  const result = assembleRecognizedScore([first, second]);
+  assert.equal(result.partsBefore, 4);
+  assert.equal(result.partsAfter, 2);
+  const parsed = await readScore(result.xml, 'assembled.musicxml');
+  assert.equal(parsed.measures.length, 4);
+  assert.deepEqual(await pitchesByPart(result.xml), [
+    ['0:72', '4:74', '8:76', '12:77'],
+    ['0:48', '4:50', '8:52', '12:53'],
+  ]);
+  assert.deepEqual(
+    Array.from(new DOMParser().parseFromString(result.xml, 'application/xml').getElementsByTagName('measure'))
+      .slice(0, 4)
+      .map((measure) => measure.getAttribute('number')),
+    ['1', '2', '3', '4'],
+  );
+});
+
+test('scores without layout information keep their parts', () => {
+  const xml = score([
+    { name: 'Voice', cells: [{ pitch: 'C5', drawn: false }, { drawn: false }] },
+    { name: 'Voice', cells: [{ drawn: false }, { pitch: 'D5', drawn: false }] },
+  ]);
+  const result = assembleRecognizedScore([xml]);
+  assert.equal(result.partsAfter, 2);
+});
+
+test('a two-staff part never merges with a one-staff part', () => {
+  const xml = score([
+    { name: 'Organ', cells: [{ ...on('C4'), staves: 2 }, on('C4'), off(), off()] },
+    { name: 'Organ', cells: [off(), off(), on('D4'), on('D4')] },
+  ]);
+  assert.equal(assembleRecognizedScore([xml]).partsAfter, 2);
+});

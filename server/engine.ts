@@ -4,6 +4,7 @@ import { constants } from 'node:fs';
 import { FlateErrorCode, unzipSync, strFromU8, type UnzipFileFilter } from 'fflate';
 import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmldom';
 import path from 'node:path';
+import { assembleRecognizedScore } from '../src/music/score-assembly.js';
 import { assertPlainPath } from './job-files.js';
 import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { isPdfPageRange, type PdfPageRange } from './pdf-pages.js';
@@ -51,7 +52,13 @@ function unzipArchive(bytes: Uint8Array, filter: UnzipFileFilter) {
 export async function inspectRecognitionArchive(
   file: string,
   includeFirstState = false,
-): Promise<{ pageCount: number; remainingComplete: boolean; firstInvalidWithoutPage?: boolean }> {
+): Promise<{
+  pageCount: number;
+  remainingComplete: boolean;
+  /** One-based pages that Audiveris finished (reached its PAGE step) and did not mark invalid. */
+  completePages: number[];
+  firstInvalidWithoutPage?: boolean;
+}> {
   const info = await lstat(file);
   if (!info.isFile() || info.isSymbolicLink() || info.size > 128 * 1024 * 1024)
     throw new RecognitionArchiveError(engineMessage('invalidArchive'));
@@ -80,15 +87,13 @@ export async function inspectRecognitionArchive(
     sheets.some((sheet, index) => Number(sheet.getAttribute('number')) !== index + 1)
   )
     throw new RecognitionArchiveError(engineMessage('invalidPageCount'));
+  const complete = (sheet: Element) =>
+    sheet.getAttribute('invalid') !== 'true' &&
+    /\bPAGE\b/.test(sheet.getElementsByTagName('steps')[0]?.textContent ?? '');
   return {
     pageCount: sheets.length,
-    remainingComplete: sheets
-      .slice(1)
-      .every(
-        (sheet) =>
-          sheet.getAttribute('invalid') !== 'true' &&
-          /\bPAGE\b/.test(sheet.getElementsByTagName('steps')[0]?.textContent ?? ''),
-      ),
+    remainingComplete: sheets.slice(1).every(complete),
+    completePages: sheets.flatMap((sheet, index) => (complete(sheet) ? [index + 1] : [])),
     ...(includeFirstState
       ? {
           firstInvalidWithoutPage:
@@ -197,6 +202,80 @@ export async function findResult(output: string): Promise<string | undefined> {
   }
   await visit(base, 0);
   return found.sort((a, b) => Number(!a.endsWith('.mxl')) - Number(!b.endsWith('.mxl')) || a.localeCompare(b))[0];
+}
+
+const MAX_ASSEMBLED_BYTES = 32 * 1024 * 1024;
+const BATCH_ARGS = ['-batch', '-constant', 'org.audiveris.omr.sig.inter.AbstractTimeInter.optionalTimes=6/4, 7/8, 6/2'];
+
+/**
+ * Audiveris writes one file per movement (`book.mvt1.mxl`, `book.mvt2.mxl`, ...) when it thinks a
+ * page starts a new piece, which happens with indented systems in hymn books. Return them in order.
+ */
+export async function resultFiles(first: string): Promise<string[]> {
+  const directory = path.dirname(first);
+  const name = path.basename(first);
+  const movement = /^(.*)\.mvt([^.]*)\.(mxl|musicxml|xml)$/i.exec(name);
+  if (!movement) return [first];
+  const found: Array<{ file: string; order: number }> = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const match = /^(.*)\.mvt([^.]*)\.(mxl|musicxml|xml)$/i.exec(entry.name);
+    if (!entry.isFile() || !match || match[1] !== movement[1]) continue;
+    const info = await stat(path.join(directory, entry.name));
+    if (!info.size || info.size > MAX_ASSEMBLED_BYTES) continue;
+    const order = Number(match[2]);
+    found.push({ file: path.join(directory, entry.name), order: Number.isFinite(order) ? order : Infinity });
+  }
+  return found.sort((a, b) => a.order - b.order || a.file.localeCompare(b.file)).map((item) => item.file);
+}
+
+/** The primary score inside an Audiveris result, as text. */
+async function resultXml(file: string): Promise<string> {
+  const bytes = new Uint8Array(await readFile(file));
+  if (!/\.mxl$/i.test(file)) return strFromU8(bytes);
+  let expanded = 0;
+  const entries = unzipArchive(bytes, (entry) => {
+    expanded += entry.originalSize;
+    if (expanded > MAX_ASSEMBLED_BYTES) throw new Error(engineMessage('tooManyFiles'));
+    return !entry.name.endsWith('/');
+  });
+  const container = entries['META-INF/container.xml'];
+  const full = container
+    ? new DOMParser().parseFromString(strFromU8(container), 'text/xml').getElementsByTagName('rootfile')[0]
+    : undefined;
+  const target = full?.getAttribute('full-path');
+  if (!target || !Object.hasOwn(entries, target)) throw new Error(engineMessage('noExport'));
+  return strFromU8(entries[target]);
+}
+
+/**
+ * Join movements or page runs into one score and merge parts that Audiveris split between systems.
+ * Keep the engine's own file when there is nothing to join or the result cannot be assembled.
+ */
+async function assembleResults(files: string[], output: string): Promise<{ file: string; joinedInto?: number }> {
+  try {
+    const assembled = assembleRecognizedScore(await Promise.all(files.map(resultXml)));
+    if (files.length === 1 && assembled.partsAfter === assembled.partsBefore) return { file: files[0] };
+    if (Buffer.byteLength(assembled.xml) > MAX_ASSEMBLED_BYTES) return { file: files[0] };
+    const target = path.join(await realpath(output), 'assembled.musicxml');
+    await writeFile(target, assembled.xml, { mode: 0o600, flag: 'wx' });
+    return {
+      file: target,
+      ...(assembled.partsAfter < assembled.partsBefore ? { joinedInto: assembled.partsAfter } : {}),
+    };
+  } catch {
+    return { file: files[0] };
+  }
+}
+
+/** Consecutive pages as [start, end] runs. */
+function pageRuns(pages: number[]): Array<[number, number]> {
+  const runs: Array<[number, number]> = [];
+  for (const page of pages) {
+    const last = runs[runs.length - 1];
+    if (last && page === last[1] + 1) last[1] = page;
+    else runs.push([page, page]);
+  }
+  return runs;
 }
 
 export function describeAudiverisFailure(output: string, code: number): string {
@@ -330,6 +409,56 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       };
     }
   }
+  /**
+   * When one page makes Audiveris abandon the whole book, export the pages it did finish from its
+   * archive, one run of consecutive pages at a time, and join them. Audiveris cannot export
+   * non-consecutive pages as one score. Returns undefined when no page can be recovered.
+   */
+  async function recoverCompletePages(input: string, output: string) {
+    const base = await realpath(output);
+    const archive = path.join(base, `${path.basename(input, path.extname(input))}.omr`);
+    let state: Awaited<ReturnType<typeof inspectRecognitionArchive>>;
+    try {
+      await assertPlainPath(base, archive);
+      state = await inspectRecognitionArchive(archive);
+    } catch {
+      return undefined;
+    }
+    if (!state.completePages.length || state.completePages.length === state.pageCount) return undefined;
+    const files: string[] = [];
+    const missing = new Set(Array.from({ length: state.pageCount }, (_, index) => index + 1));
+    for (const [start, end] of pageRuns(state.completePages)) {
+      const directory = path.join(base, `pages-${start}-${end}`);
+      try {
+        await assertPlainPath(base, directory);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      await mkdir(directory, { mode: 0o700 });
+      // Audiveris writes into the archive it opens; give it a disposable copy.
+      const copy = path.join(directory, 'recovery.omr');
+      await writeFile(copy, await readFile(archive), { mode: 0o600, flag: 'wx' });
+      const sheets = start === end ? String(start) : `${start}-${end}`;
+      const run = await invoke(
+        [...BATCH_ARGS, '-sheets', sheets, '-export', '-output', directory, '--', copy],
+        options.timeoutMs ?? 5 * 60_000,
+      );
+      const exported = run.code === 0 ? await findResult(directory) : undefined;
+      if (!exported) continue;
+      files.push(...(await resultFiles(exported)));
+      for (let page = start; page <= end; page++) missing.delete(page);
+    }
+    if (!files.length) return undefined;
+    const { file, joinedInto } = await assembleResults(files, base);
+    const left = [...missing];
+    const warnings = [
+      left.length === 1 ? engineMessage('pageLeftOut', left[0]) : engineMessage('pagesLeftOut', left.join(', ')),
+      engineMessage('proofread'),
+    ];
+    if (joinedInto) warnings.push(engineMessage('partsJoined', joinedInto));
+    return { file, warnings, pageCount: state.pageCount };
+  }
+
   const engine: RecognitionEngine = {
     async health() {
       if (cached && Date.now() - checkedAt < 10_000) return cached;
@@ -346,7 +475,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     },
     async recognize(input, output, selection) {
       await mkdir(output, { recursive: true, mode: 0o700 });
-      const args = ['-batch', '-constant', 'org.audiveris.omr.sig.inter.AbstractTimeInter.optionalTimes=6/4, 7/8, 6/2'];
+      const args = [...BATCH_ARGS];
       const cover = selection && 'skipFirstPage' in selection ? selection : undefined;
       const range = selection && 'pageRange' in selection ? selection.pageRange : undefined;
       if (cover) {
@@ -410,11 +539,17 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
             };
           }
         }
+        if (!selection) {
+          const recovered = await recoverCompletePages(input, output);
+          if (recovered) return recovered;
+        }
         throw new Error(describeAudiverisFailure(diagnostic, result.code));
       }
-      const file = await findResult(output);
-      if (!file) throw new Error(engineMessage('noExport'));
+      const first = await findResult(output);
+      if (!first) throw new Error(engineMessage('noExport'));
+      const { file, joinedInto } = await assembleResults(await resultFiles(first), output);
       const warnings = [engineMessage('proofread')];
+      if (joinedInto) warnings.push(engineMessage('partsJoined', joinedInto));
       if (cover) warnings.unshift(engineMessage('manualSkip', cover.pageCount!));
       const diagnostic = await failureLog(output, result.output);
       if (/Missing support for|Could not initialize TessBaseAPI|Failed loading language/.test(diagnostic))

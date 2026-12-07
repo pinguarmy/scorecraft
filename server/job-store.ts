@@ -28,7 +28,7 @@ export type Job = {
 
 // Bump whenever the engine, OCR model or recognition profile changes. Never reuse
 // older recognition settings merely because the upload bytes happen to match.
-export const RECOGNITION_REVISION = 'v063-auto-cover';
+export const RECOGNITION_REVISION = 'v080-page-recovery';
 export const SHA256 = /^[0-9a-f]{64}$/;
 export const RETENTION_DAYS = 7;
 export const MAX_RESULT_BYTES = 32 * 1024 * 1024;
