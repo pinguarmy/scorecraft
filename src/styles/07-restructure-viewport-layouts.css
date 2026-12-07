@@ -15,8 +15,8 @@
     display: block;
     position: sticky;
     top: 16px;
-    max-height: calc(100vh - 32px);
-    max-height: calc(100dvh - 32px);
+    max-height: calc(100vh - 32px - var(--transport-bar, 0px));
+    max-height: calc(100dvh - 32px - var(--transport-bar, 0px));
     overflow-y: auto;
     align-self: start;
     border-top: 0;
@@ -28,46 +28,6 @@
   }
   .inspector-foot {
     display: flex;
-  }
-  .inspector .transport {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: var(--paper, #f5f1e8);
-    padding-top: 0;
-    padding-bottom: 12px;
-    margin-bottom: 14px;
-    border-bottom: 1px solid var(--line);
-  }
-  .inspector .transport-row {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-    margin: 10px 0 12px;
-  }
-  .inspector .playback-buttons {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-  }
-  .inspector .playback-buttons > .icon-button {
-    width: 34px;
-    height: 34px;
-  }
-  .inspector .play-button {
-    width: 42px;
-    height: 42px;
-  }
-  .inspector .tempo-control {
-    width: 100%;
-    margin-left: 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px 8px;
-    align-items: center;
   }
   .inspector-settings {
     display: block !important;
@@ -82,6 +42,147 @@
 @media (min-width: 1550px) {
   .workspace {
     grid-template-columns: 265px minmax(650px, 1fr) 330px;
+  }
+}
+
+/* >= 1000px: the transport is one bar along the bottom of the window, so it stays in place while the
+   score and the inspector scroll. Left to right, in reading order: position, playback buttons, tempo,
+   practice status. Messages about the transport open just above the bar. */
+@media screen and (min-width: 1000px) {
+  /* The bar's usual height; Transport replaces it with the measured height while the bar is shown. */
+  :root {
+    --transport-bar: 72px;
+    /* Keep whatever keyboard focus scrolls to clear of the bar. */
+    scroll-padding-bottom: var(--transport-bar);
+  }
+  .app.has-score {
+    padding-bottom: var(--transport-bar);
+  }
+  /* Until the page scrolls, the foot of the inspector reaches behind the bar. Leave room to scroll its
+     last controls above the bar, and keep focused controls clear of it. */
+  .inspector {
+    padding-bottom: calc(24px + var(--transport-bar));
+    scroll-padding-bottom: calc(16px + var(--transport-bar));
+  }
+  .inspector .transport {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 80;
+    box-sizing: border-box;
+    min-height: 72px;
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 28px;
+    padding: 10px 28px max(10px, env(safe-area-inset-bottom, 0px));
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -2px 12px rgba(32, 42, 40, 0.06);
+  }
+  .inspector .transport-core,
+  .inspector .transport-row,
+  .inspector .dock-action-row {
+    display: contents;
+  }
+  .inspector .mobile-tools-actions {
+    display: none;
+  }
+  .inspector .timeline-labels {
+    margin-top: 8px;
+  }
+  .inspector .playback-buttons {
+    gap: 8px;
+  }
+  .inspector .playback-buttons > .icon-button {
+    width: 34px;
+    height: 34px;
+  }
+  .inspector .play-button {
+    width: 44px;
+    height: 44px;
+    margin: 0 4px;
+  }
+  .inspector .tempo-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin-left: 0;
+  }
+  .inspector .tempo-control > input[type='range'] {
+    width: 110px;
+    margin: 0;
+  }
+  /* The summary keeps to two lines with "End loop" whole beside it. When every part is muted, the warning
+     and its fix-it button take the summary's place, since "Muted" is all the summary would add. */
+  .inspector .practice-state {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 8px;
+    margin: 0;
+    line-height: 1.45;
+    text-align: right;
+  }
+  .inspector .practice-state > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .inspector .practice-state:has(.practice-silent-warning) > span {
+    display: none;
+  }
+  .inspector .practice-state > .text-button {
+    grid-column: 2;
+    justify-self: end;
+    margin-left: 0;
+    white-space: nowrap;
+  }
+  .inspector .practice-silent-warning {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin: 0;
+    padding: 0;
+    border-left: 0;
+  }
+  .inspector .practice-silent-warning .text-button {
+    white-space: nowrap;
+  }
+  /* Playback and tempo messages open just above the bar, on the side of the position slider. */
+  .inspector .transport-core > .field-error,
+  .inspector .transport > .count-in-status,
+  .inspector .transport > .audio-status {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 28px;
+    width: max-content;
+    max-width: min(520px, calc(100% - 56px));
+    margin: 0;
+    padding: 6px 10px;
+    text-align: left;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    box-shadow: 0 6px 16px -12px rgba(45, 45, 32, 0.4);
+  }
+  .inspector .transport > .count-in-status.is-counting,
+  .inspector .transport > .audio-status {
+    border-left-width: 2px;
+  }
+  .inspector .transport > .count-in-status.is-counting {
+    background: #f6eee2;
+    border-left-color: var(--red);
+  }
+  .inspector .transport > .audio-status {
+    background: #edf0e5;
+    border-left-color: #738578;
+  }
+  .inspector .transport > .audio-status.error {
+    background: #f8e9e1;
+    border-left-color: #bd4d35;
   }
 }
 

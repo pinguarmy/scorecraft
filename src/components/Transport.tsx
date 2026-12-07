@@ -1,5 +1,5 @@
 import { t } from '../i18n/catalogs/practice-ui';
-import type { CSSProperties, RefObject } from 'react';
+import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import type { Score } from '../music';
 import { TEMPO_MIN, TEMPO_MAX } from '../music/tempo';
 import { TOOLS_PANEL_ID } from '../app/useMobileTools';
@@ -36,6 +36,32 @@ function countLabel(remaining: number) {
   return remaining;
 }
 
+/**
+ * Publish the bar's height as --transport-bar while it is fixed to the window, so the page can leave
+ * room for it however tall its text makes it. The stylesheet's value applies until then.
+ */
+function useTransportBarHeight() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const bar = ref.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const update = () => {
+      if (getComputedStyle(bar).position === 'fixed')
+        root.style.setProperty('--transport-bar', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+      else root.style.removeProperty('--transport-bar');
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    update();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--transport-bar');
+    };
+  }, []);
+  return ref;
+}
+
 export function Transport(props: Props) {
   const { score, playback, currentMeasureIndex, tempo } = props;
   const { position, playing, audioState, audioMessage, countInRemaining, countInCancelled } = playback;
@@ -50,8 +76,14 @@ export function Transport(props: Props) {
     onCommit: props.onTempoChange,
     resetKey: score,
   });
+  const barRef = useTransportBarHeight();
   return (
-    <section className="transport" aria-label={t('Playback controls')} inert={props.inert ? true : undefined}>
+    <section
+      ref={barRef}
+      className="transport"
+      aria-label={t('Playback controls')}
+      inert={props.inert ? true : undefined}
+    >
       <div className="transport-core">
         <div className="timeline">
           <label className="sr-only" htmlFor="score-position">

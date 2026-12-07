@@ -35,7 +35,11 @@ Delete outright: the **Local workspace** badge in `Masthead`, and "Matches the l
 
 ## Target layout
 
-To be decided. The overall layout after these removals — whether practice, review and export become separate views or dialogs, where settings live, and where the transport sits at each width — waits on a decision by the maintainer. Until it is written here, put new controls in the homes above.
+Decided:
+
+- **Transport.** It sits at the bottom of the window at every width, so it stays in place while the score and the inspector scroll. From 1000 px it is one horizontal bar across the window. Left to right, in reading order, it holds the position slider with the measure count, the playback buttons, tempo, and the practice summary. Below 1000 px it is the compact dock with **Practice and tools**. Count-in, sound loading and tempo messages open just above the bar. The all-parts-muted warning takes the place of the practice summary. The page leaves room for the bar at whatever height it has.
+
+Still to be decided: whether practice, review and export become separate views or dialogs, and where settings live. Until those are written here, put new controls in the homes above.
 
 ## Text
 
