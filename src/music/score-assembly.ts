@@ -1,0 +1,484 @@
+/**
+ * Join recognized MusicXML into one score with one part per instrument or voice.
+ *
+ * Audiveris links the staves of each system to the parts of the previous one by name and staff count.
+ * When a choir score labels its voices "SOPRANO" on the first page, "S." later and nothing in between,
+ * or when OCR reads "Ped." as "Fed.", each label starts a new part. The parts then hold mostly rests,
+ * and a 4-voice anthem with organ can arrive with 28 parts. The same matching is needed when the
+ * service exports pages in several runs because one page could not be read.
+ *
+ * Audiveris writes a `width` on each measure it drew and fills the absent parts of a system with
+ * measure rests that have no width. That tells us which source parts appear in which system.
+ * Going system by system, the parts that appear are matched in order to the parts found so far by
+ * staff count, clef and name. Two source parts never merge if they ever appear in the same system,
+ * so a merge cannot lose or overlap notes. When the input has no layout information, each document's
+ * parts are kept as they are.
+ */
+import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';
+
+export type AssembledScore = { xml: string; partsBefore: number; partsAfter: number };
+
+type Source = {
+  key: string;
+  doc: number;
+  scorePart: Element;
+  name: string;
+  family: string;
+  staves: number;
+  /** Measure for each global slot of this source's document, if it has one. */
+  measures: Map<number, Element>;
+  /** Attribute state in force before each measure, by slot. */
+  before: Map<number, AttributeState>;
+  /** Systems (global indices) in which this part was drawn. */
+  presence: Set<number>;
+  firstClefs: Map<number, string>;
+};
+
+type Slot = { doc: number; number: string; measure: Element; system: number };
+
+type AttributeState = {
+  divisions?: string;
+  key?: string;
+  time?: string;
+  staves?: string;
+  clefs: Map<string, string>;
+  transpose?: string;
+};
+
+type Logical = { sources: Source[]; presence: Set<number> };
+
+const serializer = new XMLSerializer();
+
+function elements(parent: Element, name?: string): Element[] {
+  const result: Element[] = [];
+  for (let node = parent.firstChild; node; node = node.nextSibling) {
+    if (node.nodeType === 1 && (!name || (node as Element).localName === name)) result.push(node as Element);
+  }
+  return result;
+}
+function firstElement(parent: Element, name: string): Element | undefined {
+  return elements(parent, name)[0];
+}
+function childText(parent: Element, name: string): string {
+  return firstElement(parent, name)?.textContent?.trim() ?? '';
+}
+
+function parse(xml: string): Document {
+  if (/<!ENTITY\s/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml)) throw new Error('Unsupported XML entities.');
+  const doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(
+    xml.replace(/<!DOCTYPE[^>]*>/gi, ''),
+    'application/xml',
+  );
+  if (doc.documentElement?.localName !== 'score-partwise') throw new Error('Not a partwise MusicXML score.');
+  return doc;
+}
+
+const families: Array<[string, RegExp]> = [
+  ['soprano', /^(s|sop|sopr|soprano|soprani|sopranos|sorrano|tr|treble|trebles)$/],
+  ['alto', /^(a|alt|alto|altos|contralto)$/],
+  ['tenor', /^(t|ten|tenor|tenors|tenori)$/],
+  ['bass', /^(b|bs|bass|basses|bassi)$/],
+  ['organ', /^(org|organ|orgel|orgue|man|manual|manuals)$/],
+  ['pedal', /^(ped|pedal|pedals|fed)$/],
+  ['piano', /^(pno|pf|piano|pianoforte|klavier)$/],
+];
+
+/** Lowercase letters only; an empty result, "voice" or a stray OCR letter means "unnamed". */
+function normalizedName(name: string): string {
+  const letters = name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  if (letters === 'voice') return '';
+  if (letters.length === 1 && !'satb'.includes(letters)) return '';
+  return letters;
+}
+function nameFamily(name: string): string {
+  const letters = normalizedName(name);
+  if (!letters) return '';
+  return families.find(([, pattern]) => pattern.test(letters))?.[0] ?? letters;
+}
+
+function applyAttributes(state: AttributeState, attributes: Element): void {
+  for (const child of elements(attributes)) {
+    const xml = serializer.serializeToString(child);
+    switch (child.localName) {
+      case 'divisions':
+        state.divisions = child.textContent?.trim();
+        break;
+      case 'key':
+        state.key = xml;
+        break;
+      case 'time':
+        state.time = xml;
+        break;
+      case 'staves':
+        state.staves = child.textContent?.trim();
+        break;
+      case 'clef':
+        state.clefs.set(child.getAttribute('number') || '1', xml);
+        break;
+      case 'transpose':
+        state.transpose = xml;
+        break;
+    }
+  }
+}
+function copyState(state: AttributeState): AttributeState {
+  return { ...state, clefs: new Map(state.clefs) };
+}
+
+function isLayoutBreak(measure: Element): boolean {
+  return elements(measure, 'print').some(
+    (print) => print.getAttribute('new-system') === 'yes' || print.getAttribute('new-page') === 'yes',
+  );
+}
+
+/** Quarter notes covered by a measure's notes, following backup and forward. */
+function measureQuarters(measure: Element, divisions: number): number {
+  let cursor = 0;
+  let end = 0;
+  let last = 0;
+  for (const child of elements(measure)) {
+    if (child.localName === 'backup') cursor -= Number(childText(child, 'duration')) || 0;
+    else if (child.localName === 'forward') cursor += Number(childText(child, 'duration')) || 0;
+    else if (child.localName === 'note') {
+      const duration = Number(childText(child, 'duration')) || 0;
+      if (firstElement(child, 'chord')) cursor = last;
+      last = cursor;
+      cursor += duration;
+    }
+    end = Math.max(end, cursor);
+  }
+  return end / Math.max(1, divisions);
+}
+
+function timeQuarters(timeXml: string | undefined): number | undefined {
+  if (!timeXml) return undefined;
+  const beats = /<beats>\s*([\d+]+)\s*<\/beats>/.exec(timeXml)?.[1];
+  const type = Number(/<beat-type>\s*(\d+)\s*<\/beat-type>/.exec(timeXml)?.[1]);
+  if (!beats || !type) return undefined;
+  const total = beats.split('+').reduce((sum, value) => sum + Number(value), 0);
+  return total > 0 ? (total * 4) / type : undefined;
+}
+
+/**
+ * Score for matching a source part to a logical part: -Infinity when they cannot be the same part.
+ * Equal staff counts are required, and the parts must never be drawn in the same system.
+ */
+function matchScore(source: Source, logical: Logical): number {
+  const representative = logical.sources[0];
+  if (representative.staves !== source.staves) return -Infinity;
+  for (const system of source.presence) if (logical.presence.has(system)) return -Infinity;
+  let score = 1;
+  const names = logical.sources.map((item) => item.family).filter(Boolean);
+  if (source.family && names.length) {
+    if (names.some((family) => family !== source.family)) return -Infinity;
+    score += 3;
+  }
+  const clefs = [...source.firstClefs.entries()];
+  if (clefs.length && clefs.every(([staff, sign]) => representative.firstClefs.get(staff) === sign)) score += 1;
+  return score;
+}
+
+/**
+ * Align the parts of one system with the logical parts in order. Returns, for each system part,
+ * the index of its logical part or -1 for a new part.
+ */
+function align(system: Source[], logical: Logical[], assignment: Map<Source, Logical>): number[] {
+  const rows = system.length;
+  const cols = logical.length;
+  const score = (i: number, j: number) => {
+    const assigned = assignment.get(system[i]);
+    if (assigned) return assigned === logical[j] ? 1000 : -Infinity;
+    return matchScore(system[i], logical[j]);
+  };
+  const best: number[][] = Array.from({ length: rows + 1 }, () => new Array<number>(cols + 1).fill(0));
+  for (let i = rows - 1; i >= 0; i--) {
+    for (let j = cols - 1; j >= 0; j--) {
+      const match = score(i, j);
+      best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], match === -Infinity ? -Infinity : match + best[i + 1][j + 1]);
+    }
+  }
+  const result = new Array<number>(rows).fill(-1);
+  let i = 0;
+  let j = 0;
+  while (i < rows && j < cols) {
+    const match = score(i, j);
+    if (match !== -Infinity && best[i][j] === match + best[i + 1][j + 1]) {
+      result[i++] = j++;
+    } else if (best[i][j] === best[i + 1][j]) i++;
+    else j++;
+  }
+  return result;
+}
+
+function preferredName(logical: Logical): Source {
+  const named = logical.sources.filter((source) => source.family);
+  return (
+    named.sort((a, b) => normalizedName(b.name).length - normalizedName(a.name).length)[0] ?? logical.sources[0]
+  );
+}
+
+/**
+ * Combine recognized documents (pages or movements, in reading order) into one partwise score.
+ * Throws if an input is not partwise MusicXML; callers keep the engine's own file in that case.
+ */
+export function assembleRecognizedScore(inputs: string[]): AssembledScore {
+  if (!inputs.length) throw new Error('No recognized score.');
+  const docs = inputs.map(parse);
+  const sources: Source[] = [];
+  const slots: Slot[] = [];
+  let system = -1;
+
+  docs.forEach((doc, docIndex) => {
+    const root = doc.documentElement!;
+    const partList = firstElement(root, 'part-list');
+    const scoreParts = new Map(
+      (partList ? elements(partList, 'score-part') : []).map((part) => [part.getAttribute('id') ?? '', part]),
+    );
+    const parts = elements(root, 'part');
+    if (!parts.length) return;
+    const keyed = parts.map((part) => {
+      const seen = new Map<string, number>();
+      return elements(part, 'measure').map((measure) => {
+        const number = measure.getAttribute('number') ?? '';
+        const count = (seen.get(number) ?? 0) + 1;
+        seen.set(number, count);
+        return { key: `${number}#${count}`, number, measure };
+      });
+    });
+    const longest = keyed.reduce((a, b) => (b.length > a.length ? b : a));
+    const slotOf = new Map<string, number>();
+    const hasLayout = parts.some((part) => elements(part, 'measure').some((measure) => measure.hasAttribute('width')));
+    const docStart = slots.length;
+    longest.forEach(({ key, number, measure }, index) => {
+      if (index === 0 || keyed.some((part) => part.find((item) => item.key === key && isLayoutBreak(item.measure))))
+        system++;
+      slotOf.set(key, slots.length);
+      slots.push({ doc: docIndex, number, measure, system });
+    });
+    const docSystems = new Set(slots.slice(docStart).map((slot) => slot.system));
+    parts.forEach((part, partIndex) => {
+      const id = part.getAttribute('id') ?? '';
+      const scorePart = scoreParts.get(id);
+      if (!scorePart) throw new Error(`Part ${id} is missing from the part list.`);
+      const name = childText(scorePart, 'part-name');
+      const measures = new Map<number, Element>();
+      const before = new Map<number, AttributeState>();
+      const presence = new Set<number>();
+      const state: AttributeState = { clefs: new Map() };
+      for (const { key, measure } of keyed[partIndex]) {
+        const slot = slotOf.get(key);
+        if (slot === undefined) continue;
+        measures.set(slot, measure);
+        before.set(slot, copyState(state));
+        for (const attributes of elements(measure, 'attributes')) applyAttributes(state, attributes);
+        if (!hasLayout || measure.hasAttribute('width')) presence.add(slots[slot].system);
+      }
+      if (!hasLayout) for (const value of docSystems) presence.add(value);
+      // Describe the part by its clefs where it first appears, not by its final clefs.
+      const firstSlot = [...measures.keys()].find((slot) => presence.has(slots[slot].system));
+      const initial = firstSlot === undefined ? state : copyState(before.get(firstSlot)!);
+      if (firstSlot !== undefined)
+        for (const attributes of elements(measures.get(firstSlot)!, 'attributes')) applyAttributes(initial, attributes);
+      const firstClefs = new Map(
+        [...initial.clefs].map(([staff, clef]) => [Number(staff), /<sign>\s*([A-Za-z]+)/.exec(clef)?.[1] ?? '']),
+      );
+      sources.push({
+        key: `${docIndex}:${id}`,
+        doc: docIndex,
+        scorePart,
+        name,
+        family: nameFamily(name),
+        staves: Math.max(1, Number(state.staves) || 1),
+        measures,
+        before,
+        presence,
+        firstClefs,
+      });
+    });
+  });
+  if (!slots.length) throw new Error('The recognized score has no measures.');
+
+  // Match the parts of each system, in reading order, to the logical parts found so far.
+  const logical: Logical[] = [];
+  const assignment = new Map<Source, Logical>();
+  const systems = [...new Set(slots.map((slot) => slot.system))];
+  for (const current of systems) {
+    const present = sources.filter((source) => source.presence.has(current));
+    // Resolve targets before inserting new parts shifts the indices.
+    const targets = align(present, logical, assignment).map((index) => (index >= 0 ? logical[index] : undefined));
+    let insertAt = 0;
+    present.forEach((source, index) => {
+      const existing = assignment.get(source);
+      if (existing) {
+        insertAt = logical.indexOf(existing) + 1;
+        return;
+      }
+      const target = targets[index];
+      if (target) {
+        target.sources.push(source);
+        for (const value of source.presence) target.presence.add(value);
+        assignment.set(source, target);
+        insertAt = logical.indexOf(target) + 1;
+        return;
+      }
+      const created: Logical = { sources: [source], presence: new Set(source.presence) };
+      logical.splice(insertAt, 0, created);
+      assignment.set(source, created);
+      insertAt++;
+    });
+  }
+  // Parts that never appear (no layout in any system) still keep their own logical part.
+  for (const source of sources) {
+    if (!assignment.has(source)) {
+      const created: Logical = { sources: [source], presence: new Set(source.presence) };
+      logical.push(created);
+      assignment.set(source, created);
+    }
+  }
+
+  return { xml: writeScore(docs, slots, logical), partsBefore: sources.length, partsAfter: logical.length };
+}
+
+function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): string {
+  const output = docs[0];
+  const root = output.documentElement!;
+  for (const child of elements(root)) {
+    if (child.localName === 'part-list' || child.localName === 'part') root.removeChild(child);
+  }
+  const partList = output.createElement('part-list');
+  root.appendChild(partList);
+
+  // Renumber later documents so measure numbers keep increasing.
+  const numbers: string[] = [];
+  let offset = 0;
+  let docMax = 0;
+  slots.forEach((slot, index) => {
+    if (index > 0 && slot.doc !== slots[index - 1].doc) {
+      offset = docMax;
+    }
+    const numeric = /^\d+$/.test(slot.number) ? Number(slot.number) : undefined;
+    if (numeric !== undefined) {
+      numbers.push(String(numeric + offset));
+      docMax = Math.max(docMax, numeric + offset);
+    } else numbers.push(slot.number);
+  });
+
+  logical.forEach((part, index) => {
+    const id = `P${index + 1}`;
+    const named = preferredName(part);
+    const scorePart = output.importNode(named.scorePart, true) as Element;
+    scorePart.setAttribute('id', id);
+    const instrumentIds = new Map<string, string>();
+    elements(scorePart, 'score-instrument').forEach((instrument, k) => {
+      const next = `${id}-I${k + 1}`;
+      instrumentIds.set(instrument.getAttribute('id') ?? '', next);
+      instrument.setAttribute('id', next);
+    });
+    for (const midi of elements(scorePart, 'midi-instrument')) {
+      midi.setAttribute('id', instrumentIds.get(midi.getAttribute('id') ?? '') ?? `${id}-I1`);
+    }
+    partList.appendChild(scorePart);
+    const firstInstrument = elements(scorePart, 'score-instrument')[0]?.getAttribute('id');
+
+    const element = output.createElement('part');
+    element.setAttribute('id', id);
+    root.appendChild(element);
+    let current: Source | undefined;
+    let emitted: AttributeState = { clefs: new Map() };
+    slots.forEach((slot, index) => {
+      const owner =
+        part.sources.find((source) => source.presence.has(slot.system) && source.measures.has(index)) ??
+        (current?.measures.has(index) ? current : undefined) ??
+        part.sources.find((source) => source.measures.has(index));
+      let measure: Element;
+      if (owner) {
+        measure = output.importNode(owner.measures.get(index)!, true) as Element;
+        if (owner !== current) {
+          const needed = difference(owner.before.get(index)!, emitted, output);
+          if (needed) insertAttributes(measure, needed);
+          current = owner;
+        }
+      } else {
+        measure = restMeasure(output, slot, slots, emitted);
+      }
+      measure.setAttribute('number', numbers[index]);
+      for (const attributes of elements(measure, 'attributes')) applyAttributes(emitted, attributes);
+      if (firstInstrument) {
+        for (const note of elements(measure, 'note')) {
+          for (const instrument of elements(note, 'instrument')) instrument.setAttribute('id', firstInstrument);
+        }
+      }
+      element.appendChild(measure);
+    });
+  });
+  return serializer.serializeToString(output);
+}
+
+/** Attributes the next source assumes but the merged part does not yet have. */
+function difference(wanted: AttributeState, emitted: AttributeState, doc: Document): Element | undefined {
+  const parts: string[] = [];
+  if (wanted.divisions && wanted.divisions !== emitted.divisions) parts.push(`<divisions>${wanted.divisions}</divisions>`);
+  if (wanted.key && wanted.key !== emitted.key) parts.push(wanted.key);
+  if (wanted.time && wanted.time !== emitted.time) parts.push(wanted.time);
+  if (wanted.staves && wanted.staves !== emitted.staves) parts.push(`<staves>${wanted.staves}</staves>`);
+  for (const [staff, clef] of [...wanted.clefs.entries()].sort()) {
+    if (emitted.clefs.get(staff) !== clef) parts.push(clef);
+  }
+  if (wanted.transpose && wanted.transpose !== emitted.transpose) parts.push(wanted.transpose);
+  if (!parts.length) return undefined;
+  const fragment = new DOMParser().parseFromString(`<attributes>${parts.join('')}</attributes>`, 'application/xml');
+  return doc.importNode(fragment.documentElement!, true) as Element;
+}
+
+function insertAttributes(measure: Element, attributes: Element): void {
+  let anchor = measure.firstChild;
+  while (anchor && (anchor.nodeType !== 1 || (anchor as Element).localName === 'print')) anchor = anchor.nextSibling;
+  measure.insertBefore(attributes, anchor);
+}
+
+/** A whole-measure rest for a part that has no measure here, as long as the reference measure. */
+function restMeasure(doc: Document, slot: Slot, slots: Slot[], emitted: AttributeState): Element {
+  const measure = doc.createElement('measure');
+  const reference = slot.measure;
+  if (reference.getAttribute('implicit') === 'yes') measure.setAttribute('implicit', 'yes');
+  const referenceState: AttributeState = { clefs: new Map() };
+  // Score-wide changes (key, time) written in the reference measure apply to every part.
+  const changes: string[] = [];
+  for (const attributes of elements(reference, 'attributes')) {
+    applyAttributes(referenceState, attributes);
+    for (const child of elements(attributes)) {
+      if (child.localName === 'key' || child.localName === 'time') changes.push(serializer.serializeToString(child));
+    }
+  }
+  let divisions = Number(emitted.divisions) || 0;
+  const referenceDivisions = Number(referenceState.divisions) || divisionsBefore(slot, slots) || 1;
+  const quarters =
+    measureQuarters(reference, referenceDivisions) || timeQuarters(referenceState.time ?? emitted.time) || 4;
+  const head: string[] = [];
+  if (!divisions || !Number.isInteger(quarters * divisions)) {
+    divisions = referenceDivisions;
+    if (!Number.isInteger(quarters * divisions)) divisions *= 8;
+    head.push(`<divisions>${divisions}</divisions>`);
+  }
+  head.push(...changes);
+  const xml =
+    (head.length ? `<attributes>${head.join('')}</attributes>` : '') +
+    `<note><rest measure="yes"/><duration>${Math.round(quarters * divisions)}</duration><voice>1</voice></note>`;
+  const fragment = new DOMParser().parseFromString(`<measure>${xml}</measure>`, 'application/xml');
+  for (const child of elements(fragment.documentElement!)) measure.appendChild(doc.importNode(child, true));
+  return measure;
+}
+
+/** Divisions in force in the reference part before this slot. */
+function divisionsBefore(slot: Slot, slots: Slot[]): number | undefined {
+  for (let index = slots.indexOf(slot); index >= 0 && slots[index].doc === slot.doc; index--) {
+    for (const attributes of elements(slots[index].measure, 'attributes')) {
+      const value = Number(childText(attributes, 'divisions'));
+      if (value) return value;
+    }
+  }
+  return undefined;
+}
