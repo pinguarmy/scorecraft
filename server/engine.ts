@@ -215,8 +215,11 @@ export async function findResult(output: string): Promise<string | undefined> {
 
 const MAX_ASSEMBLED_BYTES = 32 * 1024 * 1024;
 const BATCH_ARGS = ['-batch', '-constant', 'org.audiveris.omr.sig.inter.AbstractTimeInter.optionalTimes=6/4, 7/8, 6/2'];
-/** PDF resolutions for reading an unfinished page again: sharper first, then coarser (Audiveris reads at 300). */
-const REREAD_RESOLUTIONS = [400, 200];
+/**
+ * PDF resolutions for reading an unfinished page again (Audiveris reads at 300). Its failures depend on
+ * the exact pixels, so a page that fails at one resolution often passes at another; sharper goes first.
+ */
+const REREAD_RESOLUTIONS = [400, 250, 200];
 /** Each reread is a separate Audiveris run, so bound how many pages one scan retries. */
 const MAX_REREAD_PAGES = 8;
 

@@ -218,9 +218,10 @@ test('pages that stopped partway are read again on their own and joined in page 
     const calls = (await readFile(path.join(f.root, 'calls.txt'), 'utf8')).trim().split('\n');
     assert.match(calls[1], /-sheets 1 -export/);
     assert.match(calls[2], /pdfResolution=400 -sheets 2 -transcribe/);
-    assert.match(calls[3], /pdfResolution=200 -sheets 2 -transcribe/);
-    assert.match(calls[5], /pdfResolution=200 -sheets 3 -transcribe/);
-    assert.equal(calls.length, 6);
+    assert.match(calls[3], /pdfResolution=250 -sheets 2 -transcribe/);
+    assert.match(calls[4], /pdfResolution=200 -sheets 2 -transcribe/);
+    assert.match(calls[7], /pdfResolution=200 -sheets 3 -transcribe/);
+    assert.equal(calls.length, 8);
   } finally {
     await f.close();
   }
@@ -234,8 +235,8 @@ test('a page that fails every reread is left out, and with nothing saved the sca
     });
     await assert.rejects(f.engine.recognize(f.input, f.output));
     const calls = (await readFile(path.join(f.root, 'calls.txt'), 'utf8')).trim().split('\n');
-    // The first read, then pages 2 and 3 at two resolutions each; page 1 has no staves and is not retried.
-    assert.equal(calls.length, 5);
+    // The first read, then pages 2 and 3 at three resolutions each; page 1 has no staves and is not retried.
+    assert.equal(calls.length, 7);
     assert(calls.slice(1).every((call) => /pdfResolution=\d+ -sheets [23] -transcribe/.test(call)));
   } finally {
     await f.close();
