@@ -389,7 +389,7 @@ function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): string
     element.setAttribute('id', id);
     root.appendChild(element);
     let current: Source | undefined;
-    let emitted: AttributeState = { clefs: new Map() };
+    const emitted: AttributeState = { clefs: new Map() };
     slots.forEach((slot, index) => {
       const owner =
         part.sources.find((source) => source.presence.has(slot.system) && source.measures.has(index)) ??
