@@ -97,3 +97,13 @@ test('a weak reading stays when no other resolution reads better', async (t) => 
   assert.match(result.file, /scan\.musicxml$/);
   assert.ok(!result.warnings.includes(engineMessage('readAgain')));
 });
+
+test('a reading that adds up only because it lost notes does not win', async (t) => {
+  const { recognize } = await setup(t, {
+    // At 300 every measure is off by a beat; at 400 one measure fits but most notes are gone.
+    '300': [[4, 3, 5, 3, 5, 3, 5, 4]],
+    '400': [[4, 4, 1, 1, 1, 1, 1, 4]],
+  });
+  const result = await recognize();
+  assert.match(result.file, /scan\.musicxml$/);
+});

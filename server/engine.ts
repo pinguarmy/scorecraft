@@ -652,19 +652,24 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   /**
    * When many notes of a PDF's first reading sit in measures that do not add up to their time
    * signature, read the PDF again at ALTERNATIVE_RESOLUTIONS, side by side, and keep for each page
-   * the reading with the most notes in measures that add up. Returns undefined to keep the first
-   * reading as it is.
+   * the reading with the most notes in measures that add up (readingQuality). Returns undefined to
+   * keep the first reading as it is.
    */
   async function readAgain(input: string, output: string, shared: string[], files: string[]) {
     const first = await readingOf(files);
     if (!first) return undefined;
-    const fitting = (reading: Reading, page?: number) =>
-      (page === undefined ? reading.quality : [reading.quality[page]]).reduce(
-        (sum, quality) => sum + quality.fittingNotes,
+    const qualities = (reading: Reading, page?: number) =>
+      page === undefined ? reading.quality : [reading.quality[page]];
+    const notes = first.quality.reduce((sum, quality) => sum + quality.notes, 0);
+    const fitting = first.quality.reduce((sum, quality) => sum + quality.fittingNotes, 0);
+    if (notes && fitting >= WEAK_READING * notes) return undefined;
+    // Notes in measures that do not add up earn a quarter: most of them are still read right, and
+    // a reading that loses notes must not win just because what is left adds up.
+    const score = (reading: Reading, page?: number) =>
+      qualities(reading, page).reduce(
+        (sum, quality) => sum + quality.fittingNotes + (quality.notes - quality.fittingNotes) / 4,
         0,
       );
-    const notes = first.quality.reduce((sum, quality) => sum + quality.notes, 0);
-    if (notes && fitting(first) >= WEAK_READING * notes) return undefined;
     const base = await realpath(output);
     const alternatives = await Promise.all(
       ALTERNATIVE_RESOLUTIONS.map(async (dpi) => {
@@ -701,9 +706,9 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       readings.reduce((kept, reading) => (score(reading) > score(kept) ? reading : kept));
     // Pages line up when every reading found the same number; otherwise compare whole readings.
     const chosen = readings.every((reading) => reading.pages.length === first.pages.length)
-      ? first.pages.map((_, page) => ({ reading: best((reading) => fitting(reading, page)), page }))
+      ? first.pages.map((_, page) => ({ reading: best((reading) => score(reading, page)), page }))
       : (() => {
-          const reading = best((candidate) => fitting(candidate));
+          const reading = best((candidate) => score(candidate));
           return reading.pages.map((_, page) => ({ reading, page }));
         })();
     if (chosen.every(({ reading }) => reading === first)) return undefined;
