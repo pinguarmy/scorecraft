@@ -431,14 +431,21 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   async function probe(): Promise<EngineHealth> {
     let stage = 'executable';
     let lastResult: Awaited<ReturnType<typeof runOnce>> | undefined;
+    const runs = new Map<string, ReturnType<typeof runOnce>>();
     const runProbe = async (flag: string) => {
       stage = flag;
       lastResult = undefined;
-      return (lastResult = await runOnce([flag], options.probeTimeoutMs ?? 30_000));
+      return (lastResult = await runs.get(flag)!);
     };
     try {
       // A bare AUDIVERIS_BIN may resolve through PATH; absolute paths must be executable.
       if (path.isAbsolute(bin)) await access(bin, constants.X_OK);
+      // Each check starts Java on its own; run them side by side and read them in order.
+      for (const flag of ['-help', '-batch', '-version']) {
+        const run = runOnce([flag], options.probeTimeoutMs ?? 30_000);
+        run.catch(() => undefined);
+        runs.set(flag, run);
+      }
       const result = await runProbe('-help');
       if (result.code !== 0 || !/Audiveris/i.test(result.output))
         throw new Error(engineMessage('helpFailed', result.code));

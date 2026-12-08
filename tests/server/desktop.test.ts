@@ -101,10 +101,11 @@ test('engine forwards the exact trusted argument prefix and environment to all p
   assert.equal((await engine.health()).version, '5.11.0');
   const result = await engine.recognize(path.join(root, 'study & literal.pdf'), path.join(root, 'output'));
   assert.equal(await readFile(result.file, 'utf8'), '<score-partwise/>');
-  assert.match(
-    await readFile(path.join(root, 'invocations'), 'utf8'),
-    /^-help\n-batch\n-version\n-batch .*study & literal\.pdf\n$/,
-  );
+  // The three checks run side by side, in any order, before the recognition.
+  const invocations = (await readFile(path.join(root, 'invocations'), 'utf8')).trimEnd().split('\n');
+  assert.deepEqual(invocations.slice(0, 3).sort(), ['-batch', '-help', '-version']);
+  assert.match(invocations[3], /^-batch .*study & literal\.pdf$/);
+  assert.equal(invocations.length, 4);
 });
 
 test('Windows runtime requires the fixed bundled launcher and keeps the verified vendor JVM path distinct', async (t) => {
