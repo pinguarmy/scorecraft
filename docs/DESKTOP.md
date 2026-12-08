@@ -35,7 +35,7 @@ npm run desktop:stage:linux
 npm run desktop:package:linux
 ```
 
-Staging downloads pinned upstream files and checks their hashes. Packaging builds the interface, desktop process and application source archive, then bundles them with the target's Java runtime, Audiveris, English text model, recordings and examples. Look in `desktop-release/` for the results. Keep release files, caches, local configuration, user scores and scans out of Git.
+Staging downloads pinned upstream files and checks their hashes. It also compiles ScoreCraft's Audiveris patches into one small JAR; on Mac and Linux it downloads a pinned JDK for that step, which is not shipped. Packaging builds the interface, desktop process and application source archive, then bundles them with the target's Java runtime, Audiveris, English text model, recordings and examples. Look in `desktop-release/` for the results. Keep release files, caches, local configuration, user scores and scans out of Git.
 
 The default Mac build is for development; its filename ends in `-dev.dmg`. To build a stable candidate, configure a trusted Developer ID Application certificate (`CSC_NAME` for an installed identity or `CSC_LINK` for a certificate to import) and Apple notarization credentials, such as an `APPLE_KEYCHAIN_PROFILE`. Keep credentials out of the checkout. After staging the matching architecture, run:
 

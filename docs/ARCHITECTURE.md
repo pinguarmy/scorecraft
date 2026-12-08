@@ -4,6 +4,8 @@ ScoreCraft has a React interface and a local Express server. The interface reads
 
 The browser version can use a separately installed Audiveris. The desktop app includes its own Java runtime and Audiveris for the target platform. [desktop/main.mjs](../desktop/main.mjs) starts the app; [desktop/engine-launch.mjs](../desktop/engine-launch.mjs) defines the engine paths, Java classpath order and writable directories.
 
+Audiveris stops a whole page when one part, barline, staff or chord is missing, which happens often in real scans. ScoreCraft patches those spots in [desktop/patches/](../desktop/patches) so recognition carries on without the missing piece. [audiveris-overlay.mjs](../scripts/desktop/audiveris-overlay.mjs) compiles the patched classes from the pinned 5.11.0 sources into `scorecraft-audiveris-compat.jar`, which loads ahead of the original Audiveris JARs. Desktop staging builds it for each platform, and `npm run setup:omr` builds it for the source version; after a patch changes, run `npm run setup:omr -- --patch-only`.
+
 ## Interface and playback
 
 | Code | Responsibility |

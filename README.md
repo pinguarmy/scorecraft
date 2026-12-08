@@ -29,7 +29,7 @@ npm start
 
 Open <http://127.0.0.1:4381> and keep the terminal open. Try *First Light*, the built-in eight-measure piano piece. You can play it, change the tempo and export it without a recognition engine.
 
-To scan PDFs or photos in the source version, install Audiveris first. On an Apple Silicon Mac, run `npm run setup:omr`. On other platforms, install [Audiveris](https://github.com/Audiveris/audiveris/releases) and set `AUDIVERIS_BIN` to its executable path. Run `npm run doctor` to check the setup, then restart ScoreCraft.
+To scan PDFs or photos in the source version, install Audiveris first. On an Apple Silicon Mac, run `npm run setup:omr`; it also builds ScoreCraft's fixes for Audiveris. When those fixes change, `npm run doctor` says so and `npm run setup:omr -- --patch-only` rebuilds them. On other platforms, install [Audiveris](https://github.com/Audiveris/audiveris/releases) and set `AUDIVERIS_BIN` to its executable path. Run `npm run doctor` to check the setup, then restart ScoreCraft.
 
 ## Practice and save
 

@@ -28,6 +28,8 @@ const DOWNLOAD_DIR = join(TOOLS_DIR, 'downloads');
 const ASSET_URL = 'https://github.com/Audiveris/audiveris/releases/download/5.11.0/Audiveris-5.11.0-macosx-arm64.dmg';
 const EXPECTED_SHA256 = '17491af8b6d40153b031dd1f0815e37213f0999ef23f10586af46706e59b2eb6';
 const DMG_PATH = join(DOWNLOAD_DIR, 'Audiveris-5.11.0-macosx-arm64.dmg');
+/** Records which patches the local overlay was built from. */
+export const OVERLAY_RECEIPT = 'scorecraft-audiveris-compat.json';
 export const ENGLISH_MODEL_URL =
   'https://raw.githubusercontent.com/tesseract-ocr/tessdata/ced78752cc61322fb554c280d13360b35b8684e4/eng.traineddata';
 export const ENGLISH_MODEL_SHA256 = 'daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047';
@@ -226,19 +228,24 @@ fi
 
 /** Build ScoreCraft's patched Audiveris classes beside Audiveris.app in directory. */
 async function installOverlay(directory) {
-  const { OVERLAY_JAR, buildAudiverisOverlay, installBuildJdk } = await import('./desktop/audiveris-overlay.mjs');
+  const { OVERLAY_JAR, audiverisOverlay, buildAudiverisOverlay, installBuildJdk } =
+    await import('./desktop/audiveris-overlay.mjs');
   const app = 'Audiveris.app/Contents/app';
   const classpath = readdirSync(join(directory, app))
     .filter((name) => name.endsWith('.jar'))
     .map((name) => `${app}/${name}`);
   const target = join(directory, OVERLAY_JAR);
+  const receipt = join(directory, OVERLAY_RECEIPT);
   assertWithinTools(target);
-  if (existsSync(target)) safeRemove(target);
+  assertWithinTools(receipt);
+  for (const file of [receipt, target]) if (existsSync(file)) safeRemove(file);
   const scratch = mkdtempSync(join(TOOLS_DIR, 'build-jdk-'));
   try {
     console.log('[setup-audiveris] Building patched Audiveris classes...');
     const jdkBin = await installBuildJdk(scratch);
     await buildAudiverisOverlay({ omrRoot: directory, jar: OVERLAY_JAR, classpath, platform: 'darwin', jdkBin });
+    // npm run doctor compares this with the patches in the checkout.
+    writeFileSync(receipt, `${JSON.stringify(audiverisOverlay('darwin'), null, 2)}\n`);
   } finally {
     safeRemove(scratch);
   }

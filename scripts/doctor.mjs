@@ -3,7 +3,8 @@ import { existsSync, statSync } from 'node:fs';
 import { readFile, mkdtemp, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { unzipSync, strFromU8 } from 'fflate';
-import { ENGLISH_MODEL_SHA256 } from './setup-audiveris.mjs';
+import { ENGLISH_MODEL_SHA256, OVERLAY_RECEIPT } from './setup-audiveris.mjs';
+import { OVERLAY_JAR, audiverisOverlay } from './desktop/audiveris-overlay.mjs';
 import { resolve, dirname, join, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -87,6 +88,20 @@ async function smokeOcr(binPath) {
   if (!/First\s+Light/i.test(xml)) throw new Error('OCR smoke did not recognize the known CC0 title First Light.');
   return output;
 }
+
+/** Whether the pinned engine has ScoreCraft's patched classes, built from the patches in this checkout. */
+async function overlayStatus(directory) {
+  const rebuild = 'Run npm run setup:omr -- --patch-only for more reliable recognition.';
+  if (!existsSync(join(directory, OVERLAY_JAR))) return `ScoreCraft's Audiveris fixes are not installed. ${rebuild}`;
+  const receipt = await readFile(join(directory, OVERLAY_RECEIPT), 'utf8')
+    .then(JSON.parse)
+    .catch(() => null);
+  const current = JSON.stringify(receipt) === JSON.stringify(audiverisOverlay('darwin'));
+  return current
+    ? "ScoreCraft's Audiveris fixes are installed."
+    : `ScoreCraft's Audiveris fixes are out of date. ${rebuild}`;
+}
+
 async function main() {
   console.log('=== ScoreCraft System Doctor ===\n');
 
@@ -113,6 +128,7 @@ async function main() {
       console.log(
         '- English:    pinned legacy model checksum verified; language eng available. Recognition accuracy still requires review.',
       );
+      console.log(`- Fixes:      ${await overlayStatus(join(ROOT_DIR, '.tools/audiveris'))}`);
     } else
       console.log(
         '- English:    custom executable, model checksum not managed; run --ocr-smoke for actual text recognition.',
