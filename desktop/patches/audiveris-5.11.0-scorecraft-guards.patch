@@ -1,0 +1,437 @@
+diff --git a/app/src/main/java/org/audiveris/omr/score/PartwiseBuilder.java b/app/src/main/java/org/audiveris/omr/score/PartwiseBuilder.java
+--- a/app/src/main/java/org/audiveris/omr/score/PartwiseBuilder.java
++++ b/app/src/main/java/org/audiveris/omr/score/PartwiseBuilder.java
+@@ -1352,8 +1352,11 @@ public class PartwiseBuilder
+                             part,
+                             part.getFirstStaff());
+ 
+-                    for (Inter marker : topBarline.getRelatedInters(MarkerBarRelation.class)) {
+-                        processMarker((MarkerInter) marker);
++                    // ScoreCraft: the top staff may have no barline
++                    if (topBarline != null) {
++                        for (Inter marker : topBarline.getRelatedInters(MarkerBarRelation.class)) {
++                            processMarker((MarkerInter) marker);
++                        }
+                     }
+                 }
+             }
+@@ -1545,7 +1548,8 @@ public class PartwiseBuilder
+                     (location.getY() < current.note.getCenter().y) ? AboveBelow.ABOVE
+                             : AboveBelow.BELOW);
+             // Metronome?
+-            if (sentence instanceof MetronomeInter metro) {
++            // ScoreCraft: a metronome with no recognized beat unit is exported as words
++            if ((sentence instanceof MetronomeInter metro) && (metro.getNote() != null)) {
+                 final Metronome metronome = factory.createMetronome();
+ 
+                 // Tempo text indication?
+@@ -1735,7 +1739,8 @@ public class PartwiseBuilder
+         try {
+             logger.debug("Visiting {}", keySignature);
+ 
+-            if (keySignature == null) {
++            // ScoreCraft: a key with unknown fifths cannot be exported
++            if ((keySignature == null) || (keySignature.getFifths() == null)) {
+                 return;
+             }
+ 
+@@ -2107,6 +2112,11 @@ public class PartwiseBuilder
+                             // Need a forward before this chord?
+                             Rational timeOffset = chord.getTimeOffset();
+ 
++                            if (timeOffset == null) {
++                                // ScoreCraft: a chord not placed in time is left out, not the measure
++                                continue;
++                            }
++
+                             if (timeCounter.compareTo(timeOffset) < 0) {
+                                 insertForward(timeOffset.minus(timeCounter), chord);
+                                 timeCounter = timeOffset;
+@@ -2674,7 +2684,8 @@ public class PartwiseBuilder
+ 
+             // Delegate to measures
+             for (Measure measure : part.getMeasures()) {
+-                if (!measure.getStack().isCautionary()) {
++                // ScoreCraft: a measure that lost its stack is skipped, not the rest of the part
++                if ((measure.getStack() != null) && !measure.getStack().isCautionary()) {
+                     processMeasure(measure);
+                 }
+             }
+@@ -3706,7 +3717,9 @@ public class PartwiseBuilder
+                 for (HorizontalSide side : HorizontalSide.values()) {
+                     AbstractChordInter chord = wedge.getChord(side);
+ 
+-                    if ((chord != null) && (chord.getMeasure() == measure)) {
++                    // ScoreCraft: a chord with no time offset cannot be placed in time
++                    if ((chord != null) && (chord.getMeasure() == measure)
++                            && (chord.getTimeOffset() != null) && !chord.getNotes().isEmpty()) {
+                         // We take the first note of the chord as reference
+                         AbstractNoteInter refNote = (AbstractNoteInter) chord.getNotes().get(0);
+                         events.add(new TimedWedge(wedge, side, refNote, chord.getTimeOffset()));
+diff --git a/app/src/main/java/org/audiveris/omr/score/Score.java b/app/src/main/java/org/audiveris/omr/score/Score.java
+--- a/app/src/main/java/org/audiveris/omr/score/Score.java
++++ b/app/src/main/java/org/audiveris/omr/score/Score.java
+@@ -481,8 +481,14 @@ public class Score
+     private Page getPage (PageNumber pageNumber)
+     {
+         Sheet sheet = book.getStubs().get(pageNumber.sheetNumber - 1).getSheet();
++        List<Page> sheetPages = sheet.getPages();
+ 
+-        return sheet.getPages().get(pageNumber.sheetPageId - 1);
++        // ScoreCraft: a sheet that failed may have lost its pages; report none rather than throw
++        if ((pageNumber.sheetPageId < 1) || (pageNumber.sheetPageId > sheetPages.size())) {
++            return null;
++        }
++
++        return sheetPages.get(pageNumber.sheetPageId - 1);
+     }
+ 
+     //--------------//
+@@ -618,7 +624,11 @@ public class Score
+         final List<Page> pages = new ArrayList<>();
+ 
+         for (PageNumber pageNumber : pageNumbers) {
+-            pages.add(getPage(pageNumber));
++            final Page page = getPage(pageNumber);
++
++            if (page != null) {
++                pages.add(page);
++            }
+         }
+ 
+         return pages;
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/Part.java b/app/src/main/java/org/audiveris/omr/sheet/Part.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/Part.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/Part.java
+@@ -352,6 +352,12 @@ public class Part
+ 
+         // Find some concrete system part for the provided id
+         Part refPart = findRefPart(id);
++
++        if (refPart == null) {
++            // ScoreCraft: no concrete part with this id, model the dummy part on this one
++            refPart = this;
++        }
++
+         Part dummyPart = new Part(system);
+         dummyPart.setDummy();
+         dummyPart.setId(id);
+@@ -405,7 +411,7 @@ public class Part
+                     dummyMeasure.addInter(dummyTime);
+                 }
+ 
+-                if (!measure.getStack().isMultiRest()) {
++                if ((measure.getStack() == null) || !measure.getStack().isMultiRest()) {
+                     // Create dummy measure rest (w/ no precise location)
+                     dummyMeasure.addDummyMeasureRest(dummyStaff);
+                 }
+@@ -816,7 +822,9 @@ public class Part
+             for (Measure measure : measures) {
+                 final PartBarline barline = measure.getRightPartBarline();
+ 
+-                if ((barline == null) || (point.getX() <= barline.getRightX(this, staff))) {
++                // ScoreCraft: isUsable
++                if ((barline == null) || !barline.isUsable()
++                        || (point.getX() <= barline.getRightX(this, staff))) {
+                     return measure;
+                 }
+             }
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/PartBarline.java b/app/src/main/java/org/audiveris/omr/sheet/PartBarline.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/PartBarline.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/PartBarline.java
+@@ -185,6 +185,11 @@ public class PartBarline
+     {
+         StaffBarlineInter bar = getStaffBarline(part, staff);
+ 
++        if (bar == null) {
++            // ScoreCraft: use another staff of the part rather than abort the sheet
++            bar = anyStaffBarline();
++        }
++
+         if (bar != null) {
+             return bar.getLeftX();
+         } else {
+@@ -207,6 +212,11 @@ public class PartBarline
+     {
+         StaffBarlineInter bar = getStaffBarline(part, staff);
+ 
++        if (bar == null) {
++            // ScoreCraft: use another staff of the part rather than abort the sheet
++            bar = anyStaffBarline();
++        }
++
+         if (bar != null) {
+             return bar.getRightX();
+         } else {
+@@ -214,6 +224,34 @@ public class PartBarline
+         }
+     }
+ 
++    //----------//
++    // isUsable //
++    //----------//
++    /**
++     * ScoreCraft: report whether this PartBarline has at least one StaffBarline.
++     *
++     * @return true if usable for abscissa
++     */
++    public boolean isUsable ()
++    {
++        return anyStaffBarline() != null;
++    }
++
++    //-----------------//
++    // anyStaffBarline //
++    //-----------------//
++    /** ScoreCraft: report the first StaffBarline of this PartBarline, if any. */
++    private StaffBarlineInter anyStaffBarline ()
++    {
++        for (StaffBarlineInter sb : staffBarlines) {
++            if (sb != null) {
++                return sb;
++            }
++        }
++
++        return null;
++    }
++
+     //-----------------//
+     // getStaffBarline //
+     //-----------------//
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/curve/ArcRetriever.java b/app/src/main/java/org/audiveris/omr/sheet/curve/ArcRetriever.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/curve/ArcRetriever.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/curve/ArcRetriever.java
+@@ -283,6 +283,11 @@ public class ArcRetriever
+         Point p0 = points.get(0);
+         Staff staff = sheet.getStaffManager().getClosestStaff(p0);
+ 
++        if (staff == null) {
++            // Outside every staff area (e.g. a margin text): not a portion of staff line
++            return false;
++        }
++
+         if (staff.isTablature()) {
+             // No slur within a tablature area
+             return true;
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/curve/SegmentsBuilder.java b/app/src/main/java/org/audiveris/omr/sheet/curve/SegmentsBuilder.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/curve/SegmentsBuilder.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/curve/SegmentsBuilder.java
+@@ -265,7 +265,8 @@ public class SegmentsBuilder
+                 Point end = arc.getEnd(rev);
+                 Staff staff = staffManager.getClosestStaff(end);
+ 
+-                if (!staff.isOneLineStaff()) {
++                // ScoreCraft: no staff around this end
++                if ((staff != null) && !staff.isOneLineStaff()) {
+                     double dist = staff.distanceTo(end);
+ 
+                     if (dist <= 0) {
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/curve/SlursBuilder.java b/app/src/main/java/org/audiveris/omr/sheet/curve/SlursBuilder.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/curve/SlursBuilder.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/curve/SlursBuilder.java
+@@ -862,6 +862,11 @@ public class SlursBuilder
+             // Vertical distance from slur end to closest staff line
+             Staff staff = sheet.getStaffManager().getClosestStaff(end);
+ 
++            if (staff == null) {
++                // ScoreCraft: no staff around, nothing to purge
++                continue;
++            }
++
+             if (!staff.isTablature()) {
+                 final LineInfo line = staff.getClosestStaffLine(end);
+                 final double toLine = line.yAt(end.x) - end.y;
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/grid/BarsRetriever.java b/app/src/main/java/org/audiveris/omr/sheet/grid/BarsRetriever.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/grid/BarsRetriever.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/grid/BarsRetriever.java
+@@ -1346,7 +1346,10 @@ public class BarsRetriever
+ 
+         // Freeze the corresponding inters
+         for (StaffPeak peak : list) {
+-            peak.getInter().freeze();
++            // ScoreCraft: some peaks of the column may have no inter
++            if (peak.getInter() != null) {
++                peak.getInter().freeze();
++            }
+         }
+     }
+ 
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/rhythm/Measure.java b/app/src/main/java/org/audiveris/omr/sheet/rhythm/Measure.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/rhythm/Measure.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/rhythm/Measure.java
+@@ -686,11 +686,11 @@ public class Measure
+         return switch (side) {
+             case LEFT -> {
+                 final PartBarline leftBar = getPartBarlineOn(LEFT);
+-                yield (leftBar != null) //
++                yield ((leftBar != null) && leftBar.isUsable()) // ScoreCraft: isUsable
+                         ? leftBar.getRightX(part, staff)
+                         : staff.getAbscissa(LEFT);
+             }
+-            case RIGHT -> (rightBarline != null) //
++            case RIGHT -> ((rightBarline != null) && rightBarline.isUsable()) // ScoreCraft
+                     ? rightBarline.getRightX(part, staff)
+                     : staff.getAbscissa(RIGHT);
+         };
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/rhythm/MeasureStack.java b/app/src/main/java/org/audiveris/omr/sheet/rhythm/MeasureStack.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/rhythm/MeasureStack.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/rhythm/MeasureStack.java
+@@ -245,6 +245,13 @@ public class MeasureStack
+ 
+         if (part != null) {
+             final Measure measure = getMeasureAt(part);
++
++            if (measure == null) {
++                // ScoreCraft: a part with no measure in this stack (messy scan) must not abort the sheet
++                logger.debug("No measure for {} in {}, {} not added", part, this, inter);
++                return;
++            }
++
+             measure.addInter(inter);
+ 
+             if (inter instanceof TupletInter tupletInter) {
+@@ -364,6 +371,11 @@ public class MeasureStack
+             final int im = system.getStacks().indexOf(this);
+ 
+             for (Part part : system.getParts()) {
++                // ScoreCraft: a part may lack a measure in this stack
++                if (im >= part.getMeasures().size()) {
++                    continue;
++                }
++
+                 Measure measure = part.getMeasures().get(im);
+                 measure.setStack(this);
+                 measures.add(measure);
+@@ -1452,9 +1464,19 @@ public class MeasureStack
+     public double getXOffset (Point2D point,
+                               List<Staff> stavesAround)
+     {
++        if (stavesAround.isEmpty()) {
++            // ScoreCraft: no staff around this point
++            return 0;
++        }
++
+         Staff staff1 = stavesAround.get(0);
+         Measure measure1 = getMeasureAt(staff1);
+-        Point2D left1 = measure1.getSidePoint(HorizontalSide.LEFT, staff1);
++        Point2D left1 = (measure1 != null) ? measure1.getSidePoint(HorizontalSide.LEFT, staff1) : null;
++
++        if (left1 == null) {
++            // ScoreCraft: missing geometry, use the guarded single-staff computation
++            return getXOffset(point, staff1);
++        }
+ 
+         if (stavesAround.size() > 1) {
+             // Interpolate between staff above & staff below
+@@ -1464,7 +1486,13 @@ public class MeasureStack
+ 
+             Staff staff2 = stavesAround.get(1);
+             Measure measure2 = getMeasureAt(staff2);
+-            Point2D left2 = measure2.getSidePoint(HorizontalSide.LEFT, staff2);
++            Point2D left2 = (measure2 != null) ? measure2.getSidePoint(HorizontalSide.LEFT, staff2)
++                    : null;
++
++            if (left2 == null) {
++                // ScoreCraft: missing geometry, use the guarded single-staff computation
++                return getXOffset(point, staff1);
++            }
+             LineInfo line2 = staff2.getLines().get(staff2.getLines().size() / 2);
+             double y2 = line2.yAt(point.getX());
+             double offset2 = point.getX() - left2.getX();
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/rhythm/Slot.java b/app/src/main/java/org/audiveris/omr/sheet/rhythm/Slot.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/rhythm/Slot.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/rhythm/Slot.java
+@@ -159,6 +159,11 @@ public class Slot
+             for (Part part : system.getParts()) {
+                 final Measure measure = stack.getMeasureAt(part);
+ 
++                if (measure == null) {
++                    // ScoreCraft: a part may lack a measure in this stack
++                    continue;
++                }
++
+                 for (Voice voice : measure.getVoices()) {
+                     final SlotVoice slotVoice = voice.getSlotInfo(this);
+ 
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/rhythm/Voices.java b/app/src/main/java/org/audiveris/omr/sheet/rhythm/Voices.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/rhythm/Voices.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/rhythm/Voices.java
+@@ -427,6 +427,11 @@ public abstract class Voices
+             for (MeasureStack stack : system.getStacks()) {
+                 final Measure measure = stack.getMeasureAt(part);
+ 
++                if (measure == null) {
++                    // ScoreCraft: skip a part that has no measure in this stack
++                    continue;
++                }
++
+                 measure.purgeVoices();
+                 measure.sortVoices();
+                 measure.renameVoices();
+diff --git a/app/src/main/java/org/audiveris/omr/sig/inter/AbstractNoteInter.java b/app/src/main/java/org/audiveris/omr/sig/inter/AbstractNoteInter.java
+--- a/app/src/main/java/org/audiveris/omr/sig/inter/AbstractNoteInter.java
++++ b/app/src/main/java/org/audiveris/omr/sig/inter/AbstractNoteInter.java
+@@ -203,9 +203,7 @@ public abstract class AbstractNoteInter
+      */
+     public int getOctave ()
+     {
+-        AbstractChordInter chord = getChord();
+-        Measure measure = chord.getMeasure();
+-        ClefInter clef = measure.getClefBefore(getCenter(), getStaff());
++        ClefInter clef = clefBefore(getStaff());
+ 
+         return ClefInter.octaveOf(clef, pitch);
+     }
+@@ -220,13 +218,33 @@ public abstract class AbstractNoteInter
+      */
+     public NoteStep getStep ()
+     {
+-        AbstractChordInter chord = getChord();
+-        Measure measure = chord.getMeasure();
+-        ClefInter clef = measure.getClefBefore(getCenter(), staff);
++        ClefInter clef = clefBefore(staff);
+ 
+         return ClefInter.noteStepOf(clef, getIntegerPitch());
+     }
+ 
++    //------------//
++    // clefBefore //
++    //------------//
++    /**
++     * ScoreCraft: report the clef that governs this note, even when its chord was left
++     * out of every measure (the default clef applies when none is found).
++     *
++     * @param theStaff the note staff
++     * @return the clef found or null
++     */
++    private ClefInter clefBefore (Staff theStaff)
++    {
++        final AbstractChordInter chord = getChord();
++        Measure measure = (chord != null) ? chord.getMeasure() : null;
++
++        if ((measure == null) && (theStaff != null) && (theStaff.getPart() != null)) {
++            measure = theStaff.getPart().getMeasureAt(getCenter(), theStaff);
++        }
++
++        return (measure != null) ? measure.getClefBefore(getCenter(), theStaff) : null;
++    }
++
+     //----------//
+     // getVoice //
+     //----------//
+diff --git a/app/src/main/java/org/audiveris/omr/sig/inter/AbstractPauseInter.java b/app/src/main/java/org/audiveris/omr/sig/inter/AbstractPauseInter.java
+--- a/app/src/main/java/org/audiveris/omr/sig/inter/AbstractPauseInter.java
++++ b/app/src/main/java/org/audiveris/omr/sig/inter/AbstractPauseInter.java
+@@ -168,6 +168,12 @@ public abstract class AbstractPauseInter
+         }
+ 
+         final Measure measure = stack.getMeasureAt(staff);
++
++        if (measure == null) {
++            // ScoreCraft: no measure for this staff in the stack
++            return null;
++        }
++
+         final int xMin = measure.getAbscissa(HorizontalSide.LEFT, staff);
+         final int xMax = getCenterRight().x;
+ 
