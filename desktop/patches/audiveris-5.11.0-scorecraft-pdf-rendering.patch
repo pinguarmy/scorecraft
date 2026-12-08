@@ -23,7 +23,24 @@ diff --git a/app/src/main/java/org/audiveris/omr/image/ImageLoading.java b/app/s
  import java.io.IOException;
  import java.nio.file.Files;
  import java.nio.file.Path;
-@@ -339,10 +347,186 @@ public abstract class ImageLoading
+@@ -264,6 +272,16 @@ public abstract class ImageLoading
+                 "DPI",
+                 300,
+                 "DPI resolution for PDF images");
++
++        private final Constant.Integer vectorSupersampling = new Constant.Integer(
++                "factor",
++                2,
++                "Render pages without a large image this many times finer, then average down");
++
++        private final Constant.Integer maxScanSupersampling = new Constant.Integer(
++                "factor",
++                3,
++                "Most times finer to render a high-resolution scan before averaging down");
+     }
+ 
+     //---------------//
+@@ -339,10 +357,192 @@ public abstract class ImageLoading
  
              PDFRenderer renderer = new PDFRenderer(doc);
              renderer.setRenderingHints(renderingHints);
@@ -32,16 +49,16 @@ diff --git a/app/src/main/java/org/audiveris/omr/image/ImageLoading.java b/app/s
 -                    constants.pdfResolution.getValue(),
 -                    ImageType.GRAY);
 +            final int dpi = constants.pdfResolution.getValue();
-+            // ScoreCraft: a scan finer than the target resolution loses thin staff lines when
-+            // Java2D samples it down. Render it at a whole multiple of the target instead and
-+            // average each block of pixels, so a thin line stays as a lighter line.
++            // ScoreCraft: rendering without anti-aliasing leaves vector symbols jagged, and a scan
++            // finer than the target resolution loses thin staff lines when Java2D samples it down.
++            // Render such pages at a whole multiple of the target and average each block of pixels.
 +            final int factor = supersampling(doc.getPage(pageIndex), dpi);
 +
-+            if (factor == 1) {
++            if (factor <= 1) {
 +                return renderer.renderImageWithDPI(pageIndex, dpi, ImageType.GRAY);
 +            }
 +
-+            logger.info("Page {} scan rendered at {} DPI and averaged to {} DPI", id, dpi * factor, dpi);
++            logger.info("Page {} rendered at {} DPI and averaged to {} DPI", id, dpi * factor, dpi);
 +
 +            return averageBlocks(
 +                    renderer.renderImageWithDPI(pageIndex, dpi * factor, ImageType.GRAY),
@@ -82,8 +99,9 @@ diff --git a/app/src/main/java/org/audiveris/omr/image/ImageLoading.java b/app/s
 +        }
 +
 +        /**
-+         * How many times finer than dpi to render the page: about the resolution of the largest
-+         * scanned image on it divided by dpi, from 1 to 3. Pages without such a scan get 1.
++         * How many times finer than dpi to render the page. A page drawn without a large image
++         * gets vectorSupersampling. A scanned page gets about the scan resolution divided by dpi,
++         * at most maxScanSupersampling, or 1 when the scan is not much finer than dpi.
 +         */
 +        private static int supersampling (PDPage page,
 +                                          int dpi)
@@ -92,9 +110,14 @@ diff --git a/app/src/main/java/org/audiveris/omr/image/ImageLoading.java b/app/s
 +                final ScanResolution scan = new ScanResolution(page);
 +                scan.processPage(page);
 +
++                if (scan.dpi == 0) {
++                    return constants.vectorSupersampling.getValue();
++                }
++
 +                final double ratio = scan.dpi / dpi;
 +
-+                return (ratio < 1.4) ? 1 : (int) Math.min(3, Math.round(ratio));
++                return (ratio < 1.4) ? 1
++                        : (int) Math.min(constants.maxScanSupersampling.getValue(), Math.round(ratio));
 +            } catch (IOException | RuntimeException ex) {
 +                logger.debug("Could not measure scan resolution", ex);
 +
