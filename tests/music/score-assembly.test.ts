@@ -178,3 +178,52 @@ test('a two-staff part never merges with a one-staff part', () => {
   ]);
   assert.equal(assembleRecognizedScore([xml]).partsAfter, 2);
 });
+
+/** One part of quarter notes: `lengths` gives the quarters in each measure. */
+function meterScore(time: string | undefined, lengths: number[], implicitFirst = false): string {
+  const measures = lengths
+    .map((length, index) => {
+      const attributes =
+        index === 0
+          ? `<attributes><divisions>1</divisions><key><fifths>0</fifths></key>${
+              time
+                ? `<time symbol="cut"><beats>${time.split('/')[0]}</beats><beat-type>${time.split('/')[1]}</beat-type></time>`
+                : ''
+            }<clef><sign>G</sign><line>2</line></clef></attributes>`
+          : '';
+      const notes = Array.from({ length }, () => note('C5', 1)).join('');
+      const implicit = index === 0 && implicitFirst ? ' implicit="yes"' : '';
+      return `<measure number="${index}"${implicit}>${attributes}${notes}</measure>`;
+    })
+    .join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Soprano</part-name></score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
+}
+
+test('a time signature the notes contradict is replaced, so measures keep their length', async () => {
+  // A cut-time sign read as 6/4: every measure holds four quarters, and the first is marked a pickup.
+  const assembled = assembleRecognizedScore([meterScore('6/4', [4, 4, 4, 4, 4, 3, 4, 4], true)]);
+  assert.deepEqual(assembled.meter, { from: '6/4', to: '4/4', firstMeasure: 1, lastMeasure: 8 });
+  assert.match(assembled.xml, /<time><beats>4<\/beats><beat-type>4<\/beat-type><\/time>/);
+  assert.doesNotMatch(assembled.xml, /implicit|symbol="cut"/);
+  const read = await readScore(assembled.xml);
+  assert.deepEqual(
+    read.measures.map((measure) => measure.duration),
+    [4, 4, 4, 4, 4, 4, 4, 4],
+  );
+});
+
+test('a score without a time signature gets the one its measures agree on', () => {
+  const assembled = assembleRecognizedScore([meterScore(undefined, [1, 3, 3, 3, 3, 3, 3, 2])]);
+  assert.deepEqual(assembled.meter, { to: '3/4', firstMeasure: 1, lastMeasure: 8 });
+  assert.match(
+    assembled.xml,
+    /<key><fifths>0<\/fifths><\/key><time><beats>3<\/beats><beat-type>4<\/beat-type><\/time>/,
+  );
+});
+
+test('a recognized time signature that some measures fit is kept', () => {
+  // Missed notes leave most measures short, but a fair share still fits 4/4.
+  const assembled = assembleRecognizedScore([meterScore('4/4', [4, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4])]);
+  assert.equal(assembled.meter, undefined);
+  assert.match(assembled.xml, /<beats>4<\/beats>/);
+});

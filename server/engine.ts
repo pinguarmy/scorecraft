@@ -5,7 +5,7 @@ import { FlateErrorCode, unzipSync, strFromU8, type UnzipFileFilter } from 'ffla
 import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmldom';
 import os from 'node:os';
 import path from 'node:path';
-import { assembleRecognizedScore } from '../src/music/score-assembly.js';
+import { assembleRecognizedScore, type MeterRepair } from '../src/music/score-assembly.js';
 import { assertPlainPath } from './job-files.js';
 import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { isPdfPageRange, type PdfPageRange } from './pdf-pages.js';
@@ -297,7 +297,7 @@ async function resultXml(file: string): Promise<string> {
 async function assembleResults(
   files: string[],
   output: string,
-): Promise<{ file: string; joinedInto?: number; noMeter?: true }> {
+): Promise<{ file: string; joinedInto?: number; noMeter?: true; meter?: MeterRepair }> {
   let xml: string[];
   try {
     xml = await Promise.all(files.map(resultXml));
@@ -308,7 +308,8 @@ async function assembleResults(
   const meter = (used: string[]) => (used.some((text) => /<time[\s>]/.test(text)) ? {} : { noMeter: true as const });
   try {
     const assembled = assembleRecognizedScore(xml);
-    if (files.length === 1 && assembled.partsAfter === assembled.partsBefore) return { file: files[0], ...meter(xml) };
+    if (files.length === 1 && assembled.partsAfter === assembled.partsBefore && !assembled.meter)
+      return { file: files[0], ...meter(xml) };
     if (Buffer.byteLength(assembled.xml) > MAX_ASSEMBLED_BYTES) return { file: files[0], ...meter(xml.slice(0, 1)) };
     const target = path.join(await realpath(output), 'assembled.musicxml');
     await writeFile(target, assembled.xml, { mode: 0o600, flag: 'wx' });
@@ -316,6 +317,7 @@ async function assembleResults(
       file: target,
       ...meter([assembled.xml]),
       ...(assembled.partsAfter < assembled.partsBefore ? { joinedInto: assembled.partsAfter } : {}),
+      ...(assembled.meter ? { meter: assembled.meter } : {}),
     };
   } catch {
     return { file: files[0], ...meter(xml.slice(0, 1)) };
@@ -331,6 +333,12 @@ function pageRuns(pages: number[]): Array<[number, number]> {
     else runs.push([page, page]);
   }
   return runs;
+}
+
+/** What to tell the user about the time signature of a recognized score. */
+function meterWarnings(noMeter: true | undefined, meter: MeterRepair | undefined): string[] {
+  if (meter) return [engineMessage(meter.from ? 'meterRepaired' : 'meterInferred', meter.to)];
+  return noMeter ? [engineMessage('noMeter')] : [];
 }
 
 export function describeAudiverisFailure(output: string, code: number): string {
@@ -568,7 +576,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     }
     if (!pieces.length) return undefined;
     pieces.sort((a, b) => a.page - b.page);
-    const { file, joinedInto, noMeter } = await assembleResults(
+    const { file, joinedInto, noMeter, meter } = await assembleResults(
       pieces.flatMap((piece) => piece.files),
       base,
     );
@@ -595,7 +603,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       );
     warnings.push(engineMessage('proofread'));
     if (joinedInto) warnings.push(engineMessage('partsJoined', joinedInto));
-    if (noMeter) warnings.push(engineMessage('noMeter'));
+    warnings.push(...meterWarnings(noMeter, meter));
     return { file, warnings, pageCount: state.pageCount };
   }
 
@@ -690,10 +698,10 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       }
       const first = await findResult(output);
       if (!first) throw new Error(engineMessage('noExport'));
-      const { file, joinedInto, noMeter } = await assembleResults(await resultFiles(first), output);
+      const { file, joinedInto, noMeter, meter } = await assembleResults(await resultFiles(first), output);
       const warnings = [engineMessage('proofread')];
       if (joinedInto) warnings.push(engineMessage('partsJoined', joinedInto));
-      if (noMeter) warnings.push(engineMessage('noMeter'));
+      warnings.push(...meterWarnings(noMeter, meter));
       if (cover) warnings.unshift(engineMessage('manualSkip', cover.pageCount!));
       const diagnostic = await failureLog(output, result.output);
       if (/Missing support for|Could not initialize TessBaseAPI|Failed loading language/.test(diagnostic))

@@ -16,7 +16,15 @@
  */
 import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';
 
-export type AssembledScore = { xml: string; partsBefore: number; partsAfter: number };
+export type AssembledScore = {
+  xml: string;
+  partsBefore: number;
+  partsAfter: number;
+  /** A time signature the notes contradicted, replaced; or one added where none was read. */
+  meter?: MeterRepair;
+};
+/** `from` is the recognized meter, absent when none was read; measures are 1-based positions. */
+export type MeterRepair = { from?: string; to: string; firstMeasure: number; lastMeasure: number };
 
 type Source = {
   key: string;
@@ -367,10 +375,17 @@ export function assembleRecognizedScore(inputs: string[]): AssembledScore {
     }
   }
 
-  return { xml: writeScore(docs, slots, logical), partsBefore: sources.length, partsAfter: logical.length };
+  const output = writeScore(docs, slots, logical);
+  const meter = repairMeter(output);
+  return {
+    xml: serializer.serializeToString(output),
+    partsBefore: sources.length,
+    partsAfter: logical.length,
+    ...(meter ? { meter } : {}),
+  };
 }
 
-function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): string {
+function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): Document {
   const output = docs[0];
   const root = output.documentElement!;
   for (const child of elements(root)) {
@@ -442,7 +457,7 @@ function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): string
       element.appendChild(measure);
     });
   });
-  return serializer.serializeToString(output);
+  return output;
 }
 
 /** Attributes the next source assumes but the merged part does not yet have. */
@@ -510,4 +525,127 @@ function divisionsBefore(slot: Slot, slots: Slot[]): number | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * Audiveris sometimes misreads a time signature, for example a cut-time sign as 6/4, and every
+ * measure then looks too short; or it reads none. When the notes of a passage agree on another
+ * length, use that meter instead. Only one passage is changed, the longest that qualifies: most of
+ * its measures (pickup and last measure aside) must hold the same length, and almost none the
+ * recognized one. Notes are never moved. Returns what changed, if anything.
+ */
+function repairMeter(doc: Document): MeterRepair | undefined {
+  const parts = elements(doc.documentElement!, 'part');
+  if (!parts.length) return undefined;
+  // For each part and measure: the meter in force (as beats/beat-type) and the quarters its notes cover.
+  const table = parts.map((part) => {
+    let divisions = 1;
+    let meter: string | undefined;
+    return elements(part, 'measure').map((measure) => {
+      for (const attributes of elements(measure, 'attributes')) {
+        divisions = Number(childText(attributes, 'divisions')) || divisions;
+        const time = firstElement(attributes, 'time');
+        if (time && childText(time, 'beats') && childText(time, 'beat-type'))
+          meter = `${childText(time, 'beats')}/${childText(time, 'beat-type')}`;
+      }
+      return { meter, quarters: Math.round(measureQuarters(measure, divisions) * 48) / 48 };
+    });
+  });
+  const count = Math.min(...table.map((rows) => rows.length));
+  const measures = Array.from({ length: count }, (_, index) => {
+    const meters = new Map<string, number>();
+    for (const rows of table) {
+      const meter = rows[index].meter;
+      if (meter) meters.set(meter, (meters.get(meter) ?? 0) + 1);
+    }
+    const meter = [...meters].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return { meter, quarters: Math.max(...table.map((rows) => rows[index].quarters)) };
+  });
+  const passages: Array<{ meter?: string; start: number; end: number }> = [];
+  measures.forEach(({ meter }, index) => {
+    const last = passages.at(-1);
+    if (last && last.meter === meter) last.end = index;
+    else passages.push({ meter, start: index, end: index });
+  });
+  let best: { passage: (typeof passages)[number]; to: string } | undefined;
+  for (const passage of passages) {
+    const inner = measures.slice(passage.start + 1, passage.end).map((measure) => measure.quarters);
+    if (inner.length < 4) continue;
+    const lengths = new Map<number, number>();
+    for (const quarters of inner) lengths.set(quarters, (lengths.get(quarters) ?? 0) + 1);
+    const [usual, usualCount] = [...lengths].sort((a, b) => b[1] - a[1])[0];
+    const written = timeQuarters(
+      passage.meter &&
+        `<beats>${passage.meter.split('/')[0]}</beats><beat-type>${passage.meter.split('/')[1]}</beat-type>`,
+    );
+    if (usual === written || usual < 1 || usual > 12 || usualCount < 0.6 * inner.length) continue;
+    if (written !== undefined && (lengths.get(written) ?? 0) > 0.2 * inner.length) continue;
+    const type = [Number(passage.meter?.split('/')[1]) || 4, 4, 8, 2].find((value) =>
+      Number.isInteger((usual * value) / 4),
+    );
+    if (!type) continue;
+    if (!best || passage.end - passage.start > best.passage.end - best.passage.start)
+      best = { passage, to: `${(usual * type) / 4}/${type}` };
+  }
+  if (!best) return undefined;
+  const { passage, to } = best;
+  const [beats, beatType] = to.split('/');
+  const quarters = (Number(beats) * 4) / Number(beatType);
+  for (const part of parts) {
+    const partMeasures = elements(part, 'measure').slice(passage.start, passage.end + 1);
+    let placed = false;
+    partMeasures.forEach((measure) => {
+      for (const attributes of elements(measure, 'attributes')) {
+        for (const time of elements(attributes, 'time')) {
+          for (const child of elements(time)) time.removeChild(child);
+          time.removeAttribute('symbol');
+          for (const [name, value] of [
+            ['beats', beats],
+            ['beat-type', beatType],
+          ]) {
+            const element = doc.createElement(name);
+            element.appendChild(doc.createTextNode(value));
+            time.appendChild(element);
+          }
+          placed = true;
+        }
+      }
+      if (measure.getAttribute('implicit') === 'yes') {
+        let divisions = 1;
+        for (const attributes of elements(measure, 'attributes'))
+          divisions = Number(childText(attributes, 'divisions')) || divisions;
+        if (Math.abs(measureQuarters(measure, divisions) - quarters) < 1e-6) measure.removeAttribute('implicit');
+      }
+    });
+    if (!placed && partMeasures[0]) addTime(doc, partMeasures[0], beats, beatType);
+  }
+  return {
+    ...(passage.meter ? { from: passage.meter } : {}),
+    to,
+    firstMeasure: passage.start + 1,
+    lastMeasure: passage.end + 1,
+  };
+}
+
+/** Put a time signature into a measure's attributes, after divisions and key as MusicXML orders them. */
+function addTime(doc: Document, measure: Element, beats: string, beatType: string): void {
+  let attributes = firstElement(measure, 'attributes');
+  if (!attributes) {
+    attributes = doc.createElement('attributes');
+    insertAttributes(measure, attributes);
+  }
+  const time = doc.createElement('time');
+  for (const [name, value] of [
+    ['beats', beats],
+    ['beat-type', beatType],
+  ]) {
+    const element = doc.createElement(name);
+    element.appendChild(doc.createTextNode(value));
+    time.appendChild(element);
+  }
+  const after = elements(attributes).filter((child) =>
+    ['footnote', 'level', 'divisions', 'key'].includes(child.localName!),
+  );
+  const next = after.length ? after.at(-1)!.nextSibling : attributes.firstChild;
+  attributes.insertBefore(time, next);
 }

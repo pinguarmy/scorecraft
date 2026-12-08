@@ -1,5 +1,5 @@
 type Locale = 'en' | 'zh-CN';
-type Slot = 'number' | 'pages' | 'range' | 'detail';
+type Slot = 'number' | 'pages' | 'range' | 'detail' | 'meter';
 type Entry = readonly [english: string, chinese: string, slot?: Slot];
 
 // The Chinese templates also identify messages in jobs saved before English became the default.
@@ -150,6 +150,16 @@ const catalog = {
     'No time signature was recognized. Enter the one from the original under Time signature correction in Review and original.',
     '未识别到拍号。请在“校对与原稿”的“拍号校正”中填写原稿拍号。',
   ],
+  meterRepaired: [
+    'The notes did not fit the recognized time signature, so ScoreCraft used {value} where they agreed on it. Check it against the original under Time signature correction in Review and original.',
+    '识别出的拍号与音符不符，已在音符一致的段落改用 {value}。请在“校对与原稿”的“拍号校正”中对照原稿确认。',
+    'meter',
+  ],
+  meterInferred: [
+    'No time signature was recognized, so ScoreCraft used {value}, which the measure lengths agree on. Check it against the original under Time signature correction in Review and original.',
+    '未识别到拍号，已按小节长度设为 {value}。请在“校对与原稿”的“拍号校正”中对照原稿确认。',
+    'meter',
+  ],
   noExport: [
     'Audiveris did not export MusicXML. Use a clear, complete scan of a printed score. Handwritten music and complex layouts may not be recognized.',
     'Audiveris 未导出 MusicXML。请使用清晰、完整的印刷乐谱；手写谱和复杂版面可能无法识别。',
@@ -194,6 +204,7 @@ function renderKnown(message: string, entry: Entry, locale: Locale): string | un
     let value = message.slice(prefix.length, message.length - suffix.length);
     if (slot === 'number' && !/^-?\d+$/.test(value)) continue;
     if (slot === 'range' && !/^\d+–\d+$/.test(value)) continue;
+    if (slot === 'meter' && !/^\d+\/\d+$/.test(value)) continue;
     if (slot === 'pages') {
       const separator = source === 0 ? ', ' : '、';
       const pages = value.split(separator);
