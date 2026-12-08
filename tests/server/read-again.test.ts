@@ -236,3 +236,32 @@ test('a sheet with movements is read again with all its pages, each page compare
   assert.deepEqual(await lengths(result.file), Array(20).fill(4));
   assert.ok(result.warnings.includes(engineMessage('readAgain')));
 });
+
+test('a reading that finds its movements elsewhere does not stand in for the first', async (t) => {
+  const { recognize, runs, lengths } = await setup(
+    t,
+    {
+      // At 300 a movement starts halfway down sheet 1 and runs on to sheet 2. At 400 the pages
+      // read well and are as many, but the movement starts on sheet 2, so they do not line up.
+      '300': [
+        [
+          [4, 4, 4, 4],
+          [4, 3, 5, 4],
+        ],
+        [3, 5, 4, 4],
+      ],
+      '400': [
+        [4, 4, 4, 4, 4, 4, 4, 4],
+        [
+          [4, 4, 4, 4],
+          [4, 4, 4, 4],
+        ],
+      ],
+    },
+    { book: true },
+  );
+  const result = await recognize();
+  assert.deepEqual(await runs(), ['250 sheets 1-2', '300', '400 sheets 1-2']);
+  assert.deepEqual(await lengths(result.file), [4, 4, 4, 4, 4, 3, 5, 4, 3, 5, 4, 4]);
+  assert.ok(!result.warnings.includes(engineMessage('readAgain')));
+});

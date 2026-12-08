@@ -78,6 +78,8 @@ export async function inspectRecognitionArchive(
    * finished sheets breaks where a sheet starts and where a movement starts within a sheet.
    */
   pageSheets: number[];
+  /** For each of those pages, how many systems Audiveris found on it. */
+  pageSystems: number[];
   firstInvalidWithoutPage?: boolean;
 }> {
   const info = await lstat(file);
@@ -113,13 +115,24 @@ export async function inspectRecognitionArchive(
     !invalid(sheet) && /\bPAGE\b/.test(sheet.getElementsByTagName('steps')[0]?.textContent ?? '');
   const pages = (keep: (sheet: Element) => boolean) =>
     sheets.flatMap((sheet, index) => (keep(sheet) ? [index + 1] : []));
-  const pageSheets = sheets.flatMap((sheet, index) => {
-    if (!complete(sheet)) return [];
-    const parts = Array.from(sheet.childNodes).filter(
-      (node): node is Element => node.nodeType === 1 && node.nodeName === 'page',
-    );
-    const breaks = parts.filter((page, k) => k === 0 || page.getAttribute('movement-start') === 'true').length;
-    return Array<number>(Math.max(1, breaks)).fill(index + 1);
+  const children = (node: Element, name: string) =>
+    Array.from(node.childNodes).filter((child): child is Element => child.nodeType === 1 && child.nodeName === name);
+  const pageSheets: number[] = [];
+  const pageSystems: number[] = [];
+  sheets.forEach((sheet, index) => {
+    if (!complete(sheet)) return;
+    const parts = children(sheet, 'page');
+    if (!parts.length) {
+      pageSheets.push(index + 1);
+      pageSystems.push(0);
+    }
+    parts.forEach((page, k) => {
+      if (k === 0 || page.getAttribute('movement-start') === 'true') {
+        pageSheets.push(index + 1);
+        pageSystems.push(0);
+      }
+      pageSystems[pageSystems.length - 1] += children(page, 'system').length;
+    });
   });
   return {
     pageCount: sheets.length,
@@ -128,6 +141,7 @@ export async function inspectRecognitionArchive(
     invalidPages: pages(invalid),
     unfinishedPages: pages((sheet) => !invalid(sheet) && !complete(sheet)),
     pageSheets,
+    pageSystems,
     ...(includeFirstState
       ? {
           firstInvalidWithoutPage:
@@ -705,15 +719,15 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   }
 
   /**
-   * The PDF sheet each page of a first reading came from, from the book Audiveris saved with it,
-   * when the book has as many page breaks as the reading has pages.
+   * The PDF sheet each page of a reading came from, and the systems on it, from the book Audiveris
+   * saved with it in `directory`, when the book has as many page breaks as the reading has pages.
    */
-  async function sheetsOf(input: string, base: string, pageCount: number) {
-    const archive = path.join(base, `${path.basename(input, path.extname(input))}.omr`);
+  async function layoutOf(input: string, base: string, directory: string, pageCount: number) {
+    const archive = path.join(directory, `${path.basename(input, path.extname(input))}.omr`);
     try {
       await assertPlainPath(base, archive);
-      const { pageSheets } = await inspectRecognitionArchive(archive, false, 1);
-      return pageSheets.length === pageCount ? pageSheets : undefined;
+      const { pageSheets, pageSystems } = await inspectRecognitionArchive(archive, false, 1);
+      return pageSheets.length === pageCount ? { sheets: pageSheets, systems: pageSystems } : undefined;
     } catch {
       return undefined;
     }
@@ -742,7 +756,8 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     const score = ({ notes, fittingNotes }: ReadingQuality) => fittingNotes + (notes - fittingNotes) / 4;
     const base = await realpath(output);
     const pageCount = first.pages.length;
-    const sheets = whole.notes ? await sheetsOf(input, base, pageCount) : undefined;
+    const layout = whole.notes ? await layoutOf(input, base, base, pageCount) : undefined;
+    const sheets = layout?.sheets;
     // Runs of weak pages on consecutive sheets, each read in one go; or the whole PDF at once.
     // A sheet may hold several pages (movements): a run reads all pages of its sheets.
     const weakSheets = sheets
@@ -779,7 +794,16 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         const exported = await findResult(directory);
         if (!exported) return undefined;
         const reading = await readingOf(await resultFiles(exported), run && { first, from: run[0] });
-        return reading && (!run || reading.pages.length === run.length) ? { run, reading } : undefined;
+        if (!reading) return undefined;
+        if (run) {
+          // Its pages stand in for the first reading's only when they hold the same systems of the
+          // same sheets: a movement found in another place shifts every page after it.
+          const again = await layoutOf(input, base, directory, reading.pages.length);
+          const same = (values: number[] | undefined, first: number[]) =>
+            values?.length === run.length && run.every((page, index) => values[index] === first[page]);
+          if (!same(again?.sheets, layout!.sheets) || !same(again?.systems, layout!.systems)) return undefined;
+        }
+        return { run, reading };
       } catch (error) {
         if (signal?.aborted) throw error;
         return undefined;
