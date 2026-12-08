@@ -119,6 +119,49 @@ diff --git a/app/src/main/java/org/audiveris/omr/sheet/Book.java b/app/src/main/
                      }
                  }
              }
+@@ -623,8 +628,7 @@ public class Book
+             for (Entry<Score, Path> entry : scoreMap.entrySet()) {
+                 final Score score = entry.getKey();
+                 final Path scorePath = entry.getValue();
+-                final String scoreName = (!isMultiMovement()) ? bookName
+-                        : (bookName + OMR.MOVEMENT_EXTENSION + score.getId());
++                final String scoreName = exportName(bookName, theScores, score);
+ 
+                 try {
+                     new ScoreExporter(score).export(scorePath, scoreName, sig, compressed);
+@@ -1095,14 +1099,30 @@ public class Book
+         final String ext = compressed ? OMR.COMPRESSED_SCORE_EXTENSION : OMR.SCORE_EXTENSION;
+ 
+         for (Score score : theScores) {
+-            final String scoreName = (!isMultiMovement()) ? bookName
+-                    : (bookName + OMR.MOVEMENT_EXTENSION + score.getId());
++            final String scoreName = exportName(bookName, theScores, score);
+             pathMap.put(score, bookPathSansExt.resolveSibling(scoreName + ext));
+         }
+ 
+         return pathMap;
+     }
+ 
++    //------------//
++    // exportName //
++    //------------//
++    /**
++     * ScoreCraft: name a score by its rank among the scores exported together. Score.getId() and
++     * isMultiMovement() look at the book's own scores, which a batch run on selected sheets does
++     * not use: every movement was then named "mvtnull" and overwrote the one before.
++     * Without a sheet selection the exported scores are the book's, and nothing changes.
++     */
++    private static String exportName (String bookName,
++                                      List<Score> theScores,
++                                      Score score)
++    {
++        return (theScores.size() <= 1) ? bookName
++                : (bookName + OMR.MOVEMENT_EXTENSION + (1 + theScores.indexOf(score)));
++    }
++
+     //------------------------//
+     // getScoreInsertionIndex //
+     //------------------------//
 diff --git a/app/src/main/java/org/audiveris/omr/sheet/Part.java b/app/src/main/java/org/audiveris/omr/sheet/Part.java
 --- a/app/src/main/java/org/audiveris/omr/sheet/Part.java
 +++ b/app/src/main/java/org/audiveris/omr/sheet/Part.java
