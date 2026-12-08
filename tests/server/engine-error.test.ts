@@ -77,3 +77,28 @@ test('engine reads complete local log rather than stdout tail and rejects outsid
     await rm(root, { recursive: true, force: true });
   }
 });
+test('a score without a time signature asks for one; a tuplet is not a time signature', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'scorecraft-engine-meter-'));
+  const bin = path.join(root, 'fake-engine');
+  await writeFile(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const tuplet =
+    '<note><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification></note>';
+  const meter = '<attributes><time><beats>4</beats><beat-type>4</beat-type></time></attributes>';
+  try {
+    const warns = async (name: string, body: string) => {
+      const output = path.join(root, name);
+      await mkdir(output);
+      await writeFile(
+        path.join(output, 'score.musicxml'),
+        `<score-partwise><part-list><score-part id="P1"><part-name>S</part-name></score-part></part-list><part id="P1"><measure number="1">${body}</measure></part></score-partwise>`,
+      );
+      const result = await createAudiverisEngine({ root, bin }).recognize(path.join(root, 'input.pdf'), output);
+      return result.warnings.some((warning) => /No time signature was recognized/.test(warning));
+    };
+    assert.equal(await warns('none', tuplet), true);
+    assert.equal(await warns('meter', meter + tuplet), false);
+  } finally {
+    assert(root.startsWith(path.join(os.tmpdir(), 'scorecraft-engine-meter-')));
+    await rm(root, { recursive: true, force: true });
+  }
+});

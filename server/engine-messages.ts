@@ -146,6 +146,10 @@ const catalog = {
     '各行谱表之间名称或版式变化的声部已合并为 {value} 个声部。请对照原稿确认每个声部对应正确的谱表。',
     'number',
   ],
+  noMeter: [
+    'No time signature was recognized. Enter the one from the original under Time signature correction in Review and original.',
+    '未识别到拍号。请在“校对与原稿”的“拍号校正”中填写原稿拍号。',
+  ],
   noExport: [
     'Audiveris did not export MusicXML. Use a clear, complete scan of a printed score. Handwritten music and complex layouts may not be recognized.',
     'Audiveris 未导出 MusicXML。请使用清晰、完整的印刷乐谱；手写谱和复杂版面可能无法识别。',

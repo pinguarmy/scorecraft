@@ -267,19 +267,31 @@ async function resultXml(file: string): Promise<string> {
  * Join movements or page runs into one score and merge parts that Audiveris split between systems.
  * Keep the engine's own file when there is nothing to join or the result cannot be assembled.
  */
-async function assembleResults(files: string[], output: string): Promise<{ file: string; joinedInto?: number }> {
+async function assembleResults(
+  files: string[],
+  output: string,
+): Promise<{ file: string; joinedInto?: number; noMeter?: true }> {
+  let xml: string[];
   try {
-    const assembled = assembleRecognizedScore(await Promise.all(files.map(resultXml)));
-    if (files.length === 1 && assembled.partsAfter === assembled.partsBefore) return { file: files[0] };
-    if (Buffer.byteLength(assembled.xml) > MAX_ASSEMBLED_BYTES) return { file: files[0] };
+    xml = await Promise.all(files.map(resultXml));
+  } catch {
+    return { file: files[0] };
+  }
+  // `<time-modification>` (a tuplet) does not count.
+  const meter = (used: string[]) => (used.some((text) => /<time[\s>]/.test(text)) ? {} : { noMeter: true as const });
+  try {
+    const assembled = assembleRecognizedScore(xml);
+    if (files.length === 1 && assembled.partsAfter === assembled.partsBefore) return { file: files[0], ...meter(xml) };
+    if (Buffer.byteLength(assembled.xml) > MAX_ASSEMBLED_BYTES) return { file: files[0], ...meter(xml.slice(0, 1)) };
     const target = path.join(await realpath(output), 'assembled.musicxml');
     await writeFile(target, assembled.xml, { mode: 0o600, flag: 'wx' });
     return {
       file: target,
+      ...meter([assembled.xml]),
       ...(assembled.partsAfter < assembled.partsBefore ? { joinedInto: assembled.partsAfter } : {}),
     };
   } catch {
-    return { file: files[0] };
+    return { file: files[0], ...meter(xml.slice(0, 1)) };
   }
 }
 
@@ -504,7 +516,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     }
     if (!pieces.length) return undefined;
     pieces.sort((a, b) => a.page - b.page);
-    const { file, joinedInto } = await assembleResults(
+    const { file, joinedInto, noMeter } = await assembleResults(
       pieces.flatMap((piece) => piece.files),
       base,
     );
@@ -531,6 +543,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       );
     warnings.push(engineMessage('proofread'));
     if (joinedInto) warnings.push(engineMessage('partsJoined', joinedInto));
+    if (noMeter) warnings.push(engineMessage('noMeter'));
     return { file, warnings, pageCount: state.pageCount };
   }
 
@@ -622,9 +635,10 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       }
       const first = await findResult(output);
       if (!first) throw new Error(engineMessage('noExport'));
-      const { file, joinedInto } = await assembleResults(await resultFiles(first), output);
+      const { file, joinedInto, noMeter } = await assembleResults(await resultFiles(first), output);
       const warnings = [engineMessage('proofread')];
       if (joinedInto) warnings.push(engineMessage('partsJoined', joinedInto));
+      if (noMeter) warnings.push(engineMessage('noMeter'));
       if (cover) warnings.unshift(engineMessage('manualSkip', cover.pageCount!));
       const diagnostic = await failureLog(output, result.output);
       if (/Missing support for|Could not initialize TessBaseAPI|Failed loading language/.test(diagnostic))
