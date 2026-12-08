@@ -285,6 +285,13 @@ test('a score splits at its page breaks, each page carrying the attributes in fo
   assert.equal(splitPages(pagedScore([2, 4], 6, true)).length, 3);
 });
 
+test('an assembled score says where each movement starts, and splits there too', () => {
+  const assembled = assembleRecognizedScore([pagedScore([]), pagedScore([2], 4)]);
+  assert.deepEqual(assembled.starts, [0, 6]);
+  assert.equal(splitPages(assembled.xml).length, 2);
+  assert.equal(splitPages(assembled.xml, assembled.starts).length, 3);
+});
+
 test('pages joined from different readings keep what changes at the join', () => {
   const [first] = splitPages(pagedScore([3]));
   const second = splitPages(pagedScore([3]).replaceAll('<divisions>2</divisions>', '<divisions>4</divisions>'))[1]

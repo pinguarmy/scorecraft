@@ -92,9 +92,26 @@ test('other failures with finished pages export them without claiming a cover sk
     }
   }
 });
-test('all-complete, staff-less, one page and symlink archives refuse automatic recovery', async () => {
+test('a book whose pages all finished is exported from its archive when the book itself failed', async () => {
+  const f = await fixture(
+    'WARN [] Book | Future exception\njava.lang.IndexOutOfBoundsException: Index 0 out of bounds for length 0\nException occurred java.lang.Exception: Error in reaching step PAGE',
+    book('PAGE'),
+  );
+  try {
+    const result = await f.engine.recognize(f.input, f.output);
+    assert.equal(result.pageCount, 3);
+    assert(result.file.endsWith('/pages-1-3/recovery.musicxml'));
+    assert(!result.warnings.some((w) => /left out|no staff lines/.test(w)));
+    const calls = (await readFile(path.join(f.root, 'calls.txt'), 'utf8')).trim().split('\n');
+    assert.equal(calls.length, 2);
+    assert.match(calls[1], /-sheets 1-3 -export/);
+    assert.doesNotMatch(calls[1], /-transcribe/);
+  } finally {
+    await f.close();
+  }
+});
+test('staff-less, one page and symlink archives refuse automatic recovery', async () => {
   const cases = [
-    { log: coverError, archive: book('PAGE') },
     { log: coverError, archive: book('invalid', 'invalid') },
     { log: coverError, archive: book('invalid', 'PAGE', 1) },
     { log: coverError, archive: book(), unsafe: true },

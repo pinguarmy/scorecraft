@@ -73,6 +73,11 @@ export async function inspectRecognitionArchive(
   invalidPages: number[];
   /** Pages that have staves but stopped partway, usually because Audiveris failed on that page. */
   unfinishedPages: number[];
+  /**
+   * For each page break of the book's export, in order, the sheet it falls on. The export of the
+   * finished sheets breaks where a sheet starts and where a movement starts within a sheet.
+   */
+  pageSheets: number[];
   firstInvalidWithoutPage?: boolean;
 }> {
   const info = await lstat(file);
@@ -108,12 +113,21 @@ export async function inspectRecognitionArchive(
     !invalid(sheet) && /\bPAGE\b/.test(sheet.getElementsByTagName('steps')[0]?.textContent ?? '');
   const pages = (keep: (sheet: Element) => boolean) =>
     sheets.flatMap((sheet, index) => (keep(sheet) ? [index + 1] : []));
+  const pageSheets = sheets.flatMap((sheet, index) => {
+    if (!complete(sheet)) return [];
+    const parts = Array.from(sheet.childNodes).filter(
+      (node): node is Element => node.nodeType === 1 && node.nodeName === 'page',
+    );
+    const breaks = parts.filter((page, k) => k === 0 || page.getAttribute('movement-start') === 'true').length;
+    return Array<number>(Math.max(1, breaks)).fill(index + 1);
+  });
   return {
     pageCount: sheets.length,
     remainingComplete: sheets.slice(1).every(complete),
     completePages: pages(complete),
     invalidPages: pages(invalid),
     unfinishedPages: pages((sheet) => !invalid(sheet) && !complete(sheet)),
+    pageSheets,
     ...(includeFirstState
       ? {
           firstInvalidWithoutPage:
@@ -535,7 +549,8 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     }
   }
   /**
-   * When one page makes Audiveris abandon the whole book, keep every page that can be saved:
+   * When one page makes Audiveris abandon the whole book, keep every page that can be saved (all of
+   * them when only the book's last steps failed):
    * export the pages it finished from its archive, one run of consecutive pages at a time (it cannot
    * export non-consecutive pages as one score), and read each page of a PDF that stopped partway
    * again on its own at other resolutions, which often avoids the Audiveris error. Then join the
@@ -551,7 +566,6 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     } catch {
       return undefined;
     }
-    if (state.completePages.length === state.pageCount) return undefined;
     const retry = /\.pdf$/i.test(input) ? state.unfinishedPages.slice(0, MAX_REREAD_PAGES) : [];
     if (!state.completePages.length && !retry.length) return undefined;
     const timeout = options.timeoutMs ?? 5 * 60_000;
@@ -644,34 +658,44 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     return { file, warnings, pageCount: state.pageCount };
   }
 
-  type Reading = { pages: string[]; quality: ReadingQuality[]; joined: boolean; meter?: MeterRepair };
+  /**
+   * How to measure a page: whether it starts a movement (its first measure may be a pickup) or ends
+   * one (its last measure may be cut short), and the time signature in force where it starts.
+   */
+  type Bounds = { opening: boolean; closing: boolean; meter?: number };
+  type Reading = {
+    pages: string[];
+    quality: ReadingQuality[];
+    bounds: Bounds[];
+    joined: boolean;
+    meter?: MeterRepair;
+  };
 
   /**
    * A recognition's result files as one score cut into pages, with the quality of each page. A
-   * reading of some pages of the piece says where they start (`from`, zero-based), how many pages
-   * the piece has, and the time signature in force at each page, which such a reading may lack.
+   * reading of some pages again is measured like the pages of the first reading it stands in for,
+   * from page `from` on: it may lack the time signature, and its first measure is no pickup.
    */
-  async function readingOf(
-    files: string[],
-    part?: { from: number; pageCount: number; meters: Array<number | undefined> },
-  ): Promise<Reading | undefined> {
+  async function readingOf(files: string[], again?: { first: Reading; from: number }): Promise<Reading | undefined> {
     try {
       const assembled = assembleRecognizedScore(await Promise.all(files.map(resultXml)), {
-        repairMeter: !part,
+        repairMeter: !again,
       });
       if (Buffer.byteLength(assembled.xml) > MAX_ASSEMBLED_BYTES) return undefined;
-      const pages = splitPages(assembled.xml);
-      const from = part?.from ?? 0;
-      const last = (part?.pageCount ?? pages.length) - 1;
+      // A movement starts a page of its own, as it does in the book (inspectRecognitionArchive).
+      const pages = splitPages(assembled.xml, assembled.starts);
+      let start = 0;
+      const bounds = pages.map((page, index): Bounds => {
+        if (again) return again.first.bounds[again.from + index] ?? { opening: false, closing: false };
+        const opening = assembled.starts.includes(start);
+        start += page.slice(0, page.indexOf('</part>')).match(/<measure[\s>]/g)?.length ?? 0;
+        const closing = index === pages.length - 1 || assembled.starts.includes(start);
+        return { opening, closing, meter: openingMeter(page) };
+      });
       return {
         pages,
-        quality: pages.map((page, index) =>
-          readingQuality(page, {
-            opening: from + index === 0,
-            closing: from + index === last,
-            meter: part?.meters[from + index],
-          }),
-        ),
+        quality: pages.map((page, index) => readingQuality(page, bounds[index])),
+        bounds,
         joined: assembled.partsAfter < assembled.partsBefore,
         ...(assembled.meter ? { meter: assembled.meter } : {}),
       };
@@ -681,15 +705,15 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   }
 
   /**
-   * The PDF sheet each page of a first reading came from, from the book Audiveris saved with it: the
-   * sheets it finished, in order, when there are as many as the reading has pages.
+   * The PDF sheet each page of a first reading came from, from the book Audiveris saved with it,
+   * when the book has as many page breaks as the reading has pages.
    */
   async function sheetsOf(input: string, base: string, pageCount: number) {
     const archive = path.join(base, `${path.basename(input, path.extname(input))}.omr`);
     try {
       await assertPlainPath(base, archive);
-      const { completePages } = await inspectRecognitionArchive(archive, false, 1);
-      return completePages.length === pageCount ? completePages : undefined;
+      const { pageSheets } = await inspectRecognitionArchive(archive, false, 1);
+      return pageSheets.length === pageCount ? pageSheets : undefined;
     } catch {
       return undefined;
     }
@@ -720,16 +744,13 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     const pageCount = first.pages.length;
     const sheets = whole.notes ? await sheetsOf(input, base, pageCount) : undefined;
     // Runs of weak pages on consecutive sheets, each read in one go; or the whole PDF at once.
-    const runs: number[][] = [];
-    if (sheets) {
-      first.quality.forEach((quality, page) => {
-        if (!quality.notes || !weak(quality)) return;
-        const run = runs.at(-1);
-        if (run && run.at(-1) === page - 1 && sheets[page] === sheets[page - 1] + 1) run.push(page);
-        else runs.push([page]);
-      });
-    }
-    const meters = first.pages.map(openingMeter);
+    // A sheet may hold several pages (movements): a run reads all pages of its sheets.
+    const weakSheets = sheets
+      ? [...new Set(first.quality.flatMap((quality, page) => (quality.notes && weak(quality) ? [sheets[page]] : [])))]
+      : [];
+    const runs = pageRuns(weakSheets).map(([from, to]) =>
+      first.pages.flatMap((_, page) => (sheets![page] >= from && sheets![page] <= to ? [page] : [])),
+    );
     const withoutSheets = shared.filter((arg, index) => arg !== '-sheets' && shared[index - 1] !== '-sheets');
     const timeout = options.timeoutMs ?? 5 * 60_000;
     const readAt = async (dpi: number, run?: number[]) => {
@@ -757,7 +778,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         );
         const exported = await findResult(directory);
         if (!exported) return undefined;
-        const reading = await readingOf(await resultFiles(exported), run && { from: run[0], pageCount, meters });
+        const reading = await readingOf(await resultFiles(exported), run && { first, from: run[0] });
         return reading && (!run || reading.pages.length === run.length) ? { run, reading } : undefined;
       } catch (error) {
         if (signal?.aborted) throw error;

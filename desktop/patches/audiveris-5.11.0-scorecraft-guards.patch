@@ -100,6 +100,25 @@ diff --git a/app/src/main/java/org/audiveris/omr/score/Score.java b/app/src/main
          }
  
          return pages;
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/Book.java b/app/src/main/java/org/audiveris/omr/sheet/Book.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/Book.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/Book.java
+@@ -533,8 +533,13 @@ public class Book
+ 
+                     score.addPageNumber(stub.getNumber(), pageRef);
+                     if (stub.hasSheet()) {
+-                        final Page page = pageRef.getRealPage();
+-                        page.setScore(score);
++                        // ScoreCraft: when sheets are processed in parallel, another sheet may have
++                        // its page references but not yet its pages. Page.getScore() finds the
++                        // score later from the book.
++                        final List<Page> pages = stub.getSheet().getPages();
++                        if (pageRef.getIndex() < pages.size()) {
++                            pages.get(pageRef.getIndex()).setScore(score);
++                        }
+                     }
+                 }
+             }
 diff --git a/app/src/main/java/org/audiveris/omr/sheet/Part.java b/app/src/main/java/org/audiveris/omr/sheet/Part.java
 --- a/app/src/main/java/org/audiveris/omr/sheet/Part.java
 +++ b/app/src/main/java/org/audiveris/omr/sheet/Part.java

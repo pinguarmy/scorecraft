@@ -20,6 +20,8 @@ export type AssembledScore = {
   xml: string;
   partsBefore: number;
   partsAfter: number;
+  /** Where each input with measures starts: the zero-based index of its first measure. */
+  starts: number[];
   /** A time signature the notes contradicted, replaced; or one added where none was read. */
   meter?: MeterRepair;
 };
@@ -271,6 +273,7 @@ export function assembleRecognizedScore(
   const docs = inputs.map(parse);
   const sources: Source[] = [];
   const slots: Slot[] = [];
+  const starts: number[] = [];
   let system = -1;
 
   docs.forEach((doc, docIndex) => {
@@ -294,6 +297,7 @@ export function assembleRecognizedScore(
     const slotOf = new Map<string, number>();
     const hasLayout = parts.some((part) => elements(part, 'measure').some((measure) => measure.hasAttribute('width')));
     const docStart = slots.length;
+    if (!starts.includes(docStart)) starts.push(docStart);
     longest.forEach(({ key, number, measure }, index) => {
       if (index === 0 || keyed.some((part) => part.find((item) => item.key === key && isLayoutBreak(item.measure))))
         system++;
@@ -387,6 +391,7 @@ export function assembleRecognizedScore(
     xml: serializer.serializeToString(output),
     partsBefore: sources.length,
     partsAfter: logical.length,
+    starts: starts.filter((start) => start < slots.length),
     ...(meter ? { meter } : {}),
   };
 }
@@ -745,10 +750,11 @@ export function openingMeter(xml: string): number | undefined {
  * (`<print new-page="yes">`) to the next. Each page opens with the attributes in force there, so
  * it reads correctly alone and assembleRecognizedScore can join pages taken from different
  * readings. Parts that a system leaves out (filled with rests when assembled) carry no page
- * break, so a break in any part counts. A score without page breaks, or whose parts differ in
- * length, is one page.
+ * break, so a break in any part counts. `breaks` adds measures that start a page too, such as
+ * where each movement of an assembled score starts (AssembledScore.starts). A score without page
+ * breaks, or whose parts differ in length, is one page.
  */
-export function splitPages(xml: string): string[] {
+export function splitPages(xml: string, breaks: readonly number[] = []): string[] {
   const parts = elements(parse(xml).documentElement!, 'part');
   const counts = new Set(parts.map((part) => elements(part, 'measure').length));
   if (counts.size !== 1) return [xml];
@@ -756,9 +762,10 @@ export function splitPages(xml: string): string[] {
   elements(parts[0], 'measure').forEach((measure, index) => {
     if (
       index > 0 &&
-      parts.some((part) =>
-        elements(elements(part, 'measure')[index], 'print').some((print) => print.getAttribute('new-page') === 'yes'),
-      )
+      (breaks.includes(index) ||
+        parts.some((part) =>
+          elements(elements(part, 'measure')[index], 'print').some((print) => print.getAttribute('new-page') === 'yes'),
+        ))
     )
       starts.push(index);
   });

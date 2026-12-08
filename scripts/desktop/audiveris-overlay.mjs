@@ -20,6 +20,7 @@ const UPSTREAM = Object.freeze({
   [`${OMR}/image/ImageLoading.java`]: 'f05bd3a3df6848334924ef81316f86dc26e09f96d923ee9b07785baa84ac6494',
   [`${OMR}/score/PartwiseBuilder.java`]: '490ce0a76e54be61778f887e6e5d5a00a478ab6e83454cf6cfdfba19ea8f6e61',
   [`${OMR}/score/Score.java`]: 'f06f45c1086e07f4ebe37fc88f1c1dd1e547b14f96bd838798a7e44bfc33cfa5',
+  [`${OMR}/sheet/Book.java`]: '2cac9a011635a65aa3f336cd82889cc4271bf8a3b3dbcebedf7ab8228cfd6b71',
   [`${OMR}/sheet/Part.java`]: 'a57e2bb280a6d8e56316e8fe79ee3bf11be69f883f4c8c694d9b2a421cd35aff',
   [`${OMR}/sheet/SheetStub.java`]: 'bddb2007eab849877e82d4a000127e5b5cefe8fb9d82d80de4b8341c271bbe3b',
   [`${OMR}/sheet/PartBarline.java`]: 'c0bbedbef77a97169680eac950b9cc67fecd392d9f73ed65ee6ffeed28b5dd82',
