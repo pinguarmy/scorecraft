@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from '@xmldom/xmldom';
-import { assembleRecognizedScore, readingQuality, splitPages } from '../../src/music/score-assembly';
+import { assembleRecognizedScore, openingMeter, readingQuality, splitPages } from '../../src/music/score-assembly';
 import { readScore } from '../../src/music';
 
 /** A measure as Audiveris writes it: drawn measures carry a width, filler rests do not. */
@@ -277,6 +277,34 @@ test('a score splits at its page breaks, each page carrying the attributes in fo
     joined.parts.map((part) => part.notes.map((item) => `${item.beat}:${item.midi}`)),
     original.parts.map((part) => part.notes.map((item) => `${item.beat}:${item.midi}`)),
   );
+  // Joined as pages, they leave out what each page's opening restates.
+  const asPages = assembleRecognizedScore(pages, { pages: true }).xml;
+  for (const element of ['divisions', 'key', 'time', 'clef'])
+    assert.equal(asPages.match(new RegExp(`<${element}[ >]`, 'g'))?.length, 2, element);
   assert.deepEqual(splitPages(pagedScore([])), [pagedScore([])]);
   assert.equal(splitPages(pagedScore([2, 4], 6, true)).length, 3);
+});
+
+test('pages joined from different readings keep what changes at the join', () => {
+  const [first] = splitPages(pagedScore([3]));
+  const second = splitPages(pagedScore([3]).replaceAll('<divisions>2</divisions>', '<divisions>4</divisions>'))[1]
+    .replaceAll('<duration>2</duration>', '<duration>4</duration>')
+    .replaceAll('<fifths>-1</fifths>', '<fifths>2</fifths>');
+  const xml = assembleRecognizedScore([first, second], { pages: true }).xml;
+  // Each part states its divisions and key again where the second reading starts, not its time or clef.
+  assert.equal(xml.match(/<divisions>4<\/divisions>/g)?.length, 2);
+  assert.equal(xml.match(/<fifths>2<\/fifths>/g)?.length, 2);
+  assert.equal(xml.match(/<time[ >]/g)?.length, 2);
+  assert.equal(xml.match(/<clef[ >]/g)?.length, 2);
+});
+
+test('a reading of later pages is measured by the time signature in force where it starts', () => {
+  const later = splitPages(pagedScore([3]))[1].replace(/<time>.*?<\/time>/g, '');
+  assert.deepEqual(readingQuality(later, { opening: false, closing: false }), { notes: 0, fittingNotes: 0 });
+  assert.deepEqual(readingQuality(later, { opening: false, closing: false, meter: 3 }), {
+    notes: 18,
+    fittingNotes: 18,
+  });
+  assert.equal(openingMeter(pagedScore([])), 3);
+  assert.equal(openingMeter(later), undefined);
 });

@@ -259,8 +259,14 @@ function preferredName(logical: Logical): Source {
 /**
  * Combine recognized documents (pages or movements, in reading order) into one partwise score.
  * Throws if an input is not partwise MusicXML; callers keep the engine's own file in that case.
+ * `repairMeter: false` leaves the time signatures as read, for a reading of pages from the middle
+ * of a piece, which carry none of their own. `pages: true` says the inputs are pages that
+ * splitPages cut from readings: what each page's opening attributes restate is left out.
  */
-export function assembleRecognizedScore(inputs: string[]): AssembledScore {
+export function assembleRecognizedScore(
+  inputs: string[],
+  { repairMeter: repair = true, pages = false } = {},
+): AssembledScore {
   if (!inputs.length) throw new Error('No recognized score.');
   const docs = inputs.map(parse);
   const sources: Source[] = [];
@@ -375,8 +381,8 @@ export function assembleRecognizedScore(inputs: string[]): AssembledScore {
     }
   }
 
-  const output = writeScore(docs, slots, logical);
-  const meter = repairMeter(output);
+  const output = writeScore(docs, slots, logical, pages);
+  const meter = repair ? repairMeter(output) : undefined;
   return {
     xml: serializer.serializeToString(output),
     partsBefore: sources.length,
@@ -385,7 +391,7 @@ export function assembleRecognizedScore(inputs: string[]): AssembledScore {
   };
 }
 
-function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): Document {
+function writeScore(docs: Document[], slots: Slot[], logical: Logical[], dropRestated = false): Document {
   const output = docs[0];
   const root = output.documentElement!;
   for (const child of elements(root)) {
@@ -441,6 +447,11 @@ function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): Docume
         measure = output.importNode(owner.measures.get(index)!, true) as Element;
         if (owner !== current) {
           const needed = difference(owner.before.get(index)!, emitted, output);
+          if (dropRestated) {
+            const known = copyState(emitted);
+            if (needed) applyAttributes(known, needed);
+            dropRestatements(measure, known);
+          }
           if (needed) insertAttributes(measure, needed);
           current = owner;
         }
@@ -458,6 +469,27 @@ function writeScore(docs: Document[], slots: Slot[], logical: Logical[]): Docume
     });
   });
   return output;
+}
+
+/** Remove from a measure's attributes what only restates `state`, the attributes in force before it. */
+function dropRestatements(measure: Element, state: AttributeState): void {
+  const known = copyState(state);
+  for (const attributes of elements(measure, 'attributes')) {
+    for (const child of elements(attributes)) {
+      const xml = serializer.serializeToString(child);
+      const text = child.textContent?.trim();
+      const restated =
+        (child.localName === 'divisions' && text === known.divisions) ||
+        (child.localName === 'staves' && text === known.staves) ||
+        (child.localName === 'key' && xml === known.key) ||
+        (child.localName === 'time' && xml === known.time) ||
+        (child.localName === 'transpose' && xml === known.transpose) ||
+        (child.localName === 'clef' && xml === known.clefs.get(child.getAttribute('number') || '1'));
+      if (restated) attributes.removeChild(child);
+    }
+    applyAttributes(known, attributes);
+    if (!elements(attributes).length) measure.removeChild(attributes);
+  }
 }
 
 /** Attributes the next source assumes but the merged part does not yet have. */
@@ -667,13 +699,17 @@ export type ReadingQuality = {
 /**
  * Measure a reading. `opening` says that the score starts at the beginning of the piece, so its
  * first measure may be a pickup; `closing` that it ends with the piece, so its last measure may be
- * cut short. Neither is checked then.
+ * cut short. Neither is checked then. `meter` is the length in quarters of the time signature in
+ * force where the reading starts, for pages read without the page that states it.
  */
-export function readingQuality(xml: string, { opening = true, closing = true } = {}): ReadingQuality {
+export function readingQuality(
+  xml: string,
+  { opening = true, closing = true, meter: initial }: { opening?: boolean; closing?: boolean; meter?: number } = {},
+): ReadingQuality {
   const quality: ReadingQuality = { notes: 0, fittingNotes: 0 };
   for (const part of elements(parse(xml).documentElement!, 'part')) {
     let divisions = 1;
-    let meter: number | undefined;
+    let meter = initial;
     const measures = elements(part, 'measure');
     measures.forEach((measure, index) => {
       for (const attributes of elements(measure, 'attributes')) {
@@ -690,6 +726,18 @@ export function readingQuality(xml: string, { opening = true, closing = true } =
     });
   }
   return quality;
+}
+
+/** The length in quarters of the time signature in force at the start of a score's first part. */
+export function openingMeter(xml: string): number | undefined {
+  const part = elements(parse(xml).documentElement!, 'part')[0];
+  const measure = part && elements(part, 'measure')[0];
+  let meter: number | undefined;
+  for (const attributes of measure ? elements(measure, 'attributes') : []) {
+    const time = firstElement(attributes, 'time');
+    if (time) meter = timeQuarters(serializer.serializeToString(time)) ?? meter;
+  }
+  return meter;
 }
 
 /**

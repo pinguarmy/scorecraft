@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   assembleRecognizedScore,
+  openingMeter,
   readingQuality,
   splitPages,
   type MeterRepair,
@@ -434,10 +435,25 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         )
       : [];
   signal?.addEventListener('abort', () => services.forEach((service) => service.close()), { once: true });
-  /** Recognize in a free loaded service when it can take the request, otherwise in a separate run. */
+  // Requests that find every loaded service busy wait here for the first one to finish.
+  const waiting: Array<() => void> = [];
+  signal?.addEventListener('abort', () => waiting.splice(0).forEach((wake) => wake()), { once: true });
+  /** Recognize in the first free loaded service when it can take the request, otherwise in a separate run. */
   const invoke = async (args: string[], timeoutMs: number) => {
-    const service = services.find((candidate) => !candidate.busy) ?? services[0];
-    return (service ? await service.run(args, timeoutMs, signal) : undefined) ?? runOnce(args, timeoutMs);
+    if (!services.length) return runOnce(args, timeoutMs);
+    let service = services.find((candidate) => !candidate.busy);
+    while (!service) {
+      await new Promise<void>((wake) => waiting.push(wake));
+      if (signal?.aborted) throw new Error(PROCESS_CANCELLED);
+      service = services.find((candidate) => !candidate.busy);
+    }
+    let result: Awaited<ReturnType<typeof runOnce>> | undefined;
+    try {
+      result = await service.run(args, timeoutMs, signal);
+    } finally {
+      waiting.shift()?.();
+    }
+    return result ?? runOnce(args, timeoutMs);
   };
   let cached: EngineHealth | undefined;
   let checkedAt = 0;
@@ -630,16 +646,31 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
 
   type Reading = { pages: string[]; quality: ReadingQuality[]; joined: boolean; meter?: MeterRepair };
 
-  /** A recognition's result files as one score cut into pages, with the quality of each page. */
-  async function readingOf(files: string[]): Promise<Reading | undefined> {
+  /**
+   * A recognition's result files as one score cut into pages, with the quality of each page. A
+   * reading of some pages of the piece says where they start (`from`, zero-based), how many pages
+   * the piece has, and the time signature in force at each page, which such a reading may lack.
+   */
+  async function readingOf(
+    files: string[],
+    part?: { from: number; pageCount: number; meters: Array<number | undefined> },
+  ): Promise<Reading | undefined> {
     try {
-      const assembled = assembleRecognizedScore(await Promise.all(files.map(resultXml)));
+      const assembled = assembleRecognizedScore(await Promise.all(files.map(resultXml)), {
+        repairMeter: !part,
+      });
       if (Buffer.byteLength(assembled.xml) > MAX_ASSEMBLED_BYTES) return undefined;
       const pages = splitPages(assembled.xml);
+      const from = part?.from ?? 0;
+      const last = (part?.pageCount ?? pages.length) - 1;
       return {
         pages,
         quality: pages.map((page, index) =>
-          readingQuality(page, { opening: index === 0, closing: index === pages.length - 1 }),
+          readingQuality(page, {
+            opening: from + index === 0,
+            closing: from + index === last,
+            meter: part?.meters[from + index],
+          }),
         ),
         joined: assembled.partsAfter < assembled.partsBefore,
         ...(assembled.meter ? { meter: assembled.meter } : {}),
@@ -650,71 +681,123 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   }
 
   /**
+   * The PDF sheet each page of a first reading came from, from the book Audiveris saved with it: the
+   * sheets it finished, in order, when there are as many as the reading has pages.
+   */
+  async function sheetsOf(input: string, base: string, pageCount: number) {
+    const archive = path.join(base, `${path.basename(input, path.extname(input))}.omr`);
+    try {
+      await assertPlainPath(base, archive);
+      const { completePages } = await inspectRecognitionArchive(archive, false, 1);
+      return completePages.length === pageCount ? completePages : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
    * When many notes of a PDF's first reading sit in measures that do not add up to their time
-   * signature, read the PDF again at ALTERNATIVE_RESOLUTIONS, side by side, and keep for each page
-   * the reading with the most notes in measures that add up (readingQuality). Returns undefined to
-   * keep the first reading as it is.
+   * signature, read the weak pages again at ALTERNATIVE_RESOLUTIONS, side by side, and keep for each
+   * page the reading with the most notes in measures that add up (readingQuality). Pages that
+   * already add up are not read again. When the pages cannot be matched to the PDF's sheets, the
+   * whole PDF is read again. Returns undefined to keep the first reading as it is.
    */
   async function readAgain(input: string, output: string, shared: string[], files: string[]) {
     const first = await readingOf(files);
     if (!first) return undefined;
-    const qualities = (reading: Reading, page?: number) =>
-      page === undefined ? reading.quality : [reading.quality[page]];
-    const notes = first.quality.reduce((sum, quality) => sum + quality.notes, 0);
-    const fitting = first.quality.reduce((sum, quality) => sum + quality.fittingNotes, 0);
-    if (notes && fitting >= WEAK_READING * notes) return undefined;
+    const total = (qualities: ReadingQuality[]) =>
+      qualities.reduce(
+        (sum, quality) => ({ notes: sum.notes + quality.notes, fittingNotes: sum.fittingNotes + quality.fittingNotes }),
+        { notes: 0, fittingNotes: 0 },
+      );
+    const weak = ({ notes, fittingNotes }: ReadingQuality) => !notes || fittingNotes < WEAK_READING * notes;
+    const whole = total(first.quality);
+    if (!weak(whole)) return undefined;
     // Notes in measures that do not add up earn a quarter: most of them are still read right, and
     // a reading that loses notes must not win just because what is left adds up.
-    const score = (reading: Reading, page?: number) =>
-      qualities(reading, page).reduce(
-        (sum, quality) => sum + quality.fittingNotes + (quality.notes - quality.fittingNotes) / 4,
-        0,
-      );
+    const score = ({ notes, fittingNotes }: ReadingQuality) => fittingNotes + (notes - fittingNotes) / 4;
     const base = await realpath(output);
-    const alternatives = await Promise.all(
-      ALTERNATIVE_RESOLUTIONS.map(async (dpi) => {
-        const directory = path.join(base, `reading-${dpi}dpi`);
-        try {
-          await mkdir(directory, { mode: 0o700 });
-          await assertPlainPath(base, directory);
-          // A run that stops partway may still export the pages it finished.
-          await invoke(
-            [
-              ...shared,
-              '-constant',
-              `${RESOLUTION_CONSTANT}=${dpi}`,
-              '-transcribe',
-              '-export',
-              '-output',
-              directory,
-              '--',
-              input,
-            ],
-            options.timeoutMs ?? 5 * 60_000,
-          );
-          const exported = await findResult(directory);
-          return exported ? await readingOf(await resultFiles(exported)) : undefined;
-        } catch (error) {
-          if (signal?.aborted) throw error;
-          return undefined;
-        }
-      }),
-    );
-    const readings = [first, ...alternatives.filter((reading) => reading !== undefined)];
-    // Ties keep the earlier reading, so the first one wins unless another is better.
-    const best = (score: (reading: Reading) => number) =>
-      readings.reduce((kept, reading) => (score(reading) > score(kept) ? reading : kept));
-    // Pages line up when every reading found the same number; otherwise compare whole readings.
-    const chosen = readings.every((reading) => reading.pages.length === first.pages.length)
-      ? first.pages.map((_, page) => ({ reading: best((reading) => score(reading, page)), page }))
-      : (() => {
-          const reading = best((candidate) => score(candidate));
-          return reading.pages.map((_, page) => ({ reading, page }));
-        })();
+    const pageCount = first.pages.length;
+    const sheets = whole.notes ? await sheetsOf(input, base, pageCount) : undefined;
+    // Runs of weak pages on consecutive sheets, each read in one go; or the whole PDF at once.
+    const runs: number[][] = [];
+    if (sheets) {
+      first.quality.forEach((quality, page) => {
+        if (!quality.notes || !weak(quality)) return;
+        const run = runs.at(-1);
+        if (run && run.at(-1) === page - 1 && sheets[page] === sheets[page - 1] + 1) run.push(page);
+        else runs.push([page]);
+      });
+    }
+    const meters = first.pages.map(openingMeter);
+    const withoutSheets = shared.filter((arg, index) => arg !== '-sheets' && shared[index - 1] !== '-sheets');
+    const timeout = options.timeoutMs ?? 5 * 60_000;
+    const readAt = async (dpi: number, run?: number[]) => {
+      const range = run && [sheets![run[0]], sheets![run.at(-1)!]];
+      const directory = path.join(base, range ? `reading-${dpi}dpi-sheets-${range.join('-')}` : `reading-${dpi}dpi`);
+      try {
+        await mkdir(directory, { mode: 0o700 });
+        await assertPlainPath(base, directory);
+        // A run that stops partway may still export the pages it finished.
+        await invoke(
+          [
+            ...(range
+              ? [...withoutSheets, '-sheets', range[0] === range[1] ? `${range[0]}` : range.join('-')]
+              : shared),
+            '-constant',
+            `${RESOLUTION_CONSTANT}=${dpi}`,
+            '-transcribe',
+            '-export',
+            '-output',
+            directory,
+            '--',
+            input,
+          ],
+          timeout,
+        );
+        const exported = await findResult(directory);
+        if (!exported) return undefined;
+        const reading = await readingOf(await resultFiles(exported), run && { from: run[0], pageCount, meters });
+        return reading && (!run || reading.pages.length === run.length) ? { run, reading } : undefined;
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return undefined;
+      }
+    };
+    const alternatives = (
+      await Promise.all(
+        sheets
+          ? runs.flatMap((run) => ALTERNATIVE_RESOLUTIONS.map((dpi) => readAt(dpi, run)))
+          : ALTERNATIVE_RESOLUTIONS.map((dpi) => readAt(dpi)),
+      )
+    ).filter((alternative) => alternative !== undefined);
+    // For each page, the candidates read again: a reading of the whole PDF lines up page by page
+    // only when it found as many pages as the first.
+    type Choice = { reading: Reading; page: number };
+    const candidates: Choice[][] = first.pages.map((_, page) => [{ reading: first, page }]);
+    const wholes: Reading[] = [];
+    for (const { run, reading } of alternatives) {
+      if (run) run.forEach((page, index) => candidates[page].push({ reading, page: index }));
+      else if (reading.pages.length === pageCount)
+        reading.pages.forEach((_, page) => candidates[page].push({ reading, page }));
+      else wholes.push(reading);
+    }
+    // Ties keep the earlier candidate, so the first reading wins unless another is better.
+    const best = <T>(items: T[], value: (item: T) => number) =>
+      items.reduce((kept, item) => (value(item) > value(kept) ? item : kept));
+    let chosen = candidates.map((choices) => best(choices, ({ reading, page }) => score(reading.quality[page])));
+    // A whole reading that found a different number of pages competes as a whole.
+    const spliced = chosen.reduce((sum, { reading, page }) => sum + score(reading.quality[page]), 0);
+    const other = wholes.length ? best(wholes, (reading) => score(total(reading.quality))) : undefined;
+    if (other && score(total(other.quality)) > spliced)
+      chosen = other.pages.map((_, page) => ({ reading: other, page }));
     if (chosen.every(({ reading }) => reading === first)) return undefined;
     let assembled: ReturnType<typeof assembleRecognizedScore>;
     try {
-      assembled = assembleRecognizedScore(chosen.map(({ reading, page }) => reading.pages[page]));
+      assembled = assembleRecognizedScore(
+        chosen.map(({ reading, page }) => reading.pages[page]),
+        { pages: true },
+      );
     } catch {
       return undefined;
     }
