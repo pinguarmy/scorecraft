@@ -16,6 +16,7 @@ const OMR = 'app/src/main/java/org/audiveris/omr';
 /** SHA-256 of each upstream source file as GitHub serves it at AUDIVERIS_REVISION (CRLF line ends). */
 const UPSTREAM = Object.freeze({
   [`${OMR}/WellKnowns.java`]: '9eec44fc769aa9a27cdffde02c9186f655760b902a0007c12eefd3d3d8cef85b',
+  [`${OMR}/image/ImageLoading.java`]: 'f05bd3a3df6848334924ef81316f86dc26e09f96d923ee9b07785baa84ac6494',
   [`${OMR}/score/PartwiseBuilder.java`]: '490ce0a76e54be61778f887e6e5d5a00a478ab6e83454cf6cfdfba19ea8f6e61',
   [`${OMR}/score/Score.java`]: 'f06f45c1086e07f4ebe37fc88f1c1dd1e547b14f96bd838798a7e44bfc33cfa5',
   [`${OMR}/sheet/Part.java`]: 'a57e2bb280a6d8e56316e8fe79ee3bf11be69f883f4c8c694d9b2a421cd35aff',
@@ -35,6 +36,8 @@ const UPSTREAM = Object.freeze({
 const PATCHES = Object.freeze({
   // Keeps a page going when one part, barline, staff or chord is missing in a messy scan.
   guards: 'desktop/patches/audiveris-5.11.0-scorecraft-guards.patch',
+  // Renders a scan finer than 300 DPI at a multiple of it and averages down, keeping thin lines.
+  pdfRendering: 'desktop/patches/audiveris-5.11.0-scorecraft-pdf-rendering.patch',
   // Uses ScoreCraft's own folders when Windows Explorer cannot report a Documents folder.
   windowsProfile: 'desktop/patches/audiveris-5.11.0-windows-profile.patch',
 });
@@ -52,7 +55,8 @@ const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
  * with their hashes. Stage receipts record it, so a stage built from older patches is not reused.
  */
 export function audiverisOverlay(platform) {
-  const patches = platform === 'win32' ? [PATCHES.windowsProfile, PATCHES.guards] : [PATCHES.guards];
+  const shared = [PATCHES.guards, PATCHES.pdfRendering];
+  const patches = platform === 'win32' ? [PATCHES.windowsProfile, ...shared] : shared;
   return {
     upstreamCommit: AUDIVERIS_REVISION,
     patches: patches.map((file) => ({ file, sha256: hash(readFileSync(path.join(ROOT, file))) })),
