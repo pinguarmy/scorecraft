@@ -73,15 +73,31 @@ function parse(xml: string): Document {
   return doc;
 }
 
-const families: Array<[string, RegExp]> = [
-  ['soprano', /^(s|sop|sopr|soprano|soprani|sopranos|sorrano|tr|treble|trebles)$/],
-  ['alto', /^(a|alt|alto|altos|contralto)$/],
-  ['tenor', /^(t|ten|tenor|tenors|tenori)$/],
-  ['bass', /^(b|bs|bass|basses|bassi)$/],
-  ['organ', /^(org|organ|orgel|orgue|man|manual|manuals)$/],
-  ['pedal', /^(ped|pedal|pedals|fed)$/],
-  ['piano', /^(pno|pf|piano|pianoforte|klavier)$/],
+const families: Array<[string, string[]]> = [
+  ['soprano', ['s', 'sop', 'sopr', 'soprano', 'soprani', 'sopranos', 'sorrano', 'tr', 'treble', 'trebles']],
+  ['alto', ['a', 'alt', 'alto', 'altos', 'contralto']],
+  ['tenor', ['t', 'ten', 'tenor', 'tenors', 'tenori']],
+  ['bass', ['b', 'bs', 'bass', 'basses', 'bassi']],
+  ['organ', ['org', 'organ', 'orgel', 'orgue', 'man', 'manual', 'manuals']],
+  ['pedal', ['ped', 'pedal', 'pedals', 'fed']],
+  ['piano', ['pno', 'pf', 'piano', 'pianoforte', 'klavier']],
 ];
+
+/** True when a and b differ by at most one inserted, deleted or replaced letter. */
+function oneEditApart(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
+}
+
+/**
+ * Whether OCR letters could be a misreading of a family word: a long word with one letter wrong,
+ * missing or extra (PIANQ), or a word cut short after at least three letters (BAS).
+ */
+function nearWord(letters: string, word: string): boolean {
+  return (letters.length >= 3 && word.startsWith(letters)) || (word.length >= 5 && oneEditApart(letters, word));
+}
 
 /** Lowercase letters only; an empty result, "voice" or a stray OCR letter means "unnamed". */
 function normalizedName(name: string): string {
@@ -96,7 +112,10 @@ function normalizedName(name: string): string {
 function nameFamily(name: string): string {
   const letters = normalizedName(name);
   if (!letters) return '';
-  return families.find(([, pattern]) => pattern.test(letters))?.[0] ?? letters;
+  const exact = families.find(([, words]) => words.includes(letters));
+  if (exact) return exact[0];
+  const near = families.filter(([, words]) => words.some((word) => nearWord(letters, word)));
+  return near.length === 1 ? near[0][0] : letters;
 }
 
 function applyAttributes(state: AttributeState, attributes: Element): void {

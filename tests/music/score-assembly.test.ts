@@ -91,6 +91,23 @@ test('unnamed parts follow their position and OCR misreadings of pedal still mat
   assert.deepEqual(partNames(result.xml), ['Voice', 'Ped.']);
 });
 
+test('part names with one OCR letter wrong or cut short still match, but other names do not', () => {
+  const misread = score([
+    { name: 'PIANO', cells: [on('C5'), on('C5'), off(), off()] },
+    { name: 'BASS', cells: [on('C3', 'F'), on('C3', 'F'), off('F'), off('F')] },
+    { name: 'PIANQ', cells: [off(), off(), on('D5'), on('D5')] },
+    { name: 'BAS', cells: [off('F'), off('F'), on('D3', 'F'), on('D3', 'F')] },
+  ]);
+  const result = assembleRecognizedScore([misread]);
+  assert.equal(result.partsAfter, 2);
+  assert.deepEqual(partNames(result.xml), ['PIANO', 'BASS']);
+  const other = score([
+    { name: 'Bass', cells: [on('C3', 'F'), on('C3', 'F'), off('F'), off('F')] },
+    { name: 'Bar.', cells: [off('F'), off('F'), on('D3', 'F'), on('D3', 'F')] },
+  ]);
+  assert.equal(assembleRecognizedScore([other]).partsAfter, 2);
+});
+
 test('parts drawn in the same system, or with different names, never merge', () => {
   const sameSystem = score([
     { name: 'Voice', cells: [on('C5'), on('C5'), empty(), on('C5')] },
