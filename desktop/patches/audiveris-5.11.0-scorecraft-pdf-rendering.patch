@@ -23,7 +23,38 @@ diff --git a/app/src/main/java/org/audiveris/omr/image/ImageLoading.java b/app/s
  import java.io.IOException;
  import java.nio.file.Files;
  import java.nio.file.Path;
-@@ -264,6 +272,16 @@ public abstract class ImageLoading
+@@ -79,6 +87,9 @@ public abstract class ImageLoading
+ 
+     private static final Logger logger = LoggerFactory.getLogger(ImageLoading.class);
+ 
++    /** ScoreCraft: PDF resolution of the current ScoreCraftService request, if it sets one. */
++    private static volatile Integer requestResolution;
++
+     //~ Constructors -------------------------------------------------------------------------------
+ 
+     /**
+@@ -90,6 +101,20 @@ public abstract class ImageLoading
+ 
+     //~ Static Methods -----------------------------------------------------------------------------
+ 
++    //----------------------//
++    // setRequestResolution //
++    //----------------------//
++    /**
++     * ScoreCraft: render PDF pages at this resolution instead of pdfResolution, until reset with
++     * null. ScoreCraftService runs one request at a time and sets it for each request.
++     *
++     * @param dpi the resolution, or null for pdfResolution
++     */
++    public static void setRequestResolution (Integer dpi)
++    {
++        requestResolution = dpi;
++    }
++
+     //------------------//
+     // getImageIOLoader //
+     //------------------//
+@@ -264,6 +289,16 @@ public abstract class ImageLoading
                  "DPI",
                  300,
                  "DPI resolution for PDF images");
@@ -40,7 +71,7 @@ diff --git a/app/src/main/java/org/audiveris/omr/image/ImageLoading.java b/app/s
      }
  
      //---------------//
-@@ -339,10 +357,192 @@ public abstract class ImageLoading
+@@ -339,10 +374,193 @@ public abstract class ImageLoading
  
              PDFRenderer renderer = new PDFRenderer(doc);
              renderer.setRenderingHints(renderingHints);
@@ -48,7 +79,8 @@ diff --git a/app/src/main/java/org/audiveris/omr/image/ImageLoading.java b/app/s
 -                    pageIndex,
 -                    constants.pdfResolution.getValue(),
 -                    ImageType.GRAY);
-+            final int dpi = constants.pdfResolution.getValue();
++            final Integer requested = requestResolution;
++            final int dpi = (requested != null) ? requested : constants.pdfResolution.getValue();
 +            // ScoreCraft: rendering without anti-aliasing leaves vector symbols jagged, and a scan
 +            // finer than the target resolution loses thin staff lines when Java2D samples it down.
 +            // Render such pages at a whole multiple of the target and average each block of pixels.

@@ -5,11 +5,17 @@ import { FlateErrorCode, unzipSync, strFromU8, type UnzipFileFilter } from 'ffla
 import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmldom';
 import os from 'node:os';
 import path from 'node:path';
-import { assembleRecognizedScore, type MeterRepair } from '../src/music/score-assembly.js';
+import {
+  assembleRecognizedScore,
+  readingQuality,
+  splitPages,
+  type MeterRepair,
+  type ReadingQuality,
+} from '../src/music/score-assembly.js';
 import { assertPlainPath } from './job-files.js';
 import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { isPdfPageRange, type PdfPageRange } from './pdf-pages.js';
-import { ResidentAudiveris, SERVICE_CLASS, SERVICE_FLAG } from './resident-engine.js';
+import { RESOLUTION_CONSTANT, ResidentAudiveris, SERVICE_CLASS, SERVICE_FLAG } from './resident-engine.js';
 export { localizeEngineMessage } from './engine-messages.js';
 
 export type EngineHealth = { available: boolean; name: 'Audiveris'; version?: string; detail?: string };
@@ -249,6 +255,14 @@ const BATCH_ARGS = [
 const REREAD_RESOLUTIONS = [400, 250, 200];
 /** Each reread is a separate Audiveris run, so bound how many pages one scan retries. */
 const MAX_REREAD_PAGES = 8;
+/**
+ * PDF resolutions at which a weak first reading is read again, side by side. Like a failure, a
+ * misreading depends on the exact pixels: on ScoreCraft's benchmark of book-like scans, a page whose
+ * rhythm falls apart at 300 DPI often reads cleanly at one of these.
+ */
+const ALTERNATIVE_RESOLUTIONS = [400, 250];
+/** A first reading is weak when fewer than this share of its notes sit in measures that add up. */
+const WEAK_READING = 0.9;
 
 /**
  * Audiveris writes one file per movement (`book.mvt1.mxl`, `book.mvt2.mxl`, ...) when it thinks a
@@ -614,6 +628,104 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     return { file, warnings, pageCount: state.pageCount };
   }
 
+  type Reading = { pages: string[]; quality: ReadingQuality[]; joined: boolean; meter?: MeterRepair };
+
+  /** A recognition's result files as one score cut into pages, with the quality of each page. */
+  async function readingOf(files: string[]): Promise<Reading | undefined> {
+    try {
+      const assembled = assembleRecognizedScore(await Promise.all(files.map(resultXml)));
+      if (Buffer.byteLength(assembled.xml) > MAX_ASSEMBLED_BYTES) return undefined;
+      const pages = splitPages(assembled.xml);
+      return {
+        pages,
+        quality: pages.map((page, index) =>
+          readingQuality(page, { opening: index === 0, closing: index === pages.length - 1 }),
+        ),
+        joined: assembled.partsAfter < assembled.partsBefore,
+        ...(assembled.meter ? { meter: assembled.meter } : {}),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * When many notes of a PDF's first reading sit in measures that do not add up to their time
+   * signature, read the PDF again at ALTERNATIVE_RESOLUTIONS, side by side, and keep for each page
+   * the reading with the most notes in measures that add up. Returns undefined to keep the first
+   * reading as it is.
+   */
+  async function readAgain(input: string, output: string, shared: string[], files: string[]) {
+    const first = await readingOf(files);
+    if (!first) return undefined;
+    const fitting = (reading: Reading, page?: number) =>
+      (page === undefined ? reading.quality : [reading.quality[page]]).reduce(
+        (sum, quality) => sum + quality.fittingNotes,
+        0,
+      );
+    const notes = first.quality.reduce((sum, quality) => sum + quality.notes, 0);
+    if (notes && fitting(first) >= WEAK_READING * notes) return undefined;
+    const base = await realpath(output);
+    const alternatives = await Promise.all(
+      ALTERNATIVE_RESOLUTIONS.map(async (dpi) => {
+        const directory = path.join(base, `reading-${dpi}dpi`);
+        try {
+          await mkdir(directory, { mode: 0o700 });
+          await assertPlainPath(base, directory);
+          // A run that stops partway may still export the pages it finished.
+          await invoke(
+            [
+              ...shared,
+              '-constant',
+              `${RESOLUTION_CONSTANT}=${dpi}`,
+              '-transcribe',
+              '-export',
+              '-output',
+              directory,
+              '--',
+              input,
+            ],
+            options.timeoutMs ?? 5 * 60_000,
+          );
+          const exported = await findResult(directory);
+          return exported ? await readingOf(await resultFiles(exported)) : undefined;
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          return undefined;
+        }
+      }),
+    );
+    const readings = [first, ...alternatives.filter((reading) => reading !== undefined)];
+    // Ties keep the earlier reading, so the first one wins unless another is better.
+    const best = (score: (reading: Reading) => number) =>
+      readings.reduce((kept, reading) => (score(reading) > score(kept) ? reading : kept));
+    // Pages line up when every reading found the same number; otherwise compare whole readings.
+    const chosen = readings.every((reading) => reading.pages.length === first.pages.length)
+      ? first.pages.map((_, page) => ({ reading: best((reading) => fitting(reading, page)), page }))
+      : (() => {
+          const reading = best((candidate) => fitting(candidate));
+          return reading.pages.map((_, page) => ({ reading, page }));
+        })();
+    if (chosen.every(({ reading }) => reading === first)) return undefined;
+    let assembled: ReturnType<typeof assembleRecognizedScore>;
+    try {
+      assembled = assembleRecognizedScore(chosen.map(({ reading, page }) => reading.pages[page]));
+    } catch {
+      return undefined;
+    }
+    if (Buffer.byteLength(assembled.xml) > MAX_ASSEMBLED_BYTES) return undefined;
+    const target = path.join(base, 'assembled.musicxml');
+    await writeFile(target, assembled.xml, { mode: 0o600, flag: 'wx' });
+    const used = chosen.map(({ reading }) => reading);
+    const meter = used.find((reading) => reading.meter)?.meter ?? assembled.meter;
+    return {
+      file: target,
+      ...(used.some((reading) => reading.joined) ? { joinedInto: assembled.partsAfter } : {}),
+      ...(/<time[\s>]/.test(assembled.xml) ? {} : { noMeter: true as const }),
+      ...(meter ? { meter } : {}),
+    };
+  }
+
   const engine: RecognitionEngine = {
     concurrency,
     async health() {
@@ -651,7 +763,10 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         await inspectRecognitionArchive(cover.archive);
         archiveInput = path.join(output, 'recovery.omr');
         await writeFile(archiveInput, await readFile(cover.archive), { mode: 0o600, flag: 'wx' });
-      } else args.push('-transcribe');
+      }
+      // What a second reading at another resolution shares with this one.
+      const shared = [...args];
+      if (!archiveInput) args.push('-transcribe');
       args.push('-export', '-output', output, '--', archiveInput ?? input);
       const result = await invoke(args, options.timeoutMs ?? 5 * 60_000);
       if (result.code !== 0) {
@@ -705,8 +820,11 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       }
       const first = await findResult(output);
       if (!first) throw new Error(engineMessage('noExport'));
-      const { file, joinedInto, noMeter, meter } = await assembleResults(await resultFiles(first), output);
+      const files = await resultFiles(first);
+      const again = !archiveInput && /\.pdf$/i.test(input) ? await readAgain(input, output, shared, files) : undefined;
+      const { file, joinedInto, noMeter, meter } = again ?? (await assembleResults(files, output));
       const warnings = [engineMessage('proofread')];
+      if (again) warnings.push(engineMessage('readAgain'));
       if (joinedInto) warnings.push(engineMessage('partsJoined', joinedInto));
       warnings.push(...meterWarnings(noMeter, meter));
       if (cover) warnings.unshift(engineMessage('manualSkip', cover.pageCount!));

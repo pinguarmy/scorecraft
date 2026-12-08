@@ -649,3 +649,86 @@ function addTime(doc: Document, measure: Element, beats: string, beatType: strin
   const next = after.length ? after.at(-1)!.nextSibling : attributes.firstChild;
   attributes.insertBefore(time, next);
 }
+
+/**
+ * How well the measures of a recognized score hold together. Audiveris places every note it reads in
+ * time, and a misread symbol (a missed dot or flag, a stem taken for a barline, a note on a lost
+ * staff) leaves its measure longer or shorter than the time signature says. So the notes in
+ * measures that fill their time signature exactly are a fair count of what was read right, and
+ * readings of the same page can be compared by it.
+ */
+export type ReadingQuality = {
+  /** Notes (not rests) in the measures checked: all but a possible pickup and the last measure. */
+  notes: number;
+  /** Notes in checked measures whose length matches the time signature in force. */
+  fittingNotes: number;
+};
+
+/**
+ * Measure a reading. `opening` says that the score starts at the beginning of the piece, so its
+ * first measure may be a pickup; `closing` that it ends with the piece, so its last measure may be
+ * cut short. Neither is checked then.
+ */
+export function readingQuality(xml: string, { opening = true, closing = true } = {}): ReadingQuality {
+  const quality: ReadingQuality = { notes: 0, fittingNotes: 0 };
+  for (const part of elements(parse(xml).documentElement!, 'part')) {
+    let divisions = 1;
+    let meter: number | undefined;
+    const measures = elements(part, 'measure');
+    measures.forEach((measure, index) => {
+      for (const attributes of elements(measure, 'attributes')) {
+        divisions = Number(childText(attributes, 'divisions')) || divisions;
+        const time = firstElement(attributes, 'time');
+        if (time) meter = timeQuarters(serializer.serializeToString(time)) ?? meter;
+      }
+      if ((opening && index === 0) || (closing && index === measures.length - 1) || meter === undefined) return;
+      const notes = elements(measure, 'note').filter(
+        (note) => !firstElement(note, 'rest') && !firstElement(note, 'grace'),
+      ).length;
+      quality.notes += notes;
+      if (Math.abs(measureQuarters(measure, divisions) - meter) < 1 / 96) quality.fittingNotes += notes;
+    });
+  }
+  return quality;
+}
+
+/**
+ * The pages of a recognized score, each as a score of its own: the measures from one page break
+ * (`<print new-page="yes">`) to the next. Each page opens with the attributes in force there, so
+ * it reads correctly alone and assembleRecognizedScore can join pages taken from different
+ * readings. A score without page breaks, or whose parts disagree on them, is one page.
+ */
+export function splitPages(xml: string): string[] {
+  const parts = elements(parse(xml).documentElement!, 'part');
+  const counts = new Set(parts.map((part) => elements(part, 'measure').length));
+  if (counts.size !== 1) return [xml];
+  const starts = [0];
+  elements(parts[0], 'measure').forEach((measure, index) => {
+    if (
+      index > 0 &&
+      parts.every((part) =>
+        elements(elements(part, 'measure')[index], 'print').some((print) => print.getAttribute('new-page') === 'yes'),
+      )
+    )
+      starts.push(index);
+  });
+  if (starts.length === 1) return [xml];
+  return starts.map((start, page) => {
+    const end = starts[page + 1] ?? Infinity;
+    const doc = parse(xml);
+    for (const part of elements(doc.documentElement!, 'part')) {
+      const state: AttributeState = { clefs: new Map() };
+      elements(part, 'measure').forEach((measure, index) => {
+        if (index < start) {
+          for (const attributes of elements(measure, 'attributes')) applyAttributes(state, attributes);
+          part.removeChild(measure);
+        } else if (index >= end) part.removeChild(measure);
+        else if (index === start && start > 0) {
+          const opening = difference(state, { clefs: new Map() }, doc);
+          if (opening) insertAttributes(measure, opening);
+        }
+      });
+    }
+    return serializer.serializeToString(doc);
+  });
+}

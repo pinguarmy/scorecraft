@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createAudiverisEngine } from '../../server/engine';
-import { ResidentAudiveris, SERVICE_CLASS } from '../../server/resident-engine';
+import { RESOLUTION_CONSTANT, ResidentAudiveris, SERVICE_CLASS } from '../../server/resident-engine';
 
 // Stands in for Audiveris. Started with ScoreCraftService as its main class it serves requests from
 // standard input like the patched Audiveris; otherwise it does one separate run. Every start and
@@ -133,6 +133,12 @@ test('a recognition that runs too long stops the service', async (t) => {
     'start',
     'request fine.pdf',
   ]);
-  // Requests whose constants differ from the service's are left to a separate run.
+  // Requests whose constants differ from the service's are left to a separate run, except the
+  // PDF resolution, which the service sets for each request.
   assert.equal(await service.run(['-constant', 'a=b', '--', 'fine.pdf'], 5_000), undefined);
+  const sharper = await service.run(
+    ['-constant', `${RESOLUTION_CONSTANT}=400`, '-output', output, '--', 'fine.pdf'],
+    5_000,
+  );
+  assert.equal(sharper?.code, 0);
 });

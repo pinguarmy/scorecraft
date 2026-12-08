@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from '@xmldom/xmldom';
-import { assembleRecognizedScore } from '../../src/music/score-assembly';
+import { assembleRecognizedScore, readingQuality, splitPages } from '../../src/music/score-assembly';
 import { readScore } from '../../src/music';
 
 /** A measure as Audiveris writes it: drawn measures carry a width, filler rests do not. */
@@ -226,4 +226,53 @@ test('a recognized time signature that some measures fit is kept', () => {
   const assembled = assembleRecognizedScore([meterScore('4/4', [4, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4])]);
   assert.equal(assembled.meter, undefined);
   assert.match(assembled.xml, /<beats>4<\/beats>/);
+});
+
+test('reading quality counts the notes in measures that fill their time signature', () => {
+  const xml = meterScore('4/4', [3, 4, 4, 3, 4, 2]);
+  // The pickup and the last measure are not checked when the score holds the whole piece.
+  assert.deepEqual(readingQuality(xml), { notes: 15, fittingNotes: 12 });
+  // A later page starts with a full measure and stops before the end.
+  assert.deepEqual(readingQuality(xml, { opening: false, closing: false }), { notes: 20, fittingNotes: 12 });
+});
+
+/** Two parts; `breaks` are the measure indices where Audiveris starts a new page. */
+function pagedScore(breaks: number[], count = 6): string {
+  const part = (id: string, pitch: string, clef: string) => {
+    const measures = Array.from({ length: count }, (_, index) => {
+      const print = breaks.includes(index) ? '<print new-page="yes"/>' : '';
+      const attributes =
+        index === 0
+          ? `<attributes><divisions>2</divisions><key><fifths>-1</fifths></key><time><beats>3</beats><beat-type>4</beat-type></time>${clef}</attributes>`
+          : '';
+      const notes = Array.from({ length: 3 }, () => note(pitch, 2)).join('');
+      return `<measure number="${index + 1}" width="100">${print}${attributes}${notes}</measure>`;
+    }).join('');
+    return `<part id="${id}">${measures}</part>`;
+  };
+  return `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Soprano</part-name></score-part><score-part id="P2"><part-name>Bass</part-name></score-part></part-list>${part('P1', 'C5', '<clef><sign>G</sign><line>2</line></clef>')}${part('P2', 'C3', '<clef><sign>F</sign><line>4</line></clef>')}</score-partwise>`;
+}
+
+test('a score splits at its page breaks, each page carrying the attributes in force', async () => {
+  const xml = pagedScore([3]);
+  const pages = splitPages(xml);
+  assert.equal(pages.length, 2);
+  const second = await readScore(pages[1]);
+  assert.deepEqual(
+    second.measures.map((measure) => measure.duration),
+    [3, 3, 3],
+  );
+  assert.deepEqual(
+    second.parts.map((part) => part.notes[0].midi),
+    [72, 48],
+  );
+  assert.match(pages[1], /<divisions>2<\/divisions><key><fifths>-1<\/fifths><\/key><time>/);
+  // Joined again, the pages give back the original score.
+  const joined = await readScore(assembleRecognizedScore(pages).xml);
+  const original = await readScore(xml);
+  assert.deepEqual(
+    joined.parts.map((part) => part.notes.map((item) => `${item.beat}:${item.midi}`)),
+    original.parts.map((part) => part.notes.map((item) => `${item.beat}:${item.midi}`)),
+  );
+  assert.deepEqual(splitPages(pagedScore([])), [pagedScore([])]);
 });

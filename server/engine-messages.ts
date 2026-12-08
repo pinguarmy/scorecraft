@@ -141,6 +141,10 @@ const catalog = {
     '第 {value} 页未检测到五线谱，已跳过。请确认这些页为封面、文字页或空白页。',
     'pages',
   ],
+  readAgain: [
+    'Many measures of the first reading did not add up to their time signature, so ScoreCraft read the scan again at other resolutions and kept, page by page, the reading whose measures add up best. Check the result against the original.',
+    '首次识别中许多小节的时值与拍号不符，已改用其他分辨率重新识别，并逐页保留时值最吻合的结果。请对照原稿校对。',
+  ],
   partsJoined: [
     'Parts that changed name or layout between systems were joined into {value} parts. Check that each part follows the right staff in the original.',
     '各行谱表之间名称或版式变化的声部已合并为 {value} 个声部。请对照原稿确认每个声部对应正确的谱表。',

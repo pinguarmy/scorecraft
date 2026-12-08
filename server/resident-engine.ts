@@ -25,10 +25,13 @@ export type ResidentOptions = {
   retryAfterMs?: number;
 };
 
-/** The `-constant` values of a command line, in a comparable form. */
+/** The one constant a request may set for itself: ScoreCraftService renders each request's PDF at its own resolution. */
+export const RESOLUTION_CONSTANT = 'org.audiveris.omr.image.ImageLoading.pdfResolution';
+
+/** The `-constant` values of a command line that the service fixes at startup, in a comparable form. */
 const constants = (args: readonly string[]) =>
   args
-    .filter((_, index) => args[index - 1] === '-constant')
+    .filter((arg, index) => args[index - 1] === '-constant' && !arg.startsWith(`${RESOLUTION_CONSTANT}=`))
     .sort()
     .join('\n');
 
@@ -45,8 +48,9 @@ type Request = {
  *
  * Requests run one at a time. `run` resolves to the exit code and output a separate run would
  * have given, or to undefined when the service cannot take the request: it did not start, the
- * arguments cannot be sent on one line, or they carry constants of their own. The caller then
- * runs Audiveris separately.
+ * arguments cannot be sent on one line, or they carry constants of their own (other than the PDF
+ * resolution, or an older service that does not take that either). The caller then runs Audiveris
+ * separately.
  */
 export class ResidentAudiveris {
   private child?: ChildProcessWithoutNullStreams;

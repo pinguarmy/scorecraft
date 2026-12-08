@@ -46,7 +46,7 @@ diff --git a/app/src/main/java/org/audiveris/omr/ScoreCraftService.java b/app/sr
 new file mode 100644
 --- /dev/null
 +++ b/app/src/main/java/org/audiveris/omr/ScoreCraftService.java
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,184 @@
 +//------------------------------------------------------------------------------------------------//
 +//                                                                                                //
 +//                                S c o r e C r a f t S e r v i c e                               //
@@ -71,6 +71,7 @@ new file mode 100644
 +package org.audiveris.omr;
 +
 +import org.audiveris.omr.CLI.CliTask;
++import org.audiveris.omr.image.ImageLoading;
 +
 +import org.kohsuke.args4j.CmdLineException;
 +
@@ -94,7 +95,9 @@ new file mode 100644
 + * invocation and ends with the line <code>@@scorecraft-done id status</code>, where status is the
 + * exit code a separate run would have had: 0 when every task succeeded, 1 otherwise. Status 2
 + * reports an unreadable request, and 3 a request whose constants differ from the startup ones,
-+ * which the caller must then run separately. The service stops when standard input closes.
++ * which the caller must then run separately. A request may set its own PDF resolution
++ * (ImageLoading.pdfResolution), which applies to that request only. The service stops when
++ * standard input closes.
 + *
 + * @author ScoreCraft
 + */
@@ -108,6 +111,9 @@ new file mode 100644
 +    }
 +
 +    private static final Logger logger = LoggerFactory.getLogger(ScoreCraftService.class);
++
++    /** The one constant a request may set for itself. */
++    private static final String RESOLUTION = "org.audiveris.omr.image.ImageLoading.pdfResolution";
 +
 +    //~ Constructors -------------------------------------------------------------------------------
 +
@@ -173,22 +179,45 @@ new file mode 100644
 +            return 2;
 +        }
 +
-+        // Constants are read once, when first used; a request cannot change them.
-+        if (!Objects.equals(emptyIfNull(cli.getConstants()), emptyIfNull(constants))) {
++        // Constants are read once, when first used; a request cannot change them. The PDF
++        // resolution is the exception: ImageLoading reads it for each page it renders, and it is
++        // taken out of the request so that it never becomes the constant's value.
++        final Properties requested = emptyIfNull(cli.getConstants());
++        final Properties shared = (Properties) emptyIfNull(constants).clone();
++        final Object sharedResolution = shared.remove(RESOLUTION);
++        final Object resolution = requested.containsKey(RESOLUTION) ? requested.remove(RESOLUTION)
++                : sharedResolution;
++
++        if (!Objects.equals(requested, shared)) {
 +            return 3;
 +        }
 +
++        final Integer dpi;
++
++        try {
++            dpi = (resolution != null) ? Integer.valueOf(resolution.toString().trim()) : null;
++        } catch (NumberFormatException ex) {
++            logger.warn("Error in command line: {}", ex.getLocalizedMessage());
++
++            return 2;
++        }
++
 +        Main.useResidentCli(cli);
++        ImageLoading.setRequestResolution(dpi);
 +
 +        boolean failure = false;
 +
-+        for (CliTask task : cli.getCliTasks()) {
-+            try {
-+                task.call();
-+            } catch (Throwable ex) {
-+                logger.warn("Exception occurred {}", ex.toString(), ex);
-+                failure = true;
++        try {
++            for (CliTask task : cli.getCliTasks()) {
++                try {
++                    task.call();
++                } catch (Throwable ex) {
++                    logger.warn("Exception occurred {}", ex.toString(), ex);
++                    failure = true;
++                }
 +            }
++        } finally {
++            ImageLoading.setRequestResolution(null);
 +        }
 +
 +        return failure ? 1 : 0;
