@@ -431,7 +431,7 @@ async function generate() {
       commit: AUDIVERIS_COMMIT,
       archive: `https://github.com/Audiveris/audiveris/archive/${AUDIVERIS_COMMIT}.tar.gz`,
       omittedUnusedNonfreeDependency: JAI_OMISSION,
-      ...(platform === 'win32' ? { windowsProfileCompatibilityOverlay: stage.audiverisOverlay } : {}),
+      ...(stage.audiverisOverlay ? { patchedClassesOverlay: stage.audiverisOverlay } : {}),
     },
     nonJvmSourceAsset: `ScoreCraft-${packageJson.version}-omr-nonjvm-sources.zip`,
     java: stage.java || null,

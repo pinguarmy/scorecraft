@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGLISH_MODEL_SHA256, ENGLISH_MODEL_URL } from '../setup-audiveris.mjs';
+import { OVERLAY_JAR, audiverisOverlay, buildAudiverisOverlay, installBuildJdk } from './audiveris-overlay.mjs';
 import { audiverisOmissions, omitJaiCoreFromApp } from './jai-omission.mjs';
 import { installJavaRuntime, javaDistribution } from './java-distribution.mjs';
 
@@ -23,6 +24,7 @@ const audiverisLicenseName = 'Audiveris-AGPL-3.0.txt';
 const audiverisLicenseUrl = `https://raw.githubusercontent.com/Audiveris/audiveris/${commit}/LICENSE`;
 const audiverisLicenseSha = '76a97c878c9c7a8321bb395c2b44d3fe2f8d81314d219b20138ed0e2dddd5182';
 const target = 'linux-x64';
+const audiverisOverlaySource = audiverisOverlay('linux');
 const markerName = 'stage.json';
 const marker = {
   platform: 'linux',
@@ -194,11 +196,25 @@ async function main() {
       `Audiveris ${version}, AGPL-3.0 (Ubuntu 22.04 x86_64)\n` +
       `Corresponding source: ${source}\nOfficial package: ${debUrl}\nSHA256 ${debSha}\n` +
       `Unused legacy dependencies omitted: ${audiverisOmissions.join(', ')}\n` +
+      `ScoreCraft's patched Audiveris classes, loaded before audiveris.jar: audiveris/lib/app/${OVERLAY_JAR}\n` +
       'Bundled Temurin Java notices: java/legal/\nUpstream package copyright: audiveris/share/doc/copyright\n';
     await writeFile(join(omr, 'SOURCE.txt'), upstreamNotice);
     const manifest = await engineManifest(omr);
+    const overlayPath = await buildAudiverisOverlay({
+      omrRoot: omr,
+      jar: `audiveris/lib/app/${OVERLAY_JAR}`,
+      classpath: manifest.classpath,
+      platform: 'linux',
+      jdkBin: await installBuildJdk(scratch),
+    });
+    manifest.classpath.unshift(overlayPath);
+    const audiverisOverlay = {
+      path: overlayPath,
+      sha256: await sha256(join(omr, overlayPath)),
+      source: audiverisOverlaySource,
+    };
     await writeFile(join(omr, 'engine.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    await writeFile(join(omr, markerName), `${JSON.stringify(marker, null, 2)}\n`);
+    await writeFile(join(omr, markerName), `${JSON.stringify({ ...marker, audiverisOverlay }, null, 2)}\n`);
 
     // Compare the entry again before moving it; never overwrite a newly created or changed stage.
     const current = await existing(destination);

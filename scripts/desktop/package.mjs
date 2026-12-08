@@ -134,19 +134,24 @@ async function checkEngine(stage, platform, arch, stageCommand) {
       ) {
         throw new Error('Missing or mismatched native Windows launcher receipt');
       }
-      const overlay = 'app/scorecraft-audiveris-compat.jar';
-      const vendorJar = 'app/audiveris.jar';
-      const receipt = marker.audiverisOverlay;
-      if (
-        classpath[0] !== path.join(omr, overlay) ||
-        classpath[1] !== path.join(omr, vendorJar) ||
-        receipt?.path !== overlay ||
-        receipt.vendorJar !== vendorJar ||
-        (await sha256(classpath[0])) !== receipt.sha256 ||
-        (await sha256(classpath[1])) !== receipt.vendorJarSha256
-      ) {
-        throw new Error('Missing or mismatched Windows Audiveris compatibility overlay');
-      }
+    }
+    // ScoreCraft's patched Audiveris classes load first, before the unmodified audiveris.jar,
+    // and must come from the patches in this checkout.
+    const { OVERLAY_JAR, audiverisOverlay } = await import('./audiveris-overlay.mjs');
+    const appDir = { win32: 'app', darwin: 'lib', linux: 'audiveris/lib/app' }[platform];
+    const overlay = `${appDir}/${OVERLAY_JAR}`;
+    const vendorJar = `${appDir}/audiveris.jar`;
+    const receipt = marker.audiverisOverlay;
+    if (
+      classpath[0] !== path.join(omr, overlay) ||
+      classpath[1] !== path.join(omr, vendorJar) ||
+      receipt?.path !== overlay ||
+      (await sha256(classpath[0])) !== receipt.sha256 ||
+      JSON.stringify(receipt.source) !== JSON.stringify(audiverisOverlay(platform)) ||
+      (platform === 'win32' &&
+        (receipt.vendorJar !== vendorJar || (await sha256(classpath[1])) !== receipt.vendorJarSha256))
+    ) {
+      throw new Error('Missing or outdated Audiveris overlay');
     }
     const legacyJai = /^jai[-_](?:core|codec)[-_.].*\.jar$/i;
     if (

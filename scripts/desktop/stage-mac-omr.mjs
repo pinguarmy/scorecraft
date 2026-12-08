@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { OVERLAY_JAR, audiverisOverlay, buildAudiverisOverlay, installBuildJdk } from './audiveris-overlay.mjs';
 import { assertJaiCoreOmitted, audiverisOmissions, omitJaiCoreFromApp } from './jai-omission.mjs';
 import { installJavaRuntime, javaDistribution, verifyJavaRuntime } from './java-distribution.mjs';
 
@@ -251,6 +252,13 @@ async function verifyExisting(stage, manifest, [nativeArch, , appHash, pristineC
     if (manifest.audiverisOmissions) await assertJaiCoreOmitted(appDir);
     await verifyRuntime(stage, `darwin-${manifest.arch}`, nativeArch, !!manifest.java.sourceAsset);
     engine = await readEngine(stage, nativeArch);
+    if (manifest.audiverisOverlay) {
+      const overlay = join(stage, manifest.audiverisOverlay.path);
+      if (!(await lstat(overlay)).isFile() || (await sha256(overlay)) !== manifest.audiverisOverlay.sha256) {
+        throw new Error(`Cannot verify the Audiveris overlay: ${overlay}`);
+      }
+      engine.classpath.unshift(manifest.audiverisOverlay.path);
+    }
   }
   for (const [path, expected] of [
     ['stage.json', `${JSON.stringify(manifest, null, 2)}\n`],
@@ -301,7 +309,13 @@ async function main() {
   delete priorJavaReceipt.sourceAsset;
   const preNoticeManifest = { ...legacyManifest, java: priorJavaReceipt };
   const previousManifest = { ...legacyManifest, java: javaReceipt };
-  const manifest = { ...previousManifest, audiverisOmissions };
+  const omissionManifest = { ...previousManifest, audiverisOmissions };
+  // The overlay hash is known once it is built; an existing stage states its own and is checked against it.
+  const overlayReceipt = { path: `${app}/${OVERLAY_JAR}`, source: audiverisOverlay('darwin') };
+  const withOverlay = (overlaySha256) => ({
+    ...omissionManifest,
+    audiverisOverlay: { ...overlayReceipt, sha256: overlaySha256 },
+  });
   const canonicalOutput = resolve(output);
   if (dirname(canonicalOutput) === canonicalOutput) throw new Error('Refusing to stage at filesystem root');
   const parent = dirname(canonicalOutput);
@@ -318,10 +332,26 @@ async function main() {
       if (error.code !== 'ENOENT') throw error;
     });
     const markerContent = entry?.isFile() ? await readFile(marker, 'utf8') : null;
-    replaceManifest = [legacyManifest, preNoticeManifest, previousManifest].find(
+    replaceManifest = [legacyManifest, preNoticeManifest, previousManifest, omissionManifest].find(
       (oldManifest) => markerContent === `${JSON.stringify(oldManifest, null, 2)}\n`,
     );
-    await verifyExisting(outputPath, replaceManifest ?? manifest, target);
+    let stated;
+    try {
+      stated = JSON.parse(markerContent ?? 'null');
+    } catch {
+      stated = null;
+    }
+    const { audiverisOverlay: statedOverlay, ...statedRest } = stated ?? {};
+    // A stage whose overlay came from other patches is verified as it is, then rebuilt.
+    if (
+      !replaceManifest &&
+      statedOverlay &&
+      JSON.stringify(statedRest) === JSON.stringify(omissionManifest) &&
+      JSON.stringify(statedOverlay.source) !== JSON.stringify(overlayReceipt.source)
+    ) {
+      replaceManifest = stated;
+    }
+    await verifyExisting(outputPath, replaceManifest ?? withOverlay(statedOverlay?.sha256), target);
     if (!replaceManifest) {
       console.log(`Verified existing Audiveris ${version} (${arch}) at ${outputPath}`);
       return;
@@ -342,6 +372,15 @@ async function main() {
     await installJavaRuntime(targetName, join(stage, javaHome), scratch);
     await verifyRuntime(stage, targetName, nativeArch);
     const engine = await readEngine(stage, nativeArch);
+    const overlayPath = await buildAudiverisOverlay({
+      omrRoot: stage,
+      jar: overlayReceipt.path,
+      classpath: engine.classpath,
+      platform: 'darwin',
+      jdkBin: await installBuildJdk(scratch),
+    });
+    engine.classpath.unshift(overlayPath);
+    const manifest = withOverlay(await sha256(join(stage, overlayPath)));
     const localTessdata = join(project, '.tools', 'audiveris', 'tessdata');
     await copyFile(
       await checkedAsset(model, scratch, [join(localTessdata, model.name)]),

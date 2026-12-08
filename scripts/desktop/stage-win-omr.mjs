@@ -11,7 +11,7 @@ import { ENGLISH_MODEL_SHA256, ENGLISH_MODEL_URL } from '../setup-audiveris.mjs'
 import { buildWindowsLauncher } from './build-windows-launcher.mjs';
 import { audiverisOmissions, omitJaiCoreFromApp } from './jai-omission.mjs';
 import { installJavaRuntime, javaDistribution } from './java-distribution.mjs';
-import { buildWindowsAudiverisOverlay, windowsAudiverisOverlay } from './patch-win-audiveris.mjs';
+import { OVERLAY_JAR, audiverisOverlay, buildAudiverisOverlay } from './audiveris-overlay.mjs';
 
 const exec = promisify(execFile);
 const VERSION = '5.11.0';
@@ -177,9 +177,9 @@ async function addNotices(root) {
     join(licenses, 'Audiveris-SOURCE.txt'),
     `Audiveris ${VERSION} (AGPL-3.0)\nCorresponding Audiveris source: ${APP_SOURCE}\n` +
       `Official Windows x64 installer: ${MSI.url}\nSHA-256: ${MSI.sha256}\n` +
-      'The unmodified upstream audiveris.jar is loaded after a Windows profile compatibility JAR.\n' +
-      'The source and build script for that JAR are in the corresponding ScoreCraft v0.7.0 source release:\n' +
-      'https://github.com/pinguarmy/scorecraft/releases/tag/v0.7.0\n' +
+      `The unmodified upstream audiveris.jar is loaded after ${OVERLAY_JAR}, which holds Audiveris classes\n` +
+      'patched by ScoreCraft: Windows profile folders, and fixes that keep pages of messy scans.\n' +
+      'The patches and build script for that JAR are in the corresponding ScoreCraft source release.\n' +
       'Bundled Java notices: ../java/legal/ and ../java/SCORECRAFT-SOURCE.txt\n' +
       'Dependency notices are preserved in the upstream jars under ../app/.\n',
   );
@@ -225,7 +225,14 @@ async function main() {
     const engine = await stageApp(upstream, appRoot);
     await installJavaRuntime(TARGET, join(appRoot, 'java'), workspace);
     await verifyJava(appRoot);
-    const overlayPath = await buildWindowsAudiverisOverlay(appRoot, engine.classpath);
+    // The bundled Microsoft JDK compiles the overlay; Windows ships a full JDK.
+    const overlayPath = await buildAudiverisOverlay({
+      omrRoot: appRoot,
+      jar: `app/${OVERLAY_JAR}`,
+      classpath: engine.classpath,
+      platform: 'win32',
+      jdkBin: join(appRoot, 'java', 'bin'),
+    });
     const overlay = await requireFile(appRoot, overlayPath);
     const vendorJar = await requireFile(appRoot, VENDOR_APP_JAR);
     if ((await hashFile(vendorJar)) !== VENDOR_APP_SHA256) {
@@ -250,7 +257,7 @@ async function main() {
         sha256: await hashFile(overlay),
         vendorJar: VENDOR_APP_JAR,
         vendorJarSha256: VENDOR_APP_SHA256,
-        source: windowsAudiverisOverlay,
+        source: audiverisOverlay('win32'),
       },
       audiverisOmissions,
     };

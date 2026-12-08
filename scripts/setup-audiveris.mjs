@@ -8,6 +8,8 @@ import {
   renameSync,
   lstatSync,
   writeFileSync,
+  readdirSync,
+  mkdtempSync,
 } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
@@ -192,6 +194,11 @@ fi
 
 JAVA_BIN="$APP/Contents/runtime/Contents/Home/bin/java"
 MACOS_BIN="$APP/Contents/MacOS/Audiveris"
+# ScoreCraft's patched Audiveris classes load before the original JARs.
+CLASSPATH="$APP/Contents/app/*"
+if [ -f "$DIR/scorecraft-audiveris-compat.jar" ]; then
+  CLASSPATH="$DIR/scorecraft-audiveris-compat.jar:$CLASSPATH"
+fi
 
 if [ -x "$JAVA_BIN" ] && [ -d "$APP/Contents/app" ]; then
   exec "$JAVA_BIN" \\
@@ -207,7 +214,7 @@ if [ -x "$JAVA_BIN" ] && [ -d "$APP/Contents/app" ]; then
     -Daudiveris.cache="$USER_CACHE_DIR" \\
     -Xms256m \\
     -Xmx2g \\
-    -cp "$APP/Contents/app/*" \\
+    -cp "$CLASSPATH" \\
     Audiveris \\
     "$@"
 else
@@ -215,6 +222,26 @@ else
   exit 1
 fi
 `;
+}
+
+/** Build ScoreCraft's patched Audiveris classes beside Audiveris.app in directory. */
+async function installOverlay(directory) {
+  const { OVERLAY_JAR, buildAudiverisOverlay, installBuildJdk } = await import('./desktop/audiveris-overlay.mjs');
+  const app = 'Audiveris.app/Contents/app';
+  const classpath = readdirSync(join(directory, app))
+    .filter((name) => name.endsWith('.jar'))
+    .map((name) => `${app}/${name}`);
+  const target = join(directory, OVERLAY_JAR);
+  assertWithinTools(target);
+  if (existsSync(target)) safeRemove(target);
+  const scratch = mkdtempSync(join(TOOLS_DIR, 'build-jdk-'));
+  try {
+    console.log('[setup-audiveris] Building patched Audiveris classes...');
+    const jdkBin = await installBuildJdk(scratch);
+    await buildAudiverisOverlay({ omrRoot: directory, jar: OVERLAY_JAR, classpath, platform: 'darwin', jdkBin });
+  } finally {
+    safeRemove(scratch);
+  }
 }
 
 async function main() {
@@ -228,10 +255,12 @@ async function main() {
   assertWithinTools(AUDIVERIS_DIR);
   mkdirSync(TOOLS_DIR, { recursive: true });
   mkdirSync(DOWNLOAD_DIR, { recursive: true });
-  if (process.argv.includes('--ocr-only')) {
+  const patchOnly = process.argv.includes('--patch-only');
+  if (patchOnly || process.argv.includes('--ocr-only')) {
     if (!existsSync(join(AUDIVERIS_DIR, 'Audiveris.app')))
       throw new Error('Install Audiveris first with npm run setup:omr');
-    await installEnglishModel(AUDIVERIS_DIR);
+    if (patchOnly) await installOverlay(AUDIVERIS_DIR);
+    else await installEnglishModel(AUDIVERIS_DIR);
     const launcher = join(AUDIVERIS_DIR, 'launch');
     assertWithinTools(launcher);
     const temporary = join(AUDIVERIS_DIR, 'launch.tmp');
@@ -239,7 +268,11 @@ async function main() {
     writeFileSync(temporary, buildLauncherScript(), { mode: 0o755 });
     await execFileAsync(temporary, ['-version'], { timeout: 30000 });
     safeRename(temporary, launcher);
-    console.log('[setup-audiveris] English OCR configured without replacing app or existing configuration.');
+    console.log(
+      patchOnly
+        ? '[setup-audiveris] Patched Audiveris classes rebuilt without replacing app or configuration.'
+        : '[setup-audiveris] English OCR configured without replacing app or existing configuration.',
+    );
     return;
   }
 
@@ -296,6 +329,7 @@ async function main() {
     await writeFile(launcherPath, buildLauncherScript(), { mode: 0o755 });
 
     await installEnglishModel(stagingDir);
+    await installOverlay(stagingDir);
 
     // 3. Verify in staging area BEFORE replacing existing installation
     console.log(`[setup-audiveris] Verifying staged launcher with -help...`);
