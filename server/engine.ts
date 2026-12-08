@@ -687,10 +687,10 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
 
   /**
    * A recognition's result files as one score cut into pages, with the quality of each page. A
-   * reading of some pages again is measured like the pages of the first reading it stands in for,
-   * from page `from` on: it may lack the time signature, and its first measure is no pickup.
+   * reading of some sheets again starts and ends where the first reading's pages `again` do: it
+   * may lack the time signature in force there, and its first measure is a pickup only if theirs is.
    */
-  async function readingOf(files: string[], again?: { first: Reading; from: number }): Promise<Reading | undefined> {
+  async function readingOf(files: string[], again?: { start: Bounds; end: Bounds }): Promise<Reading | undefined> {
     try {
       const assembled = assembleRecognizedScore(await Promise.all(files.map(resultXml)), {
         repairMeter: !again,
@@ -699,12 +699,14 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       // A movement starts a page of its own, as it does in the book (inspectRecognitionArchive).
       const pages = splitPages(assembled.xml, assembled.starts);
       let start = 0;
+      let meter = again?.start.meter;
       const bounds = pages.map((page, index): Bounds => {
-        if (again) return again.first.bounds[again.from + index] ?? { opening: false, closing: false };
-        const opening = assembled.starts.includes(start);
+        const opening = again && index === 0 ? again.start.opening : assembled.starts.includes(start);
         start += page.slice(0, page.indexOf('</part>')).match(/<measure[\s>]/g)?.length ?? 0;
-        const closing = index === pages.length - 1 || assembled.starts.includes(start);
-        return { opening, closing, meter: openingMeter(page) };
+        const last = index === pages.length - 1;
+        const closing = again && last ? again.end.closing : last || assembled.starts.includes(start);
+        meter = openingMeter(page) ?? meter;
+        return { opening, closing, meter };
       });
       return {
         pages,
@@ -719,15 +721,19 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   }
 
   /**
-   * The PDF sheet each page of a reading came from, and the systems on it, from the book Audiveris
-   * saved with it in `directory`, when the book has as many page breaks as the reading has pages.
+   * From the book Audiveris saved with a reading in `directory`: the sheets it finished and, when
+   * the book has as many page breaks as the reading has pages, the sheet of each page and the
+   * systems on it.
    */
   async function layoutOf(input: string, base: string, directory: string, pageCount: number) {
     const archive = path.join(directory, `${path.basename(input, path.extname(input))}.omr`);
     try {
       await assertPlainPath(base, archive);
-      const { pageSheets, pageSystems } = await inspectRecognitionArchive(archive, false, 1);
-      return pageSheets.length === pageCount ? { sheets: pageSheets, systems: pageSystems } : undefined;
+      const { completePages, pageSheets, pageSystems } = await inspectRecognitionArchive(archive, false, 1);
+      return {
+        complete: completePages,
+        ...(pageSheets.length === pageCount ? { sheets: pageSheets, systems: pageSystems } : {}),
+      };
     } catch {
       return undefined;
     }
@@ -735,10 +741,11 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
 
   /**
    * When many notes of a PDF's first reading sit in measures that do not add up to their time
-   * signature, read the weak pages again at ALTERNATIVE_RESOLUTIONS, side by side, and keep for each
-   * page the reading with the most notes in measures that add up (readingQuality). Pages that
-   * already add up are not read again. When the pages cannot be matched to the PDF's sheets, the
-   * whole PDF is read again. Returns undefined to keep the first reading as it is.
+   * signature, read the weak sheets again at ALTERNATIVE_RESOLUTIONS, side by side, and keep the
+   * reading with the most notes in measures that add up (readingQuality): page by page where the
+   * pages line up, otherwise for the sheets read again as a whole. Sheets whose pages already add
+   * up are not read again. When the pages cannot be matched to the PDF's sheets, the whole PDF is
+   * read again. Returns undefined to keep the first reading as it is.
    */
   async function readAgain(input: string, output: string, shared: string[], files: string[]) {
     const first = await readingOf(files);
@@ -758,18 +765,21 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     const pageCount = first.pages.length;
     const layout = whole.notes ? await layoutOf(input, base, base, pageCount) : undefined;
     const sheets = layout?.sheets;
-    // Runs of weak pages on consecutive sheets, each read in one go; or the whole PDF at once.
-    // A sheet may hold several pages (movements): a run reads all pages of its sheets.
+    // Spans of pages read again in one go: the pages of each run of consecutive weak sheets (a
+    // sheet may hold several pages, one per movement), or all pages when they cannot be matched
+    // to sheets and the whole PDF is read again.
     const weakSheets = sheets
       ? [...new Set(first.quality.flatMap((quality, page) => (quality.notes && weak(quality) ? [sheets[page]] : [])))]
       : [];
-    const runs = pageRuns(weakSheets).map(([from, to]) =>
-      first.pages.flatMap((_, page) => (sheets![page] >= from && sheets![page] <= to ? [page] : [])),
-    );
+    const spans = sheets
+      ? pageRuns(weakSheets).map(([from, to]) =>
+          first.pages.flatMap((_, page) => (sheets[page] >= from && sheets[page] <= to ? [page] : [])),
+        )
+      : [first.pages.map((_, page) => page)];
     const withoutSheets = shared.filter((arg, index) => arg !== '-sheets' && shared[index - 1] !== '-sheets');
     const timeout = options.timeoutMs ?? 5 * 60_000;
-    const readAt = async (dpi: number, run?: number[]) => {
-      const range = run && [sheets![run[0]], sheets![run.at(-1)!]];
+    const readAt = async (dpi: number, span: number[]) => {
+      const range = sheets && [sheets[span[0]], sheets[span.at(-1)!]];
       const directory = path.join(base, range ? `reading-${dpi}dpi-sheets-${range.join('-')}` : `reading-${dpi}dpi`);
       try {
         await mkdir(directory, { mode: 0o700 });
@@ -793,55 +803,85 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         );
         const exported = await findResult(directory);
         if (!exported) return undefined;
-        const reading = await readingOf(await resultFiles(exported), run && { first, from: run[0] });
+        const files = await resultFiles(exported);
+        if (!range) {
+          // The whole PDF again: it lines up page by page when it found as many pages.
+          const reading = await readingOf(files);
+          if (!reading) return undefined;
+          const aligned = reading.pages.length === pageCount;
+          return { span, reading, whole: true, usable: span.map(() => aligned), quality: reading.quality };
+        }
+        const reading = await readingOf(files, { start: first.bounds[span[0]], end: first.bounds[span.at(-1)!] });
         if (!reading) return undefined;
-        if (!run) return { reading };
+        const again = await layoutOf(input, base, directory, reading.pages.length);
+        // It stands in for the span as a whole when it finished every sheet of it.
+        const whole = Boolean(
+          again && sheets.slice(span[0], span.at(-1)! + 1).every((sheet) => again.complete.includes(sheet)),
+        );
         // Its pages line up with the first reading's only when they fall on the same sheets: a
         // movement found in another place shifts every page after it. Where a sheet holds several
         // pages, a page starts in the same place when the pages before it on its sheet hold as
         // many systems as the first reading's, and ends there too when it does, or ends the sheet.
-        const again = await layoutOf(input, base, directory, reading.pages.length);
-        if (!again || run.some((page, index) => again.sheets[index] !== layout!.sheets[page])) return undefined;
-        const fits = (index: number) => again.systems[index] === layout!.systems[run[index]];
-        const sameSheet = (k: number, index: number) => again.sheets[k] === again.sheets[index];
-        const usable = run.map(
+        const placed = again?.sheets;
+        const aligned =
+          placed !== undefined &&
+          placed.length === span.length &&
+          span.every((page, index) => placed[index] === sheets[page]);
+        const fits = (index: number) => again?.systems?.[index] === layout!.systems![span[index]];
+        const sameSheet = (k: number, index: number) => placed![k] === placed![index];
+        const usable = span.map(
           (_, index) =>
-            run.every((__, k) => k >= index || !sameSheet(k, index) || fits(k)) &&
-            (fits(index) || index === run.length - 1 || !sameSheet(index + 1, index)),
+            aligned &&
+            span.every((__, k) => k >= index || !sameSheet(k, index) || fits(k)) &&
+            (fits(index) || index === span.length - 1 || !sameSheet(index + 1, index)),
         );
-        return { run, reading, usable };
+        // A page that lines up is measured as the first reading's page it would replace.
+        const quality = aligned
+          ? reading.pages.map((page, index) => readingQuality(page, first.bounds[span[index]]))
+          : reading.quality;
+        return { span, reading, whole, usable, quality };
       } catch (error) {
         if (signal?.aborted) throw error;
         return undefined;
       }
     };
     const alternatives = (
-      await Promise.all(
-        sheets
-          ? runs.flatMap((run) => ALTERNATIVE_RESOLUTIONS.map((dpi) => readAt(dpi, run)))
-          : ALTERNATIVE_RESOLUTIONS.map((dpi) => readAt(dpi)),
-      )
+      await Promise.all(spans.flatMap((span) => ALTERNATIVE_RESOLUTIONS.map((dpi) => readAt(dpi, span))))
     ).filter((alternative) => alternative !== undefined);
-    // For each page, the candidates read again: a reading of the whole PDF lines up page by page
-    // only when it found as many pages as the first.
-    type Choice = { reading: Reading; page: number };
-    const candidates: Choice[][] = first.pages.map((_, page) => [{ reading: first, page }]);
-    const wholes: Reading[] = [];
-    for (const { run, reading, usable } of alternatives) {
-      if (run) run.forEach((page, index) => usable?.[index] && candidates[page].push({ reading, page: index }));
-      else if (reading.pages.length === pageCount)
-        reading.pages.forEach((_, page) => candidates[page].push({ reading, page }));
-      else wholes.push(reading);
-    }
-    // Ties keep the earlier candidate, so the first reading wins unless another is better.
+    // Ties keep the earlier choice, so the first reading wins unless another is better.
+    type Pick = { reading: Reading; page: number; quality: ReadingQuality };
     const best = <T>(items: T[], value: (item: T) => number) =>
       items.reduce((kept, item) => (value(item) > value(kept) ? item : kept));
-    let chosen = candidates.map((choices) => best(choices, ({ reading, page }) => score(reading.quality[page])));
-    // A whole reading that found a different number of pages competes as a whole.
-    const spliced = chosen.reduce((sum, { reading, page }) => sum + score(reading.quality[page]), 0);
-    const other = wholes.length ? best(wholes, (reading) => score(total(reading.quality))) : undefined;
-    if (other && score(total(other.quality)) > spliced)
-      chosen = other.pages.map((_, page) => ({ reading: other, page }));
+    const sum = (picks: Pick[]) => picks.reduce((total, pick) => total + score(pick.quality), 0);
+    const kept = (page: number): Pick => ({ reading: first, page, quality: first.quality[page] });
+    const chosen: Pick[] = [];
+    let next = 0;
+    for (const span of spans) {
+      while (next < span[0]) chosen.push(kept(next++));
+      const options = alternatives.filter((alternative) => alternative.span === span);
+      let picks = span.map((page, index) =>
+        best(
+          [
+            kept(page),
+            ...options
+              .filter((option) => option.usable[index])
+              .map((option) => ({ reading: option.reading, page: index, quality: option.quality[index] })),
+          ],
+          (pick) => score(pick.quality),
+        ),
+      );
+      for (const option of options.filter((candidate) => candidate.whole)) {
+        const all = option.reading.pages.map((_, page) => ({
+          reading: option.reading,
+          page,
+          quality: option.reading.quality[page],
+        }));
+        if (sum(all) > sum(picks)) picks = all;
+      }
+      chosen.push(...picks);
+      next = span.at(-1)! + 1;
+    }
+    while (next < pageCount) chosen.push(kept(next++));
     if (chosen.every(({ reading }) => reading === first)) return undefined;
     let assembled: ReturnType<typeof assembleRecognizedScore>;
     try {

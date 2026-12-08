@@ -13,8 +13,9 @@ import { readScore } from '../../src/music';
 // {"300": [[4,4,4],[3,5,3]]}. A sheet given as several lists holds several pages, each after the
 // first starting a movement, which Audiveris writes to a file of its own. It reads only the sheets
 // that -sheets names, and like Audiveris writes the time signature only where the piece or a
-// movement starts. Every run is logged to FAKE_LOG with its resolution and sheets. With FAKE_BOOK
-// set it also saves its book, as Audiveris does, with one system per measure.
+// movement starts. FAKE_UNFINISHED lists, per resolution, sheets it does not finish. Every run is
+// logged to FAKE_LOG with its resolution and sheets. With FAKE_BOOK set it also saves its book, as
+// Audiveris does, with one system per measure.
 const fake = `
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,19 +28,21 @@ fs.appendFileSync(process.env.FAKE_LOG, dpi + (range ? ' sheets ' + range : '') 
 const sheets = JSON.parse(process.env.FAKE_PAGES)[dpi];
 if (!sheets) process.exit(1);
 const pagesOf = (sheet) => (Array.isArray(sheet[0]) ? sheet : [sheet]);
+const unfinished = (JSON.parse(process.env.FAKE_UNFINISHED || '{}')[dpi] || []).map(Number);
+const done = (number) => !unfinished.includes(number);
 const [from, to] = range ? (range.includes('-') ? range.split('-').map(Number) : [Number(range), Number(range)]) : [1, sheets.length];
 const name = path.basename(args.at(-1), '.pdf');
 if (process.env.FAKE_BOOK) {
   const { zipSync, strToU8 } = require(process.env.FAKE_BOOK);
   const book = sheets.map((sheet, index) => {
     const pages = pagesOf(sheet).map((lengths, k) => '<page id="' + (k + 1) + '"' + (k > 0 ? ' movement-start="true"' : '') + '>' + '<system/>'.repeat(lengths.length) + '</page>').join('');
-    return '<sheet number="' + (index + 1) + '"><steps>LOAD' + (index + 1 >= from && index + 1 <= to ? ' PAGE' : '') + '</steps>' + pages + '</sheet>';
+    return '<sheet number="' + (index + 1) + '"><steps>LOAD' + (index + 1 >= from && index + 1 <= to && done(index + 1) ? ' PAGE' : '') + '</steps>' + pages + '</sheet>';
   }).join('');
   fs.writeFileSync(path.join(output, name + '.omr'), zipSync({ 'book.xml': strToU8('<book>' + book + '</book>') }));
 }
 const movements = [];
 for (let sheet = from; sheet <= to; sheet++)
-  pagesOf(sheets[sheet - 1]).forEach((lengths, k) => {
+  if (done(sheet)) pagesOf(sheets[sheet - 1]).forEach((lengths, k) => {
     if (!movements.length || k > 0) movements.push({ timed: k > 0 || sheet === 1, pages: [] });
     movements.at(-1).pages.push(lengths);
   });
@@ -58,7 +61,11 @@ movements.forEach((movement, index) => {
 });
 `;
 
-async function setup(t: test.TestContext, pages: Record<string, Array<number[] | number[][]>>, { book = false } = {}) {
+async function setup(
+  t: test.TestContext,
+  pages: Record<string, Array<number[] | number[][]>>,
+  { book = false, unfinished = {} as Record<string, number[]> } = {},
+) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'scorecraft-read-again-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const script = path.join(root, 'fake-audiveris.cjs');
@@ -74,6 +81,7 @@ async function setup(t: test.TestContext, pages: Record<string, Array<number[] |
       ...process.env,
       FAKE_LOG: log,
       FAKE_PAGES: JSON.stringify(pages),
+      FAKE_UNFINISHED: JSON.stringify(unfinished),
       ...(book ? { FAKE_BOOK: createRequire(import.meta.url).resolve('fflate') } : {}),
     },
   });
@@ -237,12 +245,13 @@ test('a sheet with movements is read again with all its pages, each page compare
   assert.ok(result.warnings.includes(engineMessage('readAgain')));
 });
 
-test('a reading that finds its movements elsewhere does not stand in for the first', async (t) => {
+test('a reading that finds its movements elsewhere stands in only for its sheets as a whole', async (t) => {
   const { recognize, runs, lengths } = await setup(
     t,
     {
-      // At 300 a movement starts halfway down sheet 1 and runs on to sheet 2. At 400 the pages
-      // read well and are as many, but the movement starts on sheet 2, so they do not line up.
+      // At 300 a movement starts halfway down sheet 1 and runs on to sheet 2. At 400 the movement
+      // starts on sheet 2, so its pages do not line up with the first reading's: page by page, its
+      // last page would wrongly lose to the first reading's last page. As a whole it reads better.
       '300': [
         [
           [4, 4, 4, 4],
@@ -253,8 +262,8 @@ test('a reading that finds its movements elsewhere does not stand in for the fir
       '400': [
         [4, 4, 4, 4, 4, 4, 4, 4],
         [
-          [4, 4, 4, 4],
-          [4, 4, 4, 4],
+          [4, 4, 4, 4, 4, 4],
+          [3, 5, 3],
         ],
       ],
     },
@@ -262,8 +271,8 @@ test('a reading that finds its movements elsewhere does not stand in for the fir
   );
   const result = await recognize();
   assert.deepEqual(await runs(), ['250 sheets 1-2', '300', '400 sheets 1-2']);
-  assert.deepEqual(await lengths(result.file), [4, 4, 4, 4, 4, 3, 5, 4, 3, 5, 4, 4]);
-  assert.ok(!result.warnings.includes(engineMessage('readAgain')));
+  assert.deepEqual(await lengths(result.file), [...Array(14).fill(4), 3, 5, 3]);
+  assert.ok(result.warnings.includes(engineMessage('readAgain')));
 });
 
 test('a reread page that holds other systems than the first reading found is used only when it fills its sheet', async (t) => {
@@ -272,18 +281,18 @@ test('a reread page that holds other systems than the first reading found is use
     {
       '300': [
         [
+          [4, 4, 4, 4],
           [4, 3, 5, 4],
-          [3, 5, 3, 4],
         ],
         [3, 5, 3, 4],
       ],
       // At 400 the first page of sheet 1 reads well but in five systems, so the movement after it
-      // may start elsewhere: neither page of sheet 1 is used. Sheet 2 reads well in five systems,
-      // and as the whole sheet it is the same music.
+      // may start elsewhere, and the second reads badly: neither page of sheet 1 is used. Sheet 2
+      // reads well in five systems, and as the whole sheet it is the same music.
       '400': [
         [
           [4, 4, 4, 4, 4],
-          [4, 4, 4, 4],
+          [1, 1, 1, 1],
         ],
         [4, 4, 4, 4, 4],
       ],
@@ -291,6 +300,27 @@ test('a reread page that holds other systems than the first reading found is use
     { book: true },
   );
   const result = await recognize();
-  assert.deepEqual(await lengths(result.file), [4, 3, 5, 4, 3, 5, 3, 4, 4, 4, 4, 4, 4]);
+  assert.deepEqual(await lengths(result.file), [4, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4, 4]);
   assert.ok(result.warnings.includes(engineMessage('readAgain')));
+});
+
+test('a reread that did not finish every sheet it read never stands in for them', async (t) => {
+  const { recognize, runs, lengths } = await setup(
+    t,
+    {
+      '300': [
+        [3, 5, 3, 5],
+        [5, 3, 5, 3],
+      ],
+      // At 400 sheet 1 reads well, but sheet 2 does not finish: as a whole, the reading lacks it.
+      '400': [
+        [4, 4, 4, 4],
+        [4, 4, 4, 4],
+      ],
+    },
+    { book: true, unfinished: { '400': [2] } },
+  );
+  const result = await recognize();
+  assert.deepEqual(await runs(), ['250 sheets 1-2', '300', '400 sheets 1-2']);
+  assert.deepEqual(await lengths(result.file), [3, 5, 3, 5, 5, 3, 5, 3]);
 });
