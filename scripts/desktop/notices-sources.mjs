@@ -115,7 +115,7 @@ Use the actual staging implementation inside \`scorecraft/ScoreCraft-source.zip\
 1. Unpack the ScoreCraft source and follow \`scripts/desktop/stage-mac-omr.mjs\`, \`stage-win-omr.mjs\`, or \`stage-linux-omr.mjs\` for the target. Those scripts verify the pinned Audiveris installer and extract it in a private scratch directory.
 2. Each staging script calls \`omitJaiCoreFromApp\` from \`scripts/desktop/jai-omission.mjs\`. That script checks the audited Audiveris JAR, verifies the expected legacy JAI SHA-256, removes exactly the single \`jai-core-1.1.3.jar\` classpath line from \`Audiveris.cfg\`, and deletes exactly \`jai-core-1.1.3.jar\`.
 3. Preserve both \`jai-imageio-core-1.4.0.jar\` and \`jai-imageio-jpeg2000-1.4.0.jar\` unchanged. Do not modify any other JAR. The omission changes only the launcher configuration and removes the unused nonfree legacy JAI JAR.
-4. Each stager uses \`scripts/desktop/audiveris-overlay.mjs\` to build a separate AGPL JAR, \`scorecraft-audiveris-compat.jar\`, from the pinned upstream source files and the patches in \`desktop/patches/\`. \`audiveris-5.11.0-scorecraft-guards.patch\` keeps Audiveris going when one part, barline, staff or chord is missing on a page, instead of dropping the page. On Windows, \`audiveris-5.11.0-windows-profile.patch\` also lets Audiveris use ScoreCraft's writable folders when Explorer's Documents folder is unavailable. Keep the JAR first on the classpath, before the original Audiveris JAR.
+4. Each stager uses \`scripts/desktop/audiveris-overlay.mjs\` to build a separate AGPL JAR, \`scorecraft-audiveris-compat.jar\`, from the pinned upstream source files and the patches in \`desktop/patches/\`. \`audiveris-5.11.0-scorecraft-guards.patch\` keeps Audiveris going when one part, barline, staff or chord is missing on a page, instead of dropping the page. \`audiveris-5.11.0-scorecraft-pdf-rendering.patch\` renders a PDF page at a multiple of the working resolution and averages it down, so thin lines and small heads survive. \`audiveris-5.11.0-scorecraft-service.patch\` adds the \`ScoreCraftService\` class, which keeps Audiveris loaded between recognitions. On Windows, \`audiveris-5.11.0-windows-profile.patch\` also lets Audiveris use ScoreCraft's writable folders when Explorer's Documents folder is unavailable. Keep the JAR first on the classpath, before the original Audiveris JAR.
 5. Keep the staged integrity checks and smoke tests. They confirm that legacy JAI is absent and both ImageIO JARs remain.
 
 No JAI source or binary is included in this source asset.
@@ -403,7 +403,11 @@ async function main() {
         file: 'scorecraft-audiveris-compat.jar',
         license: 'AGPL-3.0-or-later',
         patches: {
-          all: ['desktop/patches/audiveris-5.11.0-scorecraft-guards.patch'],
+          all: [
+            'desktop/patches/audiveris-5.11.0-scorecraft-guards.patch',
+            'desktop/patches/audiveris-5.11.0-scorecraft-pdf-rendering.patch',
+            'desktop/patches/audiveris-5.11.0-scorecraft-service.patch',
+          ],
           windows: ['desktop/patches/audiveris-5.11.0-windows-profile.patch'],
         },
         build: 'scripts/desktop/audiveris-overlay.mjs',
