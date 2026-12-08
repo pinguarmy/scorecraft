@@ -266,23 +266,31 @@ test('a reading that finds its movements elsewhere does not stand in for the fir
   assert.ok(!result.warnings.includes(engineMessage('readAgain')));
 });
 
-test('a reread page that holds other systems than the first reading found is not used', async (t) => {
+test('a reread page that holds other systems than the first reading found is used only when it fills its sheet', async (t) => {
   const { recognize, lengths } = await setup(
     t,
     {
       '300': [
-        [4, 3, 5, 4],
+        [
+          [4, 3, 5, 4],
+          [3, 5, 3, 4],
+        ],
         [3, 5, 3, 4],
       ],
-      // Sheet 2 reads well at 400 but in five systems, so it may hold other music.
+      // At 400 the first page of sheet 1 reads well but in five systems, so the movement after it
+      // may start elsewhere: neither page of sheet 1 is used. Sheet 2 reads well in five systems,
+      // and as the whole sheet it is the same music.
       '400': [
-        [4, 4, 4, 4],
+        [
+          [4, 4, 4, 4, 4],
+          [4, 4, 4, 4],
+        ],
         [4, 4, 4, 4, 4],
       ],
     },
     { book: true },
   );
   const result = await recognize();
-  assert.deepEqual(await lengths(result.file), [4, 4, 4, 4, 3, 5, 3, 4]);
+  assert.deepEqual(await lengths(result.file), [4, 3, 5, 4, 3, 5, 3, 4, 4, 4, 4, 4, 4]);
   assert.ok(result.warnings.includes(engineMessage('readAgain')));
 });

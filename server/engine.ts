@@ -797,15 +797,17 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         if (!reading) return undefined;
         if (!run) return { reading };
         // Its pages line up with the first reading's only when they fall on the same sheets: a
-        // movement found in another place shifts every page after it. A page then stands in for
-        // the first reading's when it, and the pages before it on its sheet, hold as many systems,
-        // so that it starts and ends in the same place.
+        // movement found in another place shifts every page after it. Where a sheet holds several
+        // pages, a page starts in the same place when the pages before it on its sheet hold as
+        // many systems as the first reading's, and ends there too when it does, or ends the sheet.
         const again = await layoutOf(input, base, directory, reading.pages.length);
         if (!again || run.some((page, index) => again.sheets[index] !== layout!.sheets[page])) return undefined;
         const fits = (index: number) => again.systems[index] === layout!.systems[run[index]];
+        const sameSheet = (k: number, index: number) => again.sheets[k] === again.sheets[index];
         const usable = run.map(
-          (page, index) =>
-            fits(index) && run.every((_, k) => k >= index || again.sheets[k] !== again.sheets[index] || fits(k)),
+          (_, index) =>
+            run.every((__, k) => k >= index || !sameSheet(k, index) || fits(k)) &&
+            (fits(index) || index === run.length - 1 || !sameSheet(index + 1, index)),
         );
         return { run, reading, usable };
       } catch (error) {
