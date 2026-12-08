@@ -14,7 +14,7 @@ import { readScore } from '../../src/music';
 // first starting a movement, which Audiveris writes to a file of its own. It reads only the sheets
 // that -sheets names, and like Audiveris writes the time signature only where the piece or a
 // movement starts. Every run is logged to FAKE_LOG with its resolution and sheets. With FAKE_BOOK
-// set it also saves its book, as Audiveris does.
+// set it also saves its book, as Audiveris does, with one system per measure.
 const fake = `
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,7 +32,7 @@ const name = path.basename(args.at(-1), '.pdf');
 if (process.env.FAKE_BOOK) {
   const { zipSync, strToU8 } = require(process.env.FAKE_BOOK);
   const book = sheets.map((sheet, index) => {
-    const pages = pagesOf(sheet).map((_, k) => '<page id="' + (k + 1) + '"' + (k > 0 ? ' movement-start="true"' : '') + '/>').join('');
+    const pages = pagesOf(sheet).map((lengths, k) => '<page id="' + (k + 1) + '"' + (k > 0 ? ' movement-start="true"' : '') + '>' + '<system/>'.repeat(lengths.length) + '</page>').join('');
     return '<sheet number="' + (index + 1) + '"><steps>LOAD' + (index + 1 >= from && index + 1 <= to ? ' PAGE' : '') + '</steps>' + pages + '</sheet>';
   }).join('');
   fs.writeFileSync(path.join(output, name + '.omr'), zipSync({ 'book.xml': strToU8('<book>' + book + '</book>') }));
@@ -264,4 +264,25 @@ test('a reading that finds its movements elsewhere does not stand in for the fir
   assert.deepEqual(await runs(), ['250 sheets 1-2', '300', '400 sheets 1-2']);
   assert.deepEqual(await lengths(result.file), [4, 4, 4, 4, 4, 3, 5, 4, 3, 5, 4, 4]);
   assert.ok(!result.warnings.includes(engineMessage('readAgain')));
+});
+
+test('a reread page that holds other systems than the first reading found is not used', async (t) => {
+  const { recognize, lengths } = await setup(
+    t,
+    {
+      '300': [
+        [4, 3, 5, 4],
+        [3, 5, 3, 4],
+      ],
+      // Sheet 2 reads well at 400 but in five systems, so it may hold other music.
+      '400': [
+        [4, 4, 4, 4],
+        [4, 4, 4, 4, 4],
+      ],
+    },
+    { book: true },
+  );
+  const result = await recognize();
+  assert.deepEqual(await lengths(result.file), [4, 4, 4, 4, 3, 5, 3, 4]);
+  assert.ok(result.warnings.includes(engineMessage('readAgain')));
 });

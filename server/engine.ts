@@ -795,15 +795,19 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         if (!exported) return undefined;
         const reading = await readingOf(await resultFiles(exported), run && { first, from: run[0] });
         if (!reading) return undefined;
-        if (run) {
-          // Its pages stand in for the first reading's only when they hold the same systems of the
-          // same sheets: a movement found in another place shifts every page after it.
-          const again = await layoutOf(input, base, directory, reading.pages.length);
-          const same = (values: number[] | undefined, first: number[]) =>
-            values?.length === run.length && run.every((page, index) => values[index] === first[page]);
-          if (!same(again?.sheets, layout!.sheets) || !same(again?.systems, layout!.systems)) return undefined;
-        }
-        return { run, reading };
+        if (!run) return { reading };
+        // Its pages line up with the first reading's only when they fall on the same sheets: a
+        // movement found in another place shifts every page after it. A page then stands in for
+        // the first reading's when it, and the pages before it on its sheet, hold as many systems,
+        // so that it starts and ends in the same place.
+        const again = await layoutOf(input, base, directory, reading.pages.length);
+        if (!again || run.some((page, index) => again.sheets[index] !== layout!.sheets[page])) return undefined;
+        const fits = (index: number) => again.systems[index] === layout!.systems[run[index]];
+        const usable = run.map(
+          (page, index) =>
+            fits(index) && run.every((_, k) => k >= index || again.sheets[k] !== again.sheets[index] || fits(k)),
+        );
+        return { run, reading, usable };
       } catch (error) {
         if (signal?.aborted) throw error;
         return undefined;
@@ -821,8 +825,8 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
     type Choice = { reading: Reading; page: number };
     const candidates: Choice[][] = first.pages.map((_, page) => [{ reading: first, page }]);
     const wholes: Reading[] = [];
-    for (const { run, reading } of alternatives) {
-      if (run) run.forEach((page, index) => candidates[page].push({ reading, page: index }));
+    for (const { run, reading, usable } of alternatives) {
+      if (run) run.forEach((page, index) => usable?.[index] && candidates[page].push({ reading, page: index }));
       else if (reading.pages.length === pageCount)
         reading.pages.forEach((_, page) => candidates[page].push({ reading, page }));
       else wholes.push(reading);
