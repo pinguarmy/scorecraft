@@ -46,7 +46,7 @@ diff --git a/app/src/main/java/org/audiveris/omr/ScoreCraftService.java b/app/sr
 new file mode 100644
 --- /dev/null
 +++ b/app/src/main/java/org/audiveris/omr/ScoreCraftService.java
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,155 @@
 +//------------------------------------------------------------------------------------------------//
 +//                                                                                                //
 +//                                S c o r e C r a f t S e r v i c e                               //
@@ -101,6 +101,11 @@ new file mode 100644
 +public final class ScoreCraftService
 +{
 +    //~ Static fields/initializers -----------------------------------------------------------------
++
++    static {
++        // Like Main: WellKnowns configures logging, which must happen before any logger exists.
++        WellKnowns.ensureLoaded();
++    }
 +
 +    private static final Logger logger = LoggerFactory.getLogger(ScoreCraftService.class);
 +
