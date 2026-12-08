@@ -8,6 +8,7 @@ import { assembleRecognizedScore } from '../src/music/score-assembly.js';
 import { assertPlainPath } from './job-files.js';
 import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { isPdfPageRange, type PdfPageRange } from './pdf-pages.js';
+import { ResidentAudiveris, SERVICE_CLASS, SERVICE_FLAG } from './resident-engine.js';
 export { localizeEngineMessage } from './engine-messages.js';
 
 export type EngineHealth = { available: boolean; name: 'Audiveris'; version?: string; detail?: string };
@@ -123,6 +124,11 @@ export type EngineOptions = {
   onProbeFailure?: (diagnostic: { stage: string; exitCode?: number; categories: string[] }) => void;
   timeoutMs?: number;
   probeTimeoutMs?: number;
+  /**
+   * Keep Audiveris loaded between recognitions. On by default for ScoreCraft's own launchers (the
+   * desktop's bundled engine and .tools/audiveris/launch), whose Audiveris has the service patch.
+   */
+  resident?: boolean;
 };
 
 const PROCESS_CANCELLED = engineMessage('cancelled');
@@ -214,7 +220,17 @@ export async function findResult(output: string): Promise<string | undefined> {
 }
 
 const MAX_ASSEMBLED_BYTES = 32 * 1024 * 1024;
-const BATCH_ARGS = ['-batch', '-constant', 'org.audiveris.omr.sig.inter.AbstractTimeInter.optionalTimes=6/4, 7/8, 6/2'];
+const BATCH_ARGS = [
+  '-batch',
+  '-constant',
+  'org.audiveris.omr.sig.inter.AbstractTimeInter.optionalTimes=6/4, 7/8, 6/2',
+  // Read the pages of a book side by side up to LINKS, and the systems of a page side by side.
+  // ScoreCraft's guards patch fixes the two crashes this used to cause.
+  '-constant',
+  'org.audiveris.omr.sheet.Book.processAllStubsInParallel=true',
+  '-constant',
+  'org.audiveris.omr.ui.action.AdvancedTopics.processSystemsInParallel=true',
+];
 /**
  * PDF resolutions for reading an unfinished page again (Audiveris reads at 300). Its failures depend on
  * the exact pixels, so a page that fails at one resolution often passes at another; sharper goes first.
@@ -363,18 +379,34 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   const bin = options.bin ?? process.env.AUDIVERIS_BIN ?? path.join(options.root, '.tools/audiveris/launch');
   const prefix = options.argsPrefix ?? [];
   const { root: cwd, env, signal } = options;
-  const invoke = (args: string[], timeoutMs: number) =>
+  const runOnce = (args: string[], timeoutMs: number) =>
     runProcess(bin, [...prefix, ...args], { cwd, env, signal, timeoutMs });
+  const own = options.argsPrefix ? prefix.at(-1) === 'Audiveris' : !options.bin && !process.env.AUDIVERIS_BIN;
+  const service =
+    (options.resident ?? own) &&
+    new ResidentAudiveris({
+      command: bin,
+      // The bundled engine names Audiveris's main class last; the launcher script takes a flag.
+      args: options.argsPrefix
+        ? [...prefix.slice(0, -1), SERVICE_CLASS, ...BATCH_ARGS]
+        : [...prefix, SERVICE_FLAG, ...BATCH_ARGS],
+      cwd,
+      env,
+    });
+  if (service) signal?.addEventListener('abort', () => service.close(), { once: true });
+  /** Recognize in the loaded service when it can take the request, otherwise in a separate run. */
+  const invoke = async (args: string[], timeoutMs: number) =>
+    (service ? await service.run(args, timeoutMs, signal) : undefined) ?? runOnce(args, timeoutMs);
   let cached: EngineHealth | undefined;
   let checkedAt = 0;
   let checking: Promise<EngineHealth> | undefined;
   async function probe(): Promise<EngineHealth> {
     let stage = 'executable';
-    let lastResult: Awaited<ReturnType<typeof invoke>> | undefined;
+    let lastResult: Awaited<ReturnType<typeof runOnce>> | undefined;
     const runProbe = async (flag: string) => {
       stage = flag;
       lastResult = undefined;
-      return (lastResult = await invoke([flag], options.probeTimeoutMs ?? 30_000));
+      return (lastResult = await runOnce([flag], options.probeTimeoutMs ?? 30_000));
     };
     try {
       // A bare AUDIVERIS_BIN may resolve through PATH; absolute paths must be executable.
@@ -554,6 +586,8 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         .then((value) => {
           cached = value;
           checkedAt = Date.now();
+          // Load Audiveris now so the first recognition does not wait for it.
+          if (value.available && service) service.warm();
           return value;
         })
         .finally(() => {
