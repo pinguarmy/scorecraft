@@ -236,11 +236,14 @@ test('reading quality counts the notes in measures that fill their time signatur
   assert.deepEqual(readingQuality(xml, { opening: false, closing: false }), { notes: 20, fittingNotes: 12 });
 });
 
-/** Two parts; `breaks` are the measure indices where Audiveris starts a new page. */
-function pagedScore(breaks: number[], count = 6): string {
+/**
+ * Two parts; `breaks` are the measure indices where Audiveris starts a new page. With `bassOff`
+ * the bass is left out of the systems after the first page, so only the soprano marks the breaks.
+ */
+function pagedScore(breaks: number[], count = 6, bassOff = false): string {
   const part = (id: string, pitch: string, clef: string) => {
     const measures = Array.from({ length: count }, (_, index) => {
-      const print = breaks.includes(index) ? '<print new-page="yes"/>' : '';
+      const print = breaks.includes(index) && !(bassOff && id === 'P2') ? '<print new-page="yes"/>' : '';
       const attributes =
         index === 0
           ? `<attributes><divisions>2</divisions><key><fifths>-1</fifths></key><time><beats>3</beats><beat-type>4</beat-type></time>${clef}</attributes>`
@@ -275,4 +278,5 @@ test('a score splits at its page breaks, each page carrying the attributes in fo
     original.parts.map((part) => part.notes.map((item) => `${item.beat}:${item.midi}`)),
   );
   assert.deepEqual(splitPages(pagedScore([])), [pagedScore([])]);
+  assert.equal(splitPages(pagedScore([2, 4], 6, true)).length, 3);
 });

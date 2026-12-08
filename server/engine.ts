@@ -262,7 +262,7 @@ const MAX_REREAD_PAGES = 8;
  */
 const ALTERNATIVE_RESOLUTIONS = [400, 250];
 /** A first reading is weak when fewer than this share of its notes sit in measures that add up. */
-const WEAK_READING = 0.9;
+const WEAK_READING = 0.95;
 
 /**
  * Audiveris writes one file per movement (`book.mvt1.mxl`, `book.mvt2.mxl`, ...) when it thinks a

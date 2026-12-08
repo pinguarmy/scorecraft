@@ -696,7 +696,9 @@ export function readingQuality(xml: string, { opening = true, closing = true } =
  * The pages of a recognized score, each as a score of its own: the measures from one page break
  * (`<print new-page="yes">`) to the next. Each page opens with the attributes in force there, so
  * it reads correctly alone and assembleRecognizedScore can join pages taken from different
- * readings. A score without page breaks, or whose parts disagree on them, is one page.
+ * readings. Parts that a system leaves out (filled with rests when assembled) carry no page
+ * break, so a break in any part counts. A score without page breaks, or whose parts differ in
+ * length, is one page.
  */
 export function splitPages(xml: string): string[] {
   const parts = elements(parse(xml).documentElement!, 'part');
@@ -706,7 +708,7 @@ export function splitPages(xml: string): string[] {
   elements(parts[0], 'measure').forEach((measure, index) => {
     if (
       index > 0 &&
-      parts.every((part) =>
+      parts.some((part) =>
         elements(elements(part, 'measure')[index], 'print').some((print) => print.getAttribute('new-page') === 'yes'),
       )
     )
