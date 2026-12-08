@@ -236,9 +236,16 @@ function align(system: Source[], logical: Logical[], assignment: Map<Source, Log
   return result;
 }
 
+/** The name to keep for joined parts: a correctly spelled family word if there is one, else the longest. */
 function preferredName(logical: Logical): Source {
   const named = logical.sources.filter((source) => source.family);
-  return named.sort((a, b) => normalizedName(b.name).length - normalizedName(a.name).length)[0] ?? logical.sources[0];
+  const spelled = (source: Source) => families.some(([, words]) => words.includes(normalizedName(source.name)));
+  return (
+    named.sort(
+      (a, b) =>
+        Number(spelled(b)) - Number(spelled(a)) || normalizedName(b.name).length - normalizedName(a.name).length,
+    )[0] ?? logical.sources[0]
+  );
 }
 
 /**
