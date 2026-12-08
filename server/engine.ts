@@ -3,6 +3,7 @@ import { access, lstat, mkdir, readFile, readdir, realpath, stat, writeFile } fr
 import { constants } from 'node:fs';
 import { FlateErrorCode, unzipSync, strFromU8, type UnzipFileFilter } from 'fflate';
 import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmldom';
+import os from 'node:os';
 import path from 'node:path';
 import { assembleRecognizedScore } from '../src/music/score-assembly.js';
 import { assertPlainPath } from './job-files.js';
@@ -15,6 +16,8 @@ export type EngineHealth = { available: boolean; name: 'Audiveris'; version?: st
 export type RecognitionSelection =
   { skipFirstPage: true; pageCount?: number; archive?: string } | { pageRange: PdfPageRange };
 export interface RecognitionEngine {
+  /** How many recognitions may run at once; one when not given. */
+  readonly concurrency?: number;
   health(): Promise<EngineHealth>;
   recognize(
     input: string,
@@ -129,7 +132,15 @@ export type EngineOptions = {
    * desktop's bundled engine and .tools/audiveris/launch), whose Audiveris has the service patch.
    */
   resident?: boolean;
+  /** How many recognitions run at once. Defaults to what the machine has room for with ScoreCraft's own launchers, else one. */
+  concurrency?: number;
 };
+
+/** Each Audiveris may use up to 2 GB and several cores; leave the rest of the machine free. */
+export function recognitionWorkers(): number {
+  const gigabytes = os.totalmem() / 2 ** 30;
+  return Math.max(1, Math.min(3, Math.floor(gigabytes / 8), Math.floor(os.availableParallelism() / 4)));
+}
 
 const PROCESS_CANCELLED = engineMessage('cancelled');
 
@@ -382,21 +393,30 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   const runOnce = (args: string[], timeoutMs: number) =>
     runProcess(bin, [...prefix, ...args], { cwd, env, signal, timeoutMs });
   const own = options.argsPrefix ? prefix.at(-1) === 'Audiveris' : !options.bin && !process.env.AUDIVERIS_BIN;
-  const service =
-    (options.resident ?? own) &&
-    new ResidentAudiveris({
-      command: bin,
-      // The bundled engine names Audiveris's main class last; the launcher script takes a flag.
-      args: options.argsPrefix
-        ? [...prefix.slice(0, -1), SERVICE_CLASS, ...BATCH_ARGS]
-        : [...prefix, SERVICE_FLAG, ...BATCH_ARGS],
-      cwd,
-      env,
-    });
-  if (service) signal?.addEventListener('abort', () => service.close(), { once: true });
-  /** Recognize in the loaded service when it can take the request, otherwise in a separate run. */
-  const invoke = async (args: string[], timeoutMs: number) =>
-    (service ? await service.run(args, timeoutMs, signal) : undefined) ?? runOnce(args, timeoutMs);
+  const concurrency = options.concurrency ?? (own ? recognitionWorkers() : 1);
+  // One loaded Audiveris per recognition that may run at once, started when first needed.
+  const services =
+    (options.resident ?? own)
+      ? Array.from(
+          { length: concurrency },
+          () =>
+            new ResidentAudiveris({
+              command: bin,
+              // The bundled engine names Audiveris's main class last; the launcher script takes a flag.
+              args: options.argsPrefix
+                ? [...prefix.slice(0, -1), SERVICE_CLASS, ...BATCH_ARGS]
+                : [...prefix, SERVICE_FLAG, ...BATCH_ARGS],
+              cwd,
+              env,
+            }),
+        )
+      : [];
+  signal?.addEventListener('abort', () => services.forEach((service) => service.close()), { once: true });
+  /** Recognize in a free loaded service when it can take the request, otherwise in a separate run. */
+  const invoke = async (args: string[], timeoutMs: number) => {
+    const service = services.find((candidate) => !candidate.busy) ?? services[0];
+    return (service ? await service.run(args, timeoutMs, signal) : undefined) ?? runOnce(args, timeoutMs);
+  };
   let cached: EngineHealth | undefined;
   let checkedAt = 0;
   let checking: Promise<EngineHealth> | undefined;
@@ -580,6 +600,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
   }
 
   const engine: RecognitionEngine = {
+    concurrency,
     async health() {
       if (cached && Date.now() - checkedAt < 10_000) return cached;
       checking ??= probe()
@@ -587,7 +608,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
           cached = value;
           checkedAt = Date.now();
           // Load Audiveris now so the first recognition does not wait for it.
-          if (value.available && service) service.warm();
+          if (value.available) services[0]?.warm();
           return value;
         })
         .finally(() => {

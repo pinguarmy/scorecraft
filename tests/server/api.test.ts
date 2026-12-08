@@ -189,6 +189,45 @@ test('rejects DNS rebinding, hostile Origin and cross-site requests', async () =
   }
 });
 
+test('runs as many recognitions at once as the engine takes', async () => {
+  let started = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const engine: RecognitionEngine = {
+    ...fakeEngine(),
+    concurrency: 2,
+    async recognize(input, output, selection) {
+      started++;
+      await gate;
+      return fakeEngine().recognize(input, output, selection);
+    },
+  };
+  const f = await fixture(engine);
+  try {
+    const ids: string[] = [];
+    for (const index of [1, 2, 3]) {
+      const body = form(Buffer.concat([PNG, Buffer.from([index])]), `score-${index}.png`);
+      const response = await fetch(`${f.base}/api/recognize`, { method: 'POST', body });
+      assert.equal(response.status, 202);
+      ids.push((await response.json()).id);
+    }
+    for (let i = 0; i < 100 && started < 2; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    const states = await Promise.all(
+      ids.map((id) => fetch(`${f.base}/api/jobs/${id}`).then(async (response) => (await response.json()).status)),
+    );
+    assert.equal(started, 2);
+    assert.deepEqual(states, ['running', 'running', 'queued']);
+    release();
+    for (const id of ids) assert.equal((await settled(f.base, id)).status, 'done');
+    assert.equal(started, 3);
+  } finally {
+    release();
+    await f.close();
+  }
+});
+
 test('bounded queue rejects excess jobs, engine failure is explicit and score waits', async () => {
   let release!: () => void;
   const blocked = new Promise<void>((resolve) => {

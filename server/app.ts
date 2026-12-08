@@ -48,7 +48,6 @@ export async function createApp(options: AppOptions) {
   const canonicalRoot = prepared.root;
   const dist = path.resolve(options.distDir ?? path.join(root, 'dist'));
   const maxUploadBytes = options.maxUploadBytes ?? 20 * 1024 * 1024;
-  const maxPending = options.maxPendingJobs ?? 4;
   const maxStored = options.maxStoredJobs ?? 100;
   const maxConcurrentRetries = options.maxConcurrentRetries ?? 2;
   // Look the hooks up at each use, so they behave exactly as when they were read from `options` inline.
@@ -67,6 +66,8 @@ export async function createApp(options: AppOptions) {
     },
   };
   const engine = options.engine ?? createAudiverisEngine({ root });
+  // Room for a few files waiting beside the ones being read.
+  const maxPending = options.maxPendingJobs ?? Math.max(4, (engine.concurrency ?? 1) + 3);
   await mkdir(data, { recursive: true, mode: 0o700 });
   await chmod(data, 0o700);
 

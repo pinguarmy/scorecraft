@@ -53,6 +53,7 @@ export class ResidentAudiveris {
   private starting?: Promise<boolean>;
   private current?: Request;
   private queue: Promise<unknown> = Promise.resolve();
+  private waiting = 0;
   private served = 0;
   private nextId = 0;
   private idleTimer?: NodeJS.Timeout;
@@ -70,12 +71,22 @@ export class ResidentAudiveris {
     void this.start();
   }
 
+  /** Whether a request is running or waiting. */
+  get busy(): boolean {
+    return this.waiting > 0;
+  }
+
   run(
     args: readonly string[],
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<{ code: number; output: string } | undefined> {
-    const next = this.queue.then(() => this.runNow(args, timeoutMs, signal));
+    this.waiting++;
+    const next = this.queue
+      .then(() => this.runNow(args, timeoutMs, signal))
+      .finally(() => {
+        this.waiting--;
+      });
     this.queue = next.catch(() => undefined);
     return next;
   }

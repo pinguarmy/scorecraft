@@ -39,7 +39,8 @@ export type RecognitionQueueOptions = {
 };
 
 /**
- * Admission control and the single-worker recognition queue.
+ * Admission control and the recognition queue. It runs as many jobs at once as the engine can take
+ * (`engine.concurrency`, one by default).
  *
  * `uploading` counts requests that hold a slot while their input is being received or prepared but not yet
  * queued; it counts against both limits so a burst cannot overshoot them. `activeRetries` holds the retry
@@ -52,7 +53,7 @@ export class RecognitionQueue {
   readonly retryReservations = new KeyedReservations();
   readonly activeRetries = new Set<string>();
   uploading = 0;
-  private running = false;
+  private running = 0;
   private onWorkerStopped?: () => void;
   private closedFlag = false;
   private readonly options: RecognitionQueueOptions;
@@ -70,12 +71,12 @@ export class RecognitionQueue {
   }
 
   idle(): boolean {
-    return !this.running && this.pending.length === 0 && this.uploading === 0;
+    return this.running === 0 && this.pending.length === 0 && this.uploading === 0;
   }
 
-  /** Wait for the active worker to finish saving its final job state after close(). */
+  /** Wait for the active workers to finish saving their final job state after close(). */
   async workerStopped(): Promise<void> {
-    if (!this.running) return;
+    if (this.running === 0) return;
     await new Promise<void>((resolve) => {
       const previous = this.onWorkerStopped;
       this.onWorkerStopped = () => {
@@ -89,8 +90,7 @@ export class RecognitionQueue {
   isFull(): boolean {
     const { maxPending, maxStored, store } = this.options;
     return (
-      this.pending.length + Number(this.running) + this.uploading >= maxPending ||
-      store.jobs.size + this.uploading >= maxStored
+      this.pending.length + this.running + this.uploading >= maxPending || store.jobs.size + this.uploading >= maxStored
     );
   }
 
@@ -104,12 +104,19 @@ export class RecognitionQueue {
     this.pending.push(id);
   }
 
-  /** Start the next queued job unless one is running or the queue is closed; chains to the following job. */
+  /** Start queued jobs while the engine has room and the queue is open; each chains to the following job. */
   async next(): Promise<void> {
-    if (this.running || this.closedFlag) return;
-    const id = this.pending.shift();
-    if (!id) return;
-    this.running = true;
+    const workers: Promise<void>[] = [];
+    while (!this.closedFlag && this.running < (this.options.engine.concurrency ?? 1)) {
+      const id = this.pending.shift();
+      if (!id) break;
+      this.running++;
+      workers.push(this.work(id));
+    }
+    await Promise.all(workers);
+  }
+
+  private async work(id: string): Promise<void> {
     const { store, engine } = this.options;
     const { canonicalRoot, data } = store;
     const job = store.jobs.get(id)!;
@@ -178,9 +185,11 @@ export class RecognitionQueue {
       job.status = 'error';
       job.message = message('persistFailed');
     } finally {
-      this.running = false;
-      this.onWorkerStopped?.();
-      this.onWorkerStopped = undefined;
+      this.running--;
+      if (this.running === 0) {
+        this.onWorkerStopped?.();
+        this.onWorkerStopped = undefined;
+      }
       void this.next();
     }
   }
