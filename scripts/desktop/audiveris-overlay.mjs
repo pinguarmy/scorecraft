@@ -15,11 +15,13 @@ export const OVERLAY_JAR = 'scorecraft-audiveris-compat.jar';
 const OMR = 'app/src/main/java/org/audiveris/omr';
 /** SHA-256 of each upstream source file as GitHub serves it at AUDIVERIS_REVISION (CRLF line ends). */
 const UPSTREAM = Object.freeze({
+  [`${OMR}/Main.java`]: '608bc2319a16f3d7e2bb53164e4c6d707622794726d62ab27a70b708a50204db',
   [`${OMR}/WellKnowns.java`]: '9eec44fc769aa9a27cdffde02c9186f655760b902a0007c12eefd3d3d8cef85b',
   [`${OMR}/image/ImageLoading.java`]: 'f05bd3a3df6848334924ef81316f86dc26e09f96d923ee9b07785baa84ac6494',
   [`${OMR}/score/PartwiseBuilder.java`]: '490ce0a76e54be61778f887e6e5d5a00a478ab6e83454cf6cfdfba19ea8f6e61',
   [`${OMR}/score/Score.java`]: 'f06f45c1086e07f4ebe37fc88f1c1dd1e547b14f96bd838798a7e44bfc33cfa5',
   [`${OMR}/sheet/Part.java`]: 'a57e2bb280a6d8e56316e8fe79ee3bf11be69f883f4c8c694d9b2a421cd35aff',
+  [`${OMR}/sheet/SheetStub.java`]: 'bddb2007eab849877e82d4a000127e5b5cefe8fb9d82d80de4b8341c271bbe3b',
   [`${OMR}/sheet/PartBarline.java`]: 'c0bbedbef77a97169680eac950b9cc67fecd392d9f73ed65ee6ffeed28b5dd82',
   [`${OMR}/sheet/curve/ArcRetriever.java`]: '8cdcd250868355ed585c36fded39b771a0565dd62a0648cccc36e5da092f8942',
   [`${OMR}/sheet/curve/SegmentsBuilder.java`]: 'bd5aeb817a6e0c4a0efa5deeb231646469e060b7b52e30d46a1ea3274923ac32',
@@ -36,6 +38,8 @@ const UPSTREAM = Object.freeze({
 const PATCHES = Object.freeze({
   // Keeps a page going when one part, barline, staff or chord is missing in a messy scan.
   guards: 'desktop/patches/audiveris-5.11.0-scorecraft-guards.patch',
+  // Keeps Audiveris loaded between scans (ScoreCraftService) instead of starting Java each time.
+  service: 'desktop/patches/audiveris-5.11.0-scorecraft-service.patch',
   // Renders a scan finer than 300 DPI at a multiple of it and averages down, keeping thin lines.
   pdfRendering: 'desktop/patches/audiveris-5.11.0-scorecraft-pdf-rendering.patch',
   // Uses ScoreCraft's own folders when Windows Explorer cannot report a Documents folder.
@@ -55,7 +59,7 @@ const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
  * with their hashes. Stage receipts record it, so a stage built from older patches is not reused.
  */
 export function audiverisOverlay(platform) {
-  const shared = [PATCHES.guards, PATCHES.pdfRendering];
+  const shared = [PATCHES.guards, PATCHES.pdfRendering, PATCHES.service];
   const patches = platform === 'win32' ? [PATCHES.windowsProfile, ...shared] : shared;
   return {
     upstreamCommit: AUDIVERIS_REVISION,
@@ -115,6 +119,11 @@ export async function buildAudiverisOverlay({ omrRoot, jar, classpath, platform,
         ...run,
         env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(scratch) },
       });
+      // Classes a patch adds, such as ScoreCraftService, are compiled too.
+      const added = (await readFile(path.join(ROOT, patch.file), 'utf8')).matchAll(
+        /^--- \/dev\/null\n\+\+\+ b\/(.+)$/gm,
+      );
+      for (const [, file] of added) sources.push(path.join(scratch, file));
     }
     const classes = path.join(scratch, 'classes');
     await mkdir(classes);

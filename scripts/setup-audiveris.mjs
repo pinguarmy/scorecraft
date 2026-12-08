@@ -201,6 +201,12 @@ CLASSPATH="$APP/Contents/app/*"
 if [ -f "$DIR/scorecraft-audiveris-compat.jar" ]; then
   CLASSPATH="$DIR/scorecraft-audiveris-compat.jar:$CLASSPATH"
 fi
+# ScoreCraft keeps one engine loaded between scans: --scorecraft-service starts it.
+MAIN_CLASS=Audiveris
+if [ "$1" = "--scorecraft-service" ]; then
+  MAIN_CLASS=org.audiveris.omr.ScoreCraftService
+  shift
+fi
 
 if [ -x "$JAVA_BIN" ] && [ -d "$APP/Contents/app" ]; then
   exec "$JAVA_BIN" \\
@@ -217,7 +223,7 @@ if [ -x "$JAVA_BIN" ] && [ -d "$APP/Contents/app" ]; then
     -Xms256m \\
     -Xmx2g \\
     -cp "$CLASSPATH" \\
-    Audiveris \\
+    "$MAIN_CLASS" \\
     "$@"
 else
   echo "[Audiveris Launcher] Error: Bundled JVM or app classpath missing in $APP; rerun npm run setup:omr" >&2

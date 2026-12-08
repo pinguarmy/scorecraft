@@ -198,6 +198,111 @@ diff --git a/app/src/main/java/org/audiveris/omr/sheet/PartBarline.java b/app/sr
      //-----------------//
      // getStaffBarline //
      //-----------------//
+diff --git a/app/src/main/java/org/audiveris/omr/sheet/SheetStub.java b/app/src/main/java/org/audiveris/omr/sheet/SheetStub.java
+--- a/app/src/main/java/org/audiveris/omr/sheet/SheetStub.java
++++ b/app/src/main/java/org/audiveris/omr/sheet/SheetStub.java
+@@ -313,6 +313,20 @@ public class SheetStub
+         pageRefs.add(pageRef);
+     }
+ 
++    //--------//
++    // params //
++    //--------//
++    /**
++     * ScoreCraft: storing the book clears parameters for a moment, while sheets processed in
++     * parallel may still read them. Use the mirror kept for that purpose meanwhile.
++     */
++    private SheetParams params ()
++    {
++        final SheetParams current = parameters;
++
++        return (current != null) ? current : parametersMirror;
++    }
++
+     //--------------//
+     // afterMarshal //
+     //--------------//
+@@ -591,7 +605,7 @@ public class SheetStub
+      */
+     public BarlineHeight.MyParam getBarlineHeightParam ()
+     {
+-        return parameters.barlineSpecification;
++        return params().barlineSpecification;
+     }
+ 
+     //----------------------//
+@@ -607,7 +621,7 @@ public class SheetStub
+     //---------------------------//
+     public IntegerParam getBeamSpecificationParam ()
+     {
+-        return parameters.beamSpecification;
++        return params().beamSpecification;
+     }
+ 
+     //-----------------------//
+@@ -623,7 +637,7 @@ public class SheetStub
+     //----------------------------//
+     public FilterParam getBinarizationFilterParam ()
+     {
+-        return parameters.binarizationFilter;
++        return params().binarizationFilter;
+     }
+ 
+     //---------//
+@@ -709,7 +723,7 @@ public class SheetStub
+      */
+     public InputQualityParam getInputQualityParam ()
+     {
+-        return parameters.inputQuality;
++        return params().inputQuality;
+     }
+ 
+     //---------------------------//
+@@ -725,7 +739,7 @@ public class SheetStub
+     //--------------------------------//
+     public IntegerParam getInterlineSpecificationParam ()
+     {
+-        return parameters.interlineSpecification;
++        return params().interlineSpecification;
+     }
+ 
+     //----------------//
+@@ -802,7 +816,7 @@ public class SheetStub
+      */
+     public MusicFamily.MyParam getMusicFamilyParam ()
+     {
+-        return parameters.musicFamily;
++        return params().musicFamily;
+     }
+ 
+     //----------------//
+@@ -875,7 +889,7 @@ public class SheetStub
+      */
+     public Param<String> getOcrLanguagesParam ()
+     {
+-        return parameters.ocrLanguages;
++        return params().ocrLanguages;
+     }
+ 
+     //-------------//
+@@ -901,7 +915,7 @@ public class SheetStub
+      */
+     public ProcessingSwitches getProcessingSwitches ()
+     {
+-        return parameters.switches;
++        return params().switches;
+     }
+ 
+     //------------//
+@@ -1048,7 +1062,7 @@ public class SheetStub
+      */
+     public TextFamily.MyParam getTextFamilyParam ()
+     {
+-        return parameters.textFamily;
++        return params().textFamily;
+     }
+ 
+     //------------//
 diff --git a/app/src/main/java/org/audiveris/omr/sheet/curve/ArcRetriever.java b/app/src/main/java/org/audiveris/omr/sheet/curve/ArcRetriever.java
 --- a/app/src/main/java/org/audiveris/omr/sheet/curve/ArcRetriever.java
 +++ b/app/src/main/java/org/audiveris/omr/sheet/curve/ArcRetriever.java
@@ -288,6 +393,53 @@ diff --git a/app/src/main/java/org/audiveris/omr/sheet/rhythm/Measure.java b/app
                      ? rightBarline.getRightX(part, staff)
                      : staff.getAbscissa(RIGHT);
          };
+@@ -1363,9 +1363,12 @@ public class Measure
+     {
+         return switch (side) {
+             case LEFT -> {
+-                // Measure specific left bar?
+-                if (leftBarline != null) {
+-                    yield leftBarline.getStaffBarline(part, staff).getReferenceCenter();
++                // Measure specific left bar? (ScoreCraft: it may lack this staff)
++                final StaffBarlineInter leftBar = (leftBarline != null)
++                        ? leftBarline.getStaffBarline(part, staff)
++                        : null;
++                if (leftBar != null) {
++                    yield leftBar.getReferenceCenter();
+                 }
+ 
+                 // Previous measure in part?
+@@ -1375,9 +1378,11 @@ public class Measure
+                 }
+ 
+                 // Part starting bar?
+-                if (part.getLeftPartBarline() != null) {
+-                    yield part.getLeftPartBarline().getStaffBarline(part, staff)
+-                            .getReferenceCenter();
++                final StaffBarlineInter partBar = (part.getLeftPartBarline() != null)
++                        ? part.getLeftPartBarline().getStaffBarline(part, staff)
++                        : null;
++                if (partBar != null) {
++                    yield partBar.getReferenceCenter();
+                 }
+ 
+                 // No bar, use start of staff
+@@ -1386,9 +1391,12 @@ public class Measure
+             }
+ 
+             case RIGHT -> {
+-                // Measure (right) bar?
+-                if (rightBarline != null) {
+-                    yield rightBarline.getStaffBarline(part, staff).getReferenceCenter();
++                // Measure (right) bar? (ScoreCraft: it may lack this staff)
++                final StaffBarlineInter rightBar = (rightBarline != null)
++                        ? rightBarline.getStaffBarline(part, staff)
++                        : null;
++                if (rightBar != null) {
++                    yield rightBar.getReferenceCenter();
+                 }
+ 
+                 // No bar, use end of staff
 diff --git a/app/src/main/java/org/audiveris/omr/sheet/rhythm/MeasureStack.java b/app/src/main/java/org/audiveris/omr/sheet/rhythm/MeasureStack.java
 --- a/app/src/main/java/org/audiveris/omr/sheet/rhythm/MeasureStack.java
 +++ b/app/src/main/java/org/audiveris/omr/sheet/rhythm/MeasureStack.java

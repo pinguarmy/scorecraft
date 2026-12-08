@@ -1,0 +1,199 @@
+diff --git a/app/src/main/java/org/audiveris/omr/Main.java b/app/src/main/java/org/audiveris/omr/Main.java
+--- a/app/src/main/java/org/audiveris/omr/Main.java
++++ b/app/src/main/java/org/audiveris/omr/Main.java
+@@ -85,6 +85,40 @@ public class Main
+ 
+     //~ Static Methods -----------------------------------------------------------------------------
+ 
++    //---------------------//
++    // startResidentEngine //
++    //---------------------//
++    /**
++     * ScoreCraft: prepare batch processing once, for {@link ScoreCraftService} to run many
++     * requests in this JVM.
++     *
++     * @param args the command line shared by every request
++     */
++    static void startResidentEngine (String[] args)
++    {
++        LogUtil.addFileAppender();
++        processCli(args);
++        checkLocale();
++        initialize();
++        OMR.engine = BookManager.getInstance();
++        logger.info("Running in batch mode");
++        Languages.getInstance().checkSupport();
++        MusicFont.checkMusicFont();
++    }
++
++    //-----------------//
++    // useResidentCli //
++    //-----------------//
++    /**
++     * ScoreCraft: use the command line of one {@link ScoreCraftService} request.
++     *
++     * @param requestCli the parsed request
++     */
++    static void useResidentCli (CLI requestCli)
++    {
++        cli = requestCli;
++    }
++
+     //-------------//
+     // checkLocale //
+     //-------------//
+diff --git a/app/src/main/java/org/audiveris/omr/ScoreCraftService.java b/app/src/main/java/org/audiveris/omr/ScoreCraftService.java
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/org/audiveris/omr/ScoreCraftService.java
+@@ -0,0 +1,150 @@
++//------------------------------------------------------------------------------------------------//
++//                                                                                                //
++//                                S c o r e C r a f t S e r v i c e                               //
++//                                                                                                //
++//------------------------------------------------------------------------------------------------//
++// <editor-fold defaultstate="collapsed" desc="hdr">
++//
++//  Added to Audiveris by ScoreCraft. Distributed under the same license as Audiveris.
++//
++//  This program is free software: you can redistribute it and/or modify it under the terms of the
++//  GNU Affero General Public License as published by the Free Software Foundation, either version
++//  3 of the License, or (at your option) any later version.
++//
++//  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++//  without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++//  See the GNU Affero General Public License for more details.
++//
++//  You should have received a copy of the GNU Affero General Public License along with this
++//  program.  If not, see <http://www.gnu.org/licenses/>.
++//------------------------------------------------------------------------------------------------//
++// </editor-fold>
++package org.audiveris.omr;
++
++import org.audiveris.omr.CLI.CliTask;
++
++import org.kohsuke.args4j.CmdLineException;
++
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++
++import java.io.BufferedReader;
++import java.io.IOException;
++import java.io.InputStreamReader;
++import java.nio.charset.StandardCharsets;
++import java.util.Arrays;
++import java.util.Objects;
++import java.util.Properties;
++
++/**
++ * Class <code>ScoreCraftService</code> keeps Audiveris loaded between recognitions.
++ * <p>
++ * It starts like a batch run with the command line given to <code>main</code>, prints
++ * <code>@@scorecraft-ready</code>, then reads one request per line on standard input: an id and
++ * the batch arguments of one run, separated by tabs. Each request runs like a separate batch
++ * invocation and ends with the line <code>@@scorecraft-done id status</code>, where status is the
++ * exit code a separate run would have had: 0 when every task succeeded, 1 otherwise. Status 2
++ * reports an unreadable request, and 3 a request whose constants differ from the startup ones,
++ * which the caller must then run separately. The service stops when standard input closes.
++ *
++ * @author ScoreCraft
++ */
++public final class ScoreCraftService
++{
++    //~ Static fields/initializers -----------------------------------------------------------------
++
++    private static final Logger logger = LoggerFactory.getLogger(ScoreCraftService.class);
++
++    //~ Constructors -------------------------------------------------------------------------------
++
++    private ScoreCraftService ()
++    {
++    }
++
++    //~ Static Methods -----------------------------------------------------------------------------
++
++    //------//
++    // main //
++    //------//
++    /**
++     * Start the service.
++     *
++     * @param args batch arguments shared by every request, constants included
++     * @throws IOException if standard input cannot be read
++     */
++    public static void main (String[] args)
++        throws IOException
++    {
++        Main.startResidentEngine(args);
++
++        final Properties constants = Main.getCli().getConstants();
++        final BufferedReader in = new BufferedReader(
++                new InputStreamReader(System.in, StandardCharsets.UTF_8));
++        reply("@@scorecraft-ready");
++
++        String line;
++
++        while ((line = in.readLine()) != null) {
++            final String[] fields = line.split("\t", -1);
++            final String id = fields[0];
++            final int status = run(Arrays.copyOfRange(fields, 1, fields.length), constants);
++            reply("@@scorecraft-done " + id + " " + status);
++        }
++
++        System.exit(0);
++    }
++
++    //-------//
++    // reply //
++    //-------//
++    private static void reply (String line)
++    {
++        System.out.println(line);
++        System.out.flush();
++    }
++
++    //-----//
++    // run //
++    //-----//
++    private static int run (String[] args,
++                            Properties constants)
++    {
++        final CLI cli = new CLI(WellKnowns.TOOL_NAME);
++
++        try {
++            cli.parseParameters(args);
++        } catch (CmdLineException ex) {
++            logger.warn("Error in command line: {}", ex.getLocalizedMessage());
++
++            return 2;
++        }
++
++        // Constants are read once, when first used; a request cannot change them.
++        if (!Objects.equals(emptyIfNull(cli.getConstants()), emptyIfNull(constants))) {
++            return 3;
++        }
++
++        Main.useResidentCli(cli);
++
++        boolean failure = false;
++
++        for (CliTask task : cli.getCliTasks()) {
++            try {
++                task.call();
++            } catch (Throwable ex) {
++                logger.warn("Exception occurred {}", ex.toString(), ex);
++                failure = true;
++            }
++        }
++
++        return failure ? 1 : 0;
++    }
++
++    //-------------//
++    // emptyIfNull //
++    //-------------//
++    private static Properties emptyIfNull (Properties properties)
++    {
++        return (properties != null) ? properties : new Properties();
++    }
++}
