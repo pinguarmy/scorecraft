@@ -346,13 +346,6 @@ export default function App() {
   const openScanSafely = guarded((job: ScanJob) => opening.openScan(job));
   const retryWithoutCoverSafely = guarded((job: ScanJob) => opening.retryPdf(job));
   const retryPagesSafely = guarded((job: RetryablePdf, range: PdfPageRange) => opening.retryPdf(job, range));
-  function practiceCurrentSegment() {
-    if (!score) return;
-    const start = currentMeasureIndex + 1;
-    practice.setLoopStart(start);
-    practice.setLoopEnd(Math.min(score.measures.length, start + 3));
-    practice.setLoop(true);
-  }
   function chooseFile() {
     fileInput.current?.click();
   }
@@ -396,7 +389,6 @@ export default function App() {
         : undefined,
   };
   const summary = practiceSummary({ score, solo, muted, loop, loopStart, loopEnd, transpose });
-  const quickLoopLength = score ? Math.min(4, score.measures.length - currentMeasureIndex) : 0;
 
   return (
     <div
@@ -536,13 +528,7 @@ export default function App() {
                   {t('Back to score')} ×
                 </button>
               </div>
-              <CurrentPracticePanel
-                score={score}
-                practice={practice}
-                jump={jump}
-                quickLoopLength={quickLoopLength}
-                onPracticeCurrentSegment={practiceCurrentSegment}
-              />
+              <CurrentPracticePanel score={score} practice={practice} jump={jump} />
               <SoundSettings
                 score={score}
                 partInstruments={practice.partInstruments}

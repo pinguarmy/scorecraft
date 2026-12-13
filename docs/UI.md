@@ -18,19 +18,18 @@ Practice is the everyday screen. Import, review and export support it. A new fea
 
 ## Slot table
 
-These are the homes for states that had duplicates. "Remove" lists duplicates still in the code. Delete them when you work nearby; don't add new ones.
+Each state below has one home. Don't add a second control for it.
 
-| State | Control home | Echo | Remove |
-| --- | --- | --- | --- |
-| Tempo | The number field, slider and preset menu in `Transport`. | — | — |
-| Loop | `PassageBar`, rendered by `ScoreView`: **Select passage** and **× End loop**. | The practice summary in `Transport`, built by `score-helpers.ts`. | The loop toggle and the quick-loop button in `CurrentPracticePanel`. |
-| Loop range by number | The start and end fields in the `measure-group` disclosure of `CurrentPracticePanel`. This is the only keyboard path to set a loop. Move it into `PassageBar`; don't delete it. | Practice summary in `Transport`. | The `measure-group` disclosure once its contents have moved. |
-| Follow written repeats, Jump to measure | **Playback options** in `CurrentPracticePanel`. Both move there from `measure-group`. | — | — |
-| Current measure | **Jump to measure**. | "Measure 02 / 08" in `Transport`. | — |
-| Transposition | The stepper in **Playback options**. | Practice summary in `Transport`. | — |
-| Review | The **Review score** disclosure in the inspector. | **Review and original** in the `review-notice` of `ScoreDesk`, shown only when there is an original or a warning. | — |
-| Compare with original | The button in `ReviewPanel`. | — | — |
-| Keyboard shortcuts | The **?** button in `Masthead`. | — | — |
+| State | Control home | Echo |
+| --- | --- | --- |
+| Tempo | The number field, slider and preset menu in `Transport`. | — |
+| Loop | `PassageBar`, rendered by `ScoreView`: **Select passage**, **Edit range** (the start and end measure fields, the keyboard path) and **× End loop**. | The practice summary in `Transport`, built by `score-helpers.ts`. |
+| Follow written repeats, Jump to measure | **Playback options** in `CurrentPracticePanel`. | — |
+| Current measure | **Jump to measure**. | "Measure 02 / 08" in `Transport`. |
+| Transposition | The stepper in **Playback options**. | Practice summary in `Transport`. |
+| Review | The **Review score** disclosure in the inspector. | **Review and original** in the `review-notice` of `ScoreDesk`, shown only when there is an original or a warning. |
+| Compare with original | The button in `ReviewPanel`. | — |
+| Keyboard shortcuts | The **?** button in `Masthead`. | — |
 
 ## Text
 

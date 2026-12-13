@@ -1,51 +1,18 @@
 import { t } from '../i18n/messages';
 import type { Score } from '../music';
 import type { MeasureJump } from '../app/useMeasureJump';
-import { useNumberField } from '../app/useNumberField';
 import type { PracticeSettings } from '../app/usePracticeSettings';
 
 type Props = {
   score: Score | null;
   practice: PracticeSettings;
   jump: MeasureJump;
-  quickLoopLength: number;
-  onPracticeCurrentSegment: () => void;
 };
 
-export function CurrentPracticePanel({ score, practice, jump, quickLoopLength, onPracticeCurrentSegment }: Props) {
-  const { loop, loopStart, loopEnd, transpose, metronome, countIn, muted, solo, followRepeats } = practice;
+export function CurrentPracticePanel({ score, practice, jump }: Props) {
+  const { transpose, metronome, countIn, muted, solo, followRepeats } = practice;
   // Solo overrides saved mutes in playback and exports; the panel says so and leaves the mutes untouched.
   const soloPart = score?.parts.find((part) => part.id === solo) ?? null;
-  const measureCount = score?.measures.length || 1;
-  const quickMeasureCount = quickLoopLength || 4;
-  const startField = useNumberField({
-    value: loopStart,
-    min: 1,
-    max: measureCount,
-    resetKey: score,
-    onCommit: (next) => {
-      practice.setLoopStart(next);
-      practice.setLoopEnd((previous) => Math.max(previous, next));
-    },
-  });
-  const endField = useNumberField({
-    value: loopEnd,
-    min: loopStart,
-    max: measureCount,
-    resetKey: score,
-    onCommit: practice.setLoopEnd,
-  });
-  const loopError = startField.error
-    ? t('Start measure: {error}', { error: startField.error })
-    : endField.error
-      ? t('End measure: {error}', { error: endField.error })
-      : '';
-  // Folded groups still show whatever is switched on, so nothing active is hidden.
-  const loopSummary = loop
-    ? loopStart === loopEnd
-      ? t('Loop: measure {measure}', { measure: loopStart })
-      : t('Loop: measures {start}–{end}', { start: loopStart, end: loopEnd })
-    : '';
   const optionsSummary = [
     transpose ? t('Transpose {amount}', { amount: `${transpose > 0 ? '+' : ''}${transpose}` }) : '',
     metronome ? t('Metronome') : '',
@@ -60,115 +27,6 @@ export function CurrentPracticePanel({ score, practice, jump, quickLoopLength, o
       aria-label={t('Current practice')}
       tabIndex={-1}
     >
-      <button
-        className="button quiet full-width quick-loop-button"
-        disabled={!score}
-        onClick={onPracticeCurrentSegment}
-      >
-        {quickMeasureCount === 1
-          ? t('Practice this measure')
-          : t('Practice {count} measures from here', { count: quickMeasureCount })}
-      </button>
-      <details className="practice-disclosure measure-group">
-        <summary>
-          {t('Measure controls')}
-          {loopSummary && <small>{loopSummary}</small>}
-        </summary>
-        <div className="practice-group-body">
-          <div className="loop-range">
-            <label>
-              {t('Start measure')}
-              <input
-                type="number"
-                aria-label={t('Loop start measure')}
-                min="1"
-                max={measureCount}
-                step="1"
-                {...startField.inputProps}
-                aria-describedby={startField.error ? 'loop-range-error' : undefined}
-                disabled={!score}
-              />
-            </label>
-            <span>{t('to')}</span>
-            <label>
-              {t('End measure')}
-              <input
-                type="number"
-                aria-label={t('Loop end measure')}
-                min={loopStart}
-                max={measureCount}
-                step="1"
-                {...endField.inputProps}
-                aria-describedby={endField.error ? 'loop-range-error' : undefined}
-                disabled={!score}
-              />
-            </label>
-          </div>
-          {loopError && (
-            <p id="loop-range-error" className="field-error" role="alert">
-              {loopError}
-            </p>
-          )}
-          <button
-            className={`toggle-row ${loop ? 'enabled' : ''}`}
-            disabled={!score}
-            aria-pressed={loop}
-            onClick={() => practice.setLoop((v) => !v)}
-          >
-            <span>{t('Loop these measures')}</span>
-            <span className="switch" />
-          </button>
-          {score?.playback?.expanded && (
-            <>
-              <button
-                className={`toggle-row ${followRepeats ? 'enabled' : ''}`}
-                aria-pressed={followRepeats}
-                onClick={() => practice.setFollowRepeats((v) => !v)}
-              >
-                <span>{t('Follow written repeats')}</span>
-                <span className="switch" />
-              </button>
-              <p className="micro-copy">{t('Turn off the measure loop to follow the repeat setting.')}</p>
-            </>
-          )}
-          <form
-            className="measure-jump"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              jump.jumpToMeasure();
-            }}
-          >
-            <label htmlFor="jump-measure">{t('Jump to measure')}</label>
-            <input
-              id="jump-measure"
-              type="number"
-              min={1}
-              max={score?.measures.length || 1}
-              step={1}
-              value={jump.jumpMeasure}
-              disabled={!score}
-              aria-invalid={!!jump.jumpError}
-              aria-describedby={jump.jumpError ? 'jump-measure-error' : undefined}
-              onFocus={() => {
-                jump.jumpFocused.current = true;
-              }}
-              onBlur={() => {
-                jump.jumpFocused.current = false;
-              }}
-              onChange={(event) => jump.changeJumpMeasure(event.target.value)}
-            />
-            <button className="button quiet" disabled={!score} type="submit">
-              {t('Go')}
-            </button>
-            {jump.jumpError && (
-              <p id="jump-measure-error" role="alert">
-                {jump.jumpError}
-              </p>
-            )}
-          </form>
-        </div>
-      </details>
       <details className="practice-disclosure options-group">
         <summary>
           {t('Playback options')}
@@ -221,6 +79,55 @@ export function CurrentPracticePanel({ score, practice, jump, quickLoopLength, o
               <span className="switch" />
             </button>
           </div>
+          {score?.playback?.expanded && (
+            <>
+              <button
+                className={`toggle-row ${followRepeats ? 'enabled' : ''}`}
+                aria-pressed={followRepeats}
+                onClick={() => practice.setFollowRepeats((v) => !v)}
+              >
+                <span>{t('Follow written repeats')}</span>
+                <span className="switch" />
+              </button>
+              <p className="micro-copy">{t('Turn off the measure loop to follow the repeat setting.')}</p>
+            </>
+          )}
+          <form
+            className="measure-jump"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              jump.jumpToMeasure();
+            }}
+          >
+            <label htmlFor="jump-measure">{t('Jump to measure')}</label>
+            <input
+              id="jump-measure"
+              type="number"
+              min={1}
+              max={score?.measures.length || 1}
+              step={1}
+              value={jump.jumpMeasure}
+              disabled={!score}
+              aria-invalid={!!jump.jumpError}
+              aria-describedby={jump.jumpError ? 'jump-measure-error' : undefined}
+              onFocus={() => {
+                jump.jumpFocused.current = true;
+              }}
+              onBlur={() => {
+                jump.jumpFocused.current = false;
+              }}
+              onChange={(event) => jump.changeJumpMeasure(event.target.value)}
+            />
+            <button className="button quiet" disabled={!score} type="submit">
+              {t('Go')}
+            </button>
+            {jump.jumpError && (
+              <p id="jump-measure-error" role="alert">
+                {jump.jumpError}
+              </p>
+            )}
+          </form>
         </div>
       </details>
       <section className="parts-section">

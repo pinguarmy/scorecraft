@@ -20,13 +20,15 @@ type Options = {
 export function usePassageSelection({ score, player, practice }: Options) {
   const [step, setStep] = useState<Step>('off');
   const [anchor, setAnchor] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
   const measureCount = score?.measures.length ?? 0;
   const { loop, loopStart, loopEnd, setLoop, setLoopStart, setLoopEnd } = practice;
 
-  // A pending selection belongs to the score it was started on.
+  // A pending selection or open range editor belongs to the score it was started on.
   useEffect(() => {
     setStep('off');
     setAnchor(null);
+    setEditing(false);
   }, [score]);
 
   const cancel = useCallback(() => {
@@ -48,6 +50,7 @@ export function usePassageSelection({ score, player, practice }: Options) {
     if (!score) return;
     player.current?.pause();
     setAnchor(null);
+    setEditing(false);
     setStep('start');
   }
 
@@ -74,7 +77,19 @@ export function usePassageSelection({ score, player, practice }: Options) {
     return items;
   }, [loop, loopStart, loopEnd, step, anchor, measureCount]);
 
+  /** Typing a measure number is the keyboard way to choose a passage, so a committed number loops it. */
+  function setStart(measure: number) {
+    setLoopStart(measure);
+    setLoopEnd((end) => Math.max(end, measure));
+    setLoop(true);
+  }
+  function setEnd(measure: number) {
+    setLoopEnd(measure);
+    setLoop(true);
+  }
+
   return {
+    score,
     step,
     selecting: step !== 'off',
     anchor,
@@ -82,6 +97,11 @@ export function usePassageSelection({ score, player, practice }: Options) {
     cancel,
     pick,
     endLoop: () => setLoop(false),
+    editing,
+    toggleEditing: () => setEditing((value) => !value),
+    setStart,
+    setEnd,
+    measureCount,
     highlights,
     loop,
     loopStart,

@@ -478,7 +478,6 @@ export const t = createTranslator({
   'Could not save to the local library.': '保存到本机谱库失败。',
   'Current practice': '当前练习',
   'Practice and tools': '练习与工具',
-  'Measure controls': '小节设置',
   'Playback options': '播放选项',
   'Count-in': '预备拍',
   'Transpose {amount}': '移调 {amount}',
@@ -489,8 +488,6 @@ export const t = createTranslator({
   'Set tempo to {tempo} BPM': '将速度设为 {tempo} BPM',
   'If recognition finds no tempo marking, the base tempo is a default and may differ from the original.':
     '识别未提供速度时使用默认值，并非原稿核实速度。',
-  'Practice this measure': '从当前小节练1小节',
-  'Practice {count} measures from here': '从当前小节练{count}小节',
   'Start measure': '起始小节',
   'Start measure: {error}': '起始小节：{error}',
   'Loop start measure': '循环起始小节',
@@ -498,7 +495,6 @@ export const t = createTranslator({
   'End measure': '结束小节',
   'End measure: {error}': '结束小节：{error}',
   'Loop end measure': '循环结束小节',
-  'Loop these measures': '循环这几小节',
   'Follow written repeats': '按谱面反复',
   'Turn off the measure loop to follow the repeat setting.': '手动小节循环优先。关闭循环后按反复设置播放。',
   Transpose: '升调与降调',
@@ -550,6 +546,7 @@ export const t = createTranslator({
   'Tempo: {error}': '速度：{error}',
   'Practice status': '当前练习状态',
   'Load a score to start practicing': '载入乐谱后开始练习',
+  'Edit range': '编辑范围',
   'End loop': '结束循环',
   'All parts are muted. You won’t hear any notes during playback.': '全部声部已静音，播放将没有乐谱声音。',
   'MIDI and WAV will contain no notes. MusicXML still includes the whole score.':

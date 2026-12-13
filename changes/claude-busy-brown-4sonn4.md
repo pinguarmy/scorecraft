@@ -1,1 +1,1 @@
-The practice desk drops duplicate buttons and standing help text: end a loop with **× End loop** above the score, and open the original from the review panel.
+The practice desk drops duplicate buttons and standing help text. Choose a loop above the score: tap two measures, or choose **Edit range** to type them; **× End loop** stops it. Jump to measure moved to **Playback options**.
