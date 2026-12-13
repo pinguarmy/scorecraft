@@ -1,8 +1,7 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { getPlaybackScore, playbackToSource, sourceToPlayback } from './playback';
 import { PIANO_MASTER_GAIN } from './piano';
-import { playbackMidi } from './sounding-pitch';
 import { clampTempo, createTempoClock, pulseQuarterBeats } from './tempo';
 import {
   loadInstrumentBank,
@@ -12,6 +11,7 @@ import {
   type InstrumentId,
   type InstrumentBank,
   type InstrumentVoice,
+  playbackMidi,
 } from './instruments';
 
 type Callbacks = {
@@ -96,7 +96,7 @@ export class ScorePlayer {
     this.score = score;
     this.performance = getPlaybackScore(score);
     this.scoreParts = this.prepareScheduleData(score);
-    this.performanceParts = this.performance ? this.prepareScheduleData(this.performance) : new Map();
+    this.performanceParts = this.prepareScheduleData(this.performance);
     this.followRepeats = true;
     this.tempo = score.tempo;
     this.clocks = undefined;
@@ -274,9 +274,9 @@ export class ScorePlayer {
     this.tick();
     if (this.playing && generation === this.generation) this.timer = setInterval(() => this.tick(), 25);
   }
-  private tone(midi: number, velocity: number, at: number, duration: number, click = false, deadline = Infinity): void {
+  /** A short square-wave click for the metronome and count-in. */
+  private click(midi: number, at: number, duration: number, deadline = Infinity): void {
     if (!this.context || !this.master || duration <= 0) return;
-    if (!click) throw new Error(t('Instrument playback requires recorded piano samples.'));
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
     oscillator.type = 'square';
@@ -284,7 +284,7 @@ export class ScorePlayer {
     const start = Math.max(this.context.currentTime, at);
     const end = Math.min(deadline, start + Math.max(0.015, duration));
     if (end <= start) return;
-    const volume = click ? 0.06 : Math.min(0.12, (velocity / 127) * 0.12);
+    const volume = 0.06;
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(volume, Math.min(start + 0.008, end));
     gain.gain.exponentialRampToValueAtTime(
@@ -317,12 +317,10 @@ export class ScorePlayer {
           const beat = count.nextClick++;
           const at = count.startTime + (beat * 60) / count.pulseBpm;
           if (at + 0.025 < this.context.currentTime) continue;
-          this.tone(
+          this.click(
             beat === 0 ? 96 : 89,
-            100,
             at,
             Math.min(0.025, count.endTime - Math.max(at, this.context.currentTime)),
-            true,
             count.endTime,
           );
         }
@@ -420,7 +418,7 @@ export class ScorePlayer {
           offset += pulse
         ) {
           const at = this.timeAt(startBeat + offset);
-          this.tone(offset === 0 ? 96 : 89, 100, at, 0.025, true);
+          this.click(offset === 0 ? 96 : 89, at, 0.025);
         }
       }
     }

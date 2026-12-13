@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Score, ScorePart } from './types';
 import { isInstrumentId, type InstrumentId } from './instruments';
 

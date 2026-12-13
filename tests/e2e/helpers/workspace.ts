@@ -16,8 +16,26 @@ export async function ensureSampleScores(page: Page): Promise<Locator> {
   return openDisclosure(page.locator('details.sample-scores'));
 }
 
-export async function ensureMeasureControls(page: Page): Promise<Locator> {
-  return openDisclosure(page.locator('details.measure-group'));
+/** Opens the measure-number fields in the passage bar above the score. Committing a number loops the range. */
+export async function ensureRangeFields(page: Page): Promise<Locator> {
+  const toggle = page.locator('.passage-bar button[aria-controls]');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  const range = page.locator('.passage-range');
+  await expect(range).toBeVisible();
+  return range;
+}
+
+/**
+ * Tap a bar the way a musician does: on the engraved music. OSMD draws each measure and staff as a
+ * `g.vf-measure` with the id `osmd-m<measure index>-<staff index>`. Click the first notehead inside it
+ * (or the measure itself when it holds no notes). Playwright waits for the element to stop moving and
+ * resolves its position at the moment of the click, so a late reflow cannot turn a tap on bar 3 into bar 4.
+ */
+export async function tapMeasure(page: Page, measure: number): Promise<void> {
+  const bar = page.locator(`.score-render-host g.vf-measure[id^="osmd-m${measure - 1}-"]`).first();
+  await expect(bar).toBeAttached();
+  const heads = bar.locator('.vf-notehead');
+  await ((await heads.count()) ? heads.first() : bar).click();
 }
 
 export async function ensurePlaybackOptions(page: Page): Promise<Locator> {
@@ -96,12 +114,10 @@ export function createAuthoredScoreXml(
   options: {
     measures?: number;
     composer?: string;
-    largePadding?: boolean;
     parts?: { id: string; name: string }[];
   } = {},
 ): string {
   const composer = options.composer ?? 'ScoreCraft Authored Test';
-  const padding = options.largePadding ? `<!--${'Authored large spacing padding '.repeat(20000)}-->` : '';
   const parts = options.parts ?? [{ id: 'P1', name: 'Piano' }];
 
   const partListXml = parts
@@ -136,7 +152,6 @@ export function createAuthoredScoreXml(
   <identification>
     <creator type="composer">${composer}</creator>
   </identification>
-  ${padding}
   <part-list>
     ${partListXml}
   </part-list>

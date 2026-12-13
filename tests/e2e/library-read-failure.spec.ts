@@ -1,5 +1,4 @@
 import { test, expect } from './helpers/test';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { ensureNoteCorrection, ensureReviewDetails } from './helpers/workspace';
 const xml = (title: string) =>
   `<score-partwise><work><work-title>${title}</work-title></work><part-list><score-part id="P"><part-name>Piano</part-name></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
@@ -71,24 +70,6 @@ test('a failed library read cannot turn an old import into a replacement for a s
     await ensureNoteCorrection(page);
     await page.locator('#note-select').selectOption({ index: 1 });
     await expect(page.locator('.note-original strong')).toHaveText('D4');
-    await mkdir('evidence/v0.6.5', { recursive: true });
-    await writeFile(
-      'evidence/v0.6.5/read-protection-summary.json',
-      JSON.stringify(
-        {
-          testedAt: new Date().toISOString(),
-          authoredOnly: true,
-          savedCorrectionBefore: 'D4',
-          readFailureInjected: true,
-          currentScoreRetained: 'First Light',
-          targetWritesDuringReadFailure: targetWrites,
-          savedXmlUnchanged: true,
-          reopeningAfterRecovery: 'D4',
-        },
-        null,
-        2,
-      ),
-    );
   } finally {
     await Promise.all([context.close(), freshContext.close()]);
   }

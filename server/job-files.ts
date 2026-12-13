@@ -1,7 +1,7 @@
-import { message } from './messages.js';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { message } from './messages.js';
 
 /**
  * A job path that escapes the jobs directory, goes through a symlink or does not resolve to itself. Callers

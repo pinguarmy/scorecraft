@@ -154,12 +154,12 @@ test('malformed XML, custom entities and foreign namespaces fail instead of pars
     assert.throws(() => updatePartNameXml(xml, 'P', 'Name'), /XML|entities|empty/i);
 });
 
-test('ordinary external MusicXML doctype remains inert and is preserved; standard namespaces work', () => {
+test('ordinary external MusicXML doctype is dropped so the result can be saved; standard namespaces work', () => {
   const doctype =
     '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">';
   const result = updatePartNameXml(source.replace('<?xml version="1.0" encoding="UTF-8"?>', doctype), 'P1', 'New');
   assert.deepEqual(names(result), ['New', 'Voice 2']);
-  assert.ok(result.includes(doctype));
+  assert.ok(!result.includes('<!DOCTYPE'));
   for (const xml of [
     '<score-partwise xmlns="http://www.musicxml.org/ns/musicxml"><part-list><score-part id="P"><part-name xml:lang="en">A</part-name></score-part></part-list></score-partwise>',
     '<m:score-partwise xmlns:m="http://www.musicxml.org/ns/musicxml"><m:part-list><m:score-part id="P"/></m:part-list></m:score-partwise>',

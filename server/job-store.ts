@@ -29,7 +29,7 @@ export type Job = {
 // Bump whenever the engine, OCR model or recognition profile changes. Never reuse
 // older recognition settings merely because the upload bytes happen to match.
 export const RECOGNITION_REVISION = 'v063-auto-cover';
-export const SHA256 = /^[0-9a-f]{64}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
 export const RETENTION_DAYS = 7;
 export const MAX_RESULT_BYTES = 32 * 1024 * 1024;
 export const RESULT_EXTENSION = /\.(mxl|musicxml|xml)$/i;
@@ -45,7 +45,7 @@ function publicJob(job: Job, locale: Locale) {
     id: job.id,
     status: job.status,
     createdAt: job.createdAt,
-    originalName: displayName(job.originalName, message('archivedScan', locale)),
+    originalName: displayName(job.originalName, localizeMessage(message('archivedScan'), locale)),
     ...(job.autoSkippedCover === true ? { autoSkippedCover: true } : {}),
     ...(skipsCover(job) || isPdfPageRange(job.pageRange)
       ? {
@@ -195,6 +195,19 @@ export class JobStore {
     }
   }
 
+  /** The recognised score of a finished job: a plain, nonempty MusicXML or MXL file inside its directory. */
+  async resultFile(job: Job): Promise<string> {
+    if (typeof job.result !== 'string' || !job.result) throw new Error(message('outputPath'));
+    const directory = await this.directory(job.id);
+    const requested = path.resolve(directory, job.result);
+    await assertPlainPath(this.canonicalRoot, requested);
+    const file = await realpath(requested);
+    if (!file.startsWith(directory + path.sep) || !RESULT_EXTENSION.test(file)) throw new Error(message('outputPath'));
+    const info = await stat(file);
+    if (!info.isFile() || info.size <= 0 || info.size > MAX_RESULT_BYTES) throw new Error(message('outputFile'));
+    return file;
+  }
+
   /**
    * A live job whose stored original still hashes to `digest` (and, when done, whose result is still a
    * plain bounded MusicXML file), recognised with `revision`. Anything stale or unsafe is a cache miss.
@@ -230,21 +243,7 @@ export class JobStore {
         } finally {
           await original.handle.close();
         }
-        if (job.status === 'done') {
-          if (typeof job.result !== 'string' || !job.result) continue;
-          const requested = path.resolve(directory, job.result);
-          await assertPlainPath(canonicalRoot, requested);
-          const actual = await realpath(requested);
-          const info = await stat(actual);
-          if (
-            !actual.startsWith(directory + path.sep) ||
-            !RESULT_EXTENSION.test(actual) ||
-            !info.isFile() ||
-            info.size <= 0 ||
-            info.size > MAX_RESULT_BYTES
-          )
-            continue;
-        }
+        if (job.status === 'done') await this.resultFile(job);
         if (!this.deleting.has(job.id) && this.jobs.get(job.id) === job && ACTIVE_OR_DONE.includes(job.status)) {
           return job;
         }
@@ -257,26 +256,12 @@ export class JobStore {
     return undefined;
   }
 
-  /** A live skip-cover retry of `source` (or of the same bytes) that can be reused instead of a new job. */
-  async findExistingRetry(source: Job, retryKey: string): Promise<Job | undefined> {
-    for (const job of this.jobs.values()) {
-      if (!ACTIVE_OR_DONE.includes(job.status) || this.deleting.has(job.id)) continue;
-      if (skipsCover(job)) {
-        if (job.sourceJobId === source.id || (job.inputSha256 === retryKey && SHA256.test(retryKey))) {
-          const reusable = await this.reusableJob(job.inputSha256 ?? retryKey, '.pdf', job.recognitionRevision);
-          if (reusable) return reusable;
-        }
-      }
-    }
-    return undefined;
-  }
-
   /** The client view of a job: no host paths, and an `originalUrl` while the original is still readable. */
   async describe(job: Job, locale: Locale = 'en') {
     const { root, canonicalRoot, maxUploadBytes } = this.options;
     const visible = publicJob(job, locale);
     // Engine diagnostics can mention local filenames; expose messages, not host paths.
-    const placeholder = message('localProject', locale);
+    const placeholder = localizeMessage(message('localProject'), locale);
     const redact = (value: string) =>
       localizeMessage(value, locale).split(canonicalRoot).join(placeholder).split(root).join(placeholder);
     if (visible.message) visible.message = redact(visible.message);

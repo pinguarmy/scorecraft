@@ -6,7 +6,7 @@ This guide applies to the ScoreCraft 0.7.0 desktop candidate. It separates check
 
 Do not publish a desktop binary by itself. Publish the binary and all applicable corresponding-source assets on the same release page, with clear labels and no additional charge. Keep those assets available for as long as the corresponding binary is offered.
 
-A local `--mode public` result checks notices and source directions in the staged payload. It does not verify code signing, notarization, publication of the source assets or legal compliance. Both v0.7.0 Mac apps fail strict signature verification and lack Apple notarization. Do not install those DMGs. The [desktop guide](DESKTOP.md#verify-the-package) lists the checks for a future stable release.
+Packaging checks notices and source directions in the staged payload. It does not verify code signing, notarization, publication of the source assets or legal compliance. Both v0.7.0 Mac apps fail strict signature verification and lack Apple notarization. Do not install those DMGs. The [desktop guide](DESKTOP.md#verify-the-package) lists the checks for a future stable release.
 
 ## What the binary contains
 
@@ -90,23 +90,7 @@ These commands download explicit upstream archives. They do not collect whole Ma
 
 ## Build and validate desktop candidates
 
-The normal packaging path generates strict public-candidate notices automatically. The underlying commands are:
-
-```sh
-node scripts/desktop/notices.mjs \
-  --output <scratch>/licenses \
-  --omr .desktop-stage/<target>/omr \
-  --platform <darwin|win32|linux> \
-  --arch <arm64|x64> \
-  --mode public \
-  --npm-metafile <scratch>/npm-metafile.json
-
-node scripts/desktop/notices.mjs \
-  --verify-electron <unpacked-app-root-or-.app> \
-  --platform <darwin|win32|linux>
-```
-
-Public mode requires, among other things:
+Packaging generates the notices with `scripts/desktop/notices.mjs` and stops unless the build has:
 
 - the Audiveris 5.11.0 stage identity and recorded JAI omission;
 - no `jai-core`, `jai_core`, `jai_codec` or `mlibwrapper_jai` payload;
@@ -116,8 +100,6 @@ Public mode requires, among other things:
 - the exact esbuild npm inventory and a license file for every listed package;
 - the browser-rendering, recording and sample notices;
 - ScoreCraft's source-directions manifest.
-
-`--mode internal` writes `RELEASE-COMPLIANCE-PENDING.txt` and reports unresolved items without turning an incomplete staging experiment into a public candidate. It is not a publication mode.
 
 ## Release page text
 

@@ -1,6 +1,6 @@
 // Score helpers for pitch names, instrument mappings, session limits and practice summaries.
 // These helpers do not require a browser and can run in Node tests.
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import type { Score, ScoreNote } from '../music/types';
 import { isInstrumentId } from '../music/instruments';
 import type { InstrumentId } from '../music/instruments';

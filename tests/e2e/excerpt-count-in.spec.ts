@@ -1,16 +1,15 @@
 import { test, expect, type Page } from './helpers/test';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readScore } from '../../src/music/index';
 import {
   createAuthoredScoreXml,
   ensureExportDetails,
-  ensureMeasureControls,
+  ensureRangeFields,
   ensurePlaybackOptions,
   ensureSoundDetails,
 } from './helpers/workspace';
 
-const out = process.env.SCORECRAFT_EVIDENCE_DIR || 'evidence/v0.3';
 async function openDemo(page: Page, repeat = false) {
   await page.goto('/');
   await page.getByRole('button', { name: repeat ? /Try the repeat practice sample/ : /Try a sample score/ }).click();
@@ -111,13 +110,10 @@ async function saveDownload(page: Page, format: 'MIDI' | 'WAV' | 'MusicXML', nam
   await page.getByRole('button', { name: new RegExp(`^${format}`) }).click();
   const download = await pending;
   const filename = download.suggestedFilename();
-  await download.saveAs(`${out}/${name}`);
-  return { filename, bytes: await readFile(`${out}/${name}`) };
+  const destination = test.info().outputPath(name);
+  await download.saveAs(destination);
+  return { filename, bytes: await readFile(destination) };
 }
-
-test.beforeAll(async () => {
-  await mkdir(out, { recursive: true });
-});
 
 test('same-named parts keep distinct solo controls and practice downloads when reopened', async ({ page }) => {
   await page.goto('/');
@@ -171,10 +167,10 @@ test('two singers get distinct, accurate MIDI and WAV exports of the same passag
   await expect(page.locator('.score-heading h2')).toHaveText(title);
   await page.getByRole('button', { name: 'Mute Alto', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('90');
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 3–4');
   await ensureExportDetails(page);
   const range = page.getByLabel('Audio and MIDI export range');
   const preview = page.locator('.export-preview');
@@ -264,7 +260,7 @@ test('downloaded MIDI records the active practice key at the start of an excerpt
 
   await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
@@ -299,10 +295,11 @@ test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML
   await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true }).click();
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
+  // Typing the range loops it; the excerpt export follows the same measures.
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 3–4');
   await ensureExportDetails(page);
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const midiFile = await saveDownload(page, 'MIDI', 'excerpt.mid');
@@ -334,25 +331,6 @@ test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML
   expect(full.filename).not.toContain(' - mm 3-4');
   const fullSeconds = full.bytes.readUInt32LE(40) / 2 / full.bytes.readUInt16LE(22) / full.bytes.readUInt32LE(24);
   expect(fullSeconds).toBeCloseTo(16.5, 3);
-  await writeFile(
-    `${out}/excerpt-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        range: [3, 4],
-        manualLoopEnabled: false,
-        tempo: 120,
-        transpose: 1,
-        leftHandMuted: true,
-        midi,
-        wavSeconds: { excerpt: excerptSeconds, full: fullSeconds },
-        xmlMeasureCount: parsed.measures.length,
-        filenames: [midiFile.filename, excerpt.filename, xml.filename],
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('a 6/8 count-in and metronome share two dotted-quarter clicks per bar', async ({ page }, testInfo) => {
@@ -423,9 +401,10 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
   const toggle = page.getByRole('button', { name: 'One-measure count-in', exact: true });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
-  await ensureMeasureControls(page);
-  await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('1');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  // The range already is measure 1 alone; pressing Enter on the number it shows loops it.
+  await ensureRangeFields(page);
+  await page.getByLabel('Loop end measure', { exact: true }).press('Enter');
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measure 1');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
   const start = (await events(page))[0].scheduledAt;
@@ -464,29 +443,6 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(page.locator('.count-in-status.is-counting')).toBeHidden();
-  await page.screenshot({
-    path: `${out}/practice.png`,
-    fullPage: true,
-    style: '.skip-link{visibility:hidden!important}',
-  });
-  await writeFile(
-    `${out}/count-in-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        expectedCountSeconds: 1,
-        clickCountIncludingTwoLoopWraps: clicks.length,
-        firstClickDelay: start - gridStart,
-        firstMusicDelay,
-        onlyClicksDuringInitialCount: true,
-        cursorHeldAtZero: true,
-        restoredTogglePaused: true,
-        events: all,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 async function openTwoEndings(page: Page) {
@@ -577,7 +533,7 @@ test('first and second endings sound in pass order while excerpts and MusicXML s
       track.noteOns.map((n) => n.pitch),
     );
   expect(await midiPitches('endings-full.mid')).toEqual(performed);
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('5');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   const range = page.getByLabel('Audio and MIDI export range');
@@ -587,6 +543,7 @@ test('first and second endings sound in pass order while excerpts and MusicXML s
   const source = await saveDownload(page, 'MusicXML', 'endings-original.musicxml');
   expect(source.bytes.toString().replace(/<note id="[^"]+">/g, '<note>')).toBe(xml);
   await range.selectOption('full');
+  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'Follow written repeats', exact: true }).click();
   expect(await midiPitches('endings-straight.mid')).toEqual([60, 62, 64, 65, 67, 69]);
 });
@@ -595,14 +552,21 @@ test('exporting a repeated source range during count-in neither expands it nor m
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await openDemo(page, true);
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('60');
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
+  // Typing the range loops it and parks the playhead at its start. End the loop and return to the top so
+  // playback runs through the written repeat while the range only marks the excerpt.
+  const endLoop = page.getByRole('button', { name: 'End loop', exact: true });
+  await endLoop.click();
+  await expect(endLoop).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop and return to the beginning' }).click();
+  await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
   await ensureExportDetails(page);
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
+  await ensurePlaybackOptions(page);
   const follows = page.getByRole('button', { name: 'Follow written repeats', exact: true });
   await expect(follows).toHaveAttribute('aria-pressed', 'true');
-  await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
@@ -614,7 +578,7 @@ test('exporting a repeated source range during count-in neither expands it nor m
   ]);
   expect(clipped.tracks.every((track) => track.endTick === 3840)).toBeTruthy();
   await expect(follows).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(endLoop).toHaveCount(0);
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
   await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
   await page.getByRole('button', { name: 'Stop and return to the beginning' }).click();
@@ -626,23 +590,6 @@ test('exporting a repeated source range during count-in neither expands it nor m
   const xml = await saveDownload(page, 'MusicXML', 'repeat-whole.musicxml');
   expect(xml.bytes.toString()).toContain('<repeat');
   expect((await readScore(xml.bytes)).measures).toHaveLength(4);
-  await writeFile(
-    `${out}/repeat-excerpt-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        range: [2, 3],
-        excerpt: clipped,
-        full,
-        exportedDuringCount: true,
-        countOrClickNotesInMidi: false,
-        writtenRepeatAndManualLoopStateUnchanged: true,
-        xmlStillWholeWithRepeatNotation: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('pause stop and a real tempo edit cancel pending music beyond the old count-in deadline', async ({ page }) => {
@@ -651,7 +598,6 @@ test('pause stop and a real tempo edit cancel pending music beyond the old count
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
   await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
-  const checks = [];
   for (const action of ['pause', 'stop', 'tempo']) {
     const before = (await events(page)).length;
     await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -674,10 +620,5 @@ test('pause stop and a real tempo edit cancel pending music beyond the old count
     );
     expect(canceledBeforeStart.length, `${action} stops an already queued click before it sounds`).toBeGreaterThan(0);
     await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
-    checks.push({ action, scheduled: after, canceledBeforeStart: canceledBeforeStart.length, noLateMusic: true });
   }
-  await writeFile(
-    `${out}/count-cancel-summary.json`,
-    JSON.stringify({ testedAt: new Date().toISOString(), checks }, null, 2),
-  );
 });

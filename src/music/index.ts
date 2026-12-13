@@ -1,41 +1,22 @@
-import { t } from '../i18n/catalogs/music';
-import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element, type Node } from '@xmldom/xmldom';
+import { t } from '../i18n/messages';
+import { XMLSerializer, type Document, type Element, type Node } from '@xmldom/xmldom';
 import { unzipSync } from 'fflate';
 import type { Score, ScoreNote, ScoreMeasure, ScoreMeter } from './types';
 import { buildRepeatPlayback } from './repeats';
+import { all, children, MAX_XML, parseXml } from './xml';
 import { displayPartName, distinguishPartNames } from './part-labels';
 import { scoreDetailWarningKeys } from './capabilities';
 import { clampTempo, TEMPO_MIN, TEMPO_MAX } from './tempo';
-import { transposeFifths } from './key-signature';
-export { displayPartName, translatePartName, updatePartNameXml } from './part-labels';
-export { PLAYBACK_CAPABILITY_SUMMARY } from './capabilities';
-export {
-  INSTRUMENTS,
-  DEFAULT_INSTRUMENT,
-  isInstrumentId,
-  loadInstrumentBank,
-  scheduleInstrumentNote,
-  getInstrumentWarnings,
-} from './instruments';
-export type { InstrumentId, InstrumentBank, InstrumentVoice } from './instruments';
+import { transposeFifths } from './export';
 export { inspectOpenOctaveShifts, removeOpenOctaveShiftsXml, updateTimeSignatureXml } from './score-details';
-export type { Score, ScoreNote, ScorePart, ScoreMeasure, ScorePlayback, PlaybackSegment } from './types';
-export { getPlaybackScore } from './playback';
-export { excerptScore } from './excerpt';
+export type { Score, ScoreNote } from './types';
 export { exportMidi, scoreToWav } from './export';
-export type { ExportOptions } from './export';
 export { ScorePlayer } from './player';
 
-type XmlDocument = Document;
-type XmlElement = Element;
-const MAX_XML = 20 * 1024 * 1024;
-const serialize = (doc: XmlDocument) => new XMLSerializer().serializeToString(doc);
-const all = (el: XmlElement, name: string): XmlElement[] => Array.from(el.getElementsByTagName(name));
-const children = (el: XmlElement, name?: string): XmlElement[] =>
-  Array.from(el.childNodes).filter((n) => n.nodeType === 1 && (!name || n.nodeName === name)) as XmlElement[];
-const first = (el: XmlElement, name: string) => children(el, name)[0];
-const text = (el: XmlElement | undefined, fallback = '') => el?.textContent?.trim() || fallback;
-const value = (el: XmlElement, name: string, fallback = 0) => {
+const serialize = (doc: Document) => new XMLSerializer().serializeToString(doc);
+const first = (el: Element, name: string) => children(el, name)[0];
+const text = (el: Element | undefined, fallback = '') => el?.textContent?.trim() || fallback;
+const value = (el: Element, name: string, fallback = 0) => {
   const n = Number(text(first(el, name), String(fallback)));
   return Number.isFinite(n) ? n : fallback;
 };
@@ -57,10 +38,10 @@ const quarterBeatsPerTempoUnit: Record<string, number> = {
   '1024th': 0.00390625,
 };
 const temposAgree = (a: number, b: number) => Math.abs(a - b) <= 1e-7;
-const hasNonzeroOffset = (element: XmlElement) =>
+const hasNonzeroOffset = (element: Element) =>
   children(element, 'offset').some((offset) => text(offset) === '' || Number(text(offset)) !== 0);
 
-function explicitTempos(element: XmlElement, sounds: XmlElement[]): { bpm: number; supported: boolean }[] {
+function explicitTempos(element: Element, sounds: Element[]): { bpm: number; supported: boolean }[] {
   // A sound tempo sets playback directly. It takes priority over the printed metronome mark.
   const tempoSounds = sounds.filter((sound) => sound.hasAttribute('tempo'));
   if (tempoSounds.length)
@@ -80,7 +61,7 @@ function explicitTempos(element: XmlElement, sounds: XmlElement[]): { bpm: numbe
 }
 
 /** MusicXML can place several beats/beat-type pairs in one time signature. */
-function quarterBeatsPerMeasure(attributes: XmlElement): number | undefined {
+function quarterBeatsPerMeasure(attributes: Element): number | undefined {
   const time = first(attributes, 'time');
   if (!time) return;
   const numerators = children(time, 'beats');
@@ -99,7 +80,7 @@ function quarterBeatsPerMeasure(attributes: XmlElement): number | undefined {
 }
 
 /** Keep the written pair separate from the quarter-beat length used for playback. */
-function readMidiMeter(times: XmlElement[]): ScoreMeter | null {
+function readMidiMeter(times: Element[]): ScoreMeter | null {
   if (times.length !== 1 || times[0].hasAttribute('number') || first(times[0], 'senza-misura')) return null;
   const numerators = children(times[0], 'beats');
   const denominators = children(times[0], 'beat-type');
@@ -121,7 +102,7 @@ function readMidiMeter(times: XmlElement[]): ScoreMeter | null {
   return { numerator, denominator };
 }
 
-function readWrittenKey(keys: XmlElement[]): ScoreMeasure['key'] {
+function readWrittenKey(keys: Element[]): ScoreMeasure['key'] {
   const key = keys[0];
   if (keys.length !== 1 || key.hasAttribute('number')) return null;
   const fields = children(key);
@@ -141,22 +122,6 @@ function readWrittenKey(keys: XmlElement[]): ScoreMeasure['key'] {
   return Math.abs(fifths) <= 7 ? { fifths, mode } : null;
 }
 
-function parseXml(xml: string): XmlDocument {
-  if (!xml.trim() || xml.length > MAX_XML) throw new Error(t('The score is empty or exceeds the 20 MB limit.'));
-  // MusicXML's ordinary public DOCTYPE is safe; external entity declarations are not.
-  if (/<!ENTITY\s/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml))
-    throw new Error(t('XML with custom entities is not supported.'));
-  const clean = xml.replace(/<!DOCTYPE[^>]*>/gi, '');
-  let doc: XmlDocument;
-  try {
-    doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(clean, 'application/xml');
-  } catch {
-    throw new Error(t('Invalid MusicXML. Check that the file is complete.'));
-  }
-  if (!doc.documentElement || doc.documentElement.tagName === 'parsererror')
-    throw new Error(t('Invalid MusicXML. Check that the file is complete.'));
-  return doc;
-}
 function xmlEncoding(bytes: Uint8Array): string {
   const [a, b, c, d] = bytes;
   // UTF-32 is not supported by TextDecoder; its LE BOM starts with the UTF-16LE BOM.
@@ -232,7 +197,7 @@ function inputXml(input: string | ArrayBuffer | Uint8Array): string {
   return decoded(files[candidates[0]]);
 }
 const pitchClasses: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-function pitchMidi(pitch: XmlElement): number {
+function pitchMidi(pitch: Element): number {
   const step = text(first(pitch, 'step'));
   if (!(step in pitchClasses)) throw new Error(t('The score contains an invalid pitch.'));
   return (value(pitch, 'octave', 4) + 1) * 12 + pitchClasses[step] + value(pitch, 'alter');
@@ -241,7 +206,7 @@ function pitchMidi(pitch: XmlElement): number {
 const accidentalSigns: Record<number, string> = { [-2]: '𝄫', [-1]: '♭', 1: '♯', 2: '𝄪' };
 
 /** Use the written step, alteration and octave, not the key signature or rounded MIDI pitch. */
-function writtenPitchName(pitch: XmlElement, note: XmlElement): string | undefined {
+function writtenPitchName(pitch: Element, note: Element): string | undefined {
   const step = text(first(pitch, 'step'));
   const octave = text(first(pitch, 'octave'));
   const alterElement = first(pitch, 'alter');
@@ -258,8 +223,8 @@ function writtenPitchName(pitch: XmlElement, note: XmlElement): string | undefin
 
 /** Part-wide intervals at measure boundaries only. Numbered staves and mid-measure changes
  * require applying attributes in musical order across voices, not XML document order. */
-function instrumentIntervals(part: XmlElement) {
-  const changes = new Map<XmlElement, { semitones: number; keyFifths: number | null }>();
+function instrumentIntervals(part: Element) {
+  const changes = new Map<Element, { semitones: number; keyFifths: number | null }>();
   for (const measure of children(part, 'measure')) {
     let atMeasureStart = true;
     for (const el of children(measure)) {
@@ -291,7 +256,7 @@ function instrumentIntervals(part: XmlElement) {
   return changes;
 }
 
-export async function readScore(input: string | ArrayBuffer | Uint8Array, _filename?: string): Promise<Score> {
+export async function readScore(input: string | ArrayBuffer | Uint8Array): Promise<Score> {
   const doc = parseXml(inputXml(input));
   const root = doc.documentElement!;
   if (root.tagName !== 'score-partwise')
@@ -424,7 +389,7 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
     const percussionDefinitions = def
       ? children(def, 'midi-instrument').filter((element) => !!first(element, 'midi-unpitched'))
       : [];
-    const percussionFor = (note: XmlElement): number | undefined => {
+    const percussionFor = (note: Element): number | undefined => {
       const instrumentId = first(note, 'instrument')?.getAttribute('id');
       const matches = percussionDefinitions.filter((element) =>
         instrumentId ? element.getAttribute('id') === instrumentId : percussionDefinitions.length === 1,
@@ -452,7 +417,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
       const dynamicMarks: { beat: number; velocity: number }[] = [];
       let partWideDynamics = true;
       let cursor = 0;
-      let extent = 0;
       let previousNoteStart = 0;
       let noteIndex = 0;
       for (const el of children(measureEl)) {
@@ -466,10 +430,8 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             } else if (meter !== initialBeats) warn('The time signature changes. Measure boundaries are preserved.');
           }
         } else if (el.tagName === 'backup') cursor = Math.max(0, cursor - value(el, 'duration') / divisions);
-        else if (el.tagName === 'forward') {
-          cursor += value(el, 'duration') / divisions;
-          extent = Math.max(extent, cursor);
-        } else if (el.tagName === 'direction' || el.tagName === 'sound') {
+        else if (el.tagName === 'forward') cursor += value(el, 'duration') / divisions;
+        else if (el.tagName === 'direction' || el.tagName === 'sound') {
           const sounds = el.tagName === 'sound' ? [el] : all(el, 'sound');
           for (const { bpm, supported } of explicitTempos(el, sounds)) {
             if (!Number.isFinite(bpm) || bpm <= 0) continue;
@@ -527,7 +489,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             previousNoteStart = start;
             cursor += duration;
           }
-          extent = Math.max(extent, start + duration, cursor);
           if (first(el, 'cue')) {
             warn('Cue notes are not played.');
             continue;
@@ -562,7 +523,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
             });
           if (tieStop && prior && Math.abs(prior.beat + prior.duration - absolute) < 0.001) {
             prior.duration += duration;
-            prior.tie = 'merged';
             const phrase = phraseNotes.get(prior.id);
             if (phrase && staccato) phrase.staccato = true;
             if (!tieStart) openTies.delete(tieKey);
@@ -580,7 +540,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
               ...(interval ? { soundingMidi: Math.round(midi + interval) } : {}),
               velocity,
               ...(percussion !== undefined ? { percussion } : {}),
-              ...(tieStart ? { tie: 'start' } : {}),
             };
             notes.push(note);
             phraseNotes.set(note.id, { stream, staccato });
@@ -674,7 +633,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
                 : t('Staff {number}', { number: staff + 1 });
             return `${displayPartName(rawName, partIndex)} · ${suffix}`;
           },
-          instrument: program,
           notes: notes.filter((note) => note.partId === staffId),
         };
       });
@@ -685,7 +643,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
         get name() {
           return displayPartName(rawName, partIndex);
         },
-        instrument: program,
         notes,
       },
     ];
@@ -734,7 +691,6 @@ export async function readScore(input: string | ArrayBuffer | Uint8Array, _filen
       return sourceComposer || t('Unknown composer');
     },
     tempo,
-    beatsPerMeasure: initialBeats,
     parts: distinguishPartNames(parts),
     measures,
     totalBeats,
@@ -787,7 +743,7 @@ function spellPitch(midi: number, fifths?: number) {
   }
   return { step, alter };
 }
-function setPitch(pitch: XmlElement, midi: number, fifths?: number, respectOctaveBounds = false): void {
+function setPitch(pitch: Element, midi: number, fifths?: number, respectOctaveBounds = false): void {
   const doc = pitch.ownerDocument!;
   let { step, alter } = spellPitch(midi, fifths);
   const octave = () => (midi - pitchClasses[step] - alter) / 12 - 1;
@@ -802,7 +758,7 @@ function setPitch(pitch: XmlElement, midi: number, fifths?: number, respectOctav
   if (alter) append('alter', String(alter));
   append('octave', String(octave()));
   // Let the notation renderer compute accidentals rather than retaining stale signs.
-  const note = pitch.parentNode as XmlElement;
+  const note = pitch.parentNode as Element;
   for (const accidental of children(note, 'accidental')) note.removeChild(accidental);
 }
 function validSemitones(semitones: number): number {
@@ -818,7 +774,7 @@ export function transposeXml(xml: string, semitones: number): string {
   const octaveOnly = semitones % 12 === 0;
   // Shift signatures first, then spell each pitch against its active target key.
   const shiftedFifths = (source: number) => transposeFifths(source, semitones);
-  const transposeChordPitch = (container: XmlElement, name: 'root' | 'bass', fifths: number) => {
+  const transposeChordPitch = (container: Element, name: 'root' | 'bass', fifths: number) => {
     const step = first(container, `${name}-step`);
     const alter = first(container, `${name}-alter`);
     const sourceStep = text(step);
@@ -905,11 +861,11 @@ export function updateNoteXml(xml: string, noteId: string, midi: number): string
   while (ancestor && ancestor.nodeName !== 'part') ancestor = ancestor.parentNode;
   const voice = text(first(note!, 'voice'), '1');
   const staff = text(first(note!, 'staff'), '1');
-  const hasTie = (el: XmlElement, type: string) =>
+  const hasTie = (el: Element, type: string) =>
     [...children(el, 'tie'), ...all(el, 'tied')].some((t) => t.getAttribute('type') === type);
-  type TimedNote = { element: XmlElement; start: number; end: number };
+  type TimedNote = { element: Element; start: number; end: number };
   const records: TimedNote[] = [];
-  const recordMeasures = new Map<XmlElement, number>();
+  const recordMeasures = new Map<Element, number>();
   const measureLengths: number[] = [];
   // Read the same raw timing rules as readScore, including its shared longest-part
   // measure boundaries. Never bridge a gap introduced by rests or an overfull part.

@@ -1,5 +1,6 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import { clampTempo } from '../music/tempo';
+import { isInstrumentId } from '../music/instruments';
 export type PracticeSession = {
   tempo: number;
   transpose: number;
@@ -48,32 +49,18 @@ export type StorageLike = {
 };
 
 export const SESSION_KEY = 'scorecraft.documents.v2';
-export const LEGACY_RECENT_KEY = 'scorecraft.recent.v1';
-export const LEGACY_SETTINGS_KEY = 'scorecraft.practice.v1';
 export const MAX_DOCUMENTS = 4;
 export const MAX_XML_CHARS = 350_000;
 const MAX_STORED_BEATS = 1e9;
 
-const INSTRUMENT_IDS = new Set([
-  'piano-bright',
-  'piano-warm',
-  'guitar-acoustic',
-  'guitar-electric',
-  'bass-electric',
-  'strings',
-  'synth-pad',
-  'drums',
-]);
 function instrumentEntries(value: unknown): [string, string][] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
-  return Object.entries(value).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string' && INSTRUMENT_IDS.has(entry[1]),
-  );
+  return Object.entries(value).filter((entry): entry is [string, string] => isInstrumentId(entry[1]));
 }
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const EXPLICIT_JOB_RE = /^job:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const EXPLICIT_SHA_RE = /^sha256:[0-9a-f]{64}$/i;
+const EXPLICIT_JOB_RE = /^job:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EXPLICIT_SHA_RE = /^sha256:[0-9a-f]{64}$/i;
 
 export function isValidDocId(id: unknown): id is string {
   return typeof id === 'string' && (EXPLICIT_JOB_RE.test(id.trim()) || EXPLICIT_SHA_RE.test(id.trim()));
@@ -157,7 +144,7 @@ export function sanitizeSession(value: unknown, bounds: SessionBounds): Practice
   const hasPlayedBeat = typeof played === 'number' && played >= 0 && played <= MAX_STORED_BEATS;
 
   // Follow repeats: defaults true, strictly false only when explicitly false
-  const followRepeats = raw?.followRepeats === false ? false : true;
+  const followRepeats = raw?.followRepeats !== false;
 
   // Count in: boolean, default false, reject non-boolean truthy values
   const countIn = raw?.countIn === true;
@@ -177,17 +164,12 @@ export function sanitizeSession(value: unknown, bounds: SessionBounds): Practice
     countIn,
     partInstruments,
     followMode: raw?.followMode === 'page' ? 'page' : 'scroll',
-    followEnabled: raw?.followEnabled === false ? false : true,
+    followEnabled: raw?.followEnabled !== false,
   };
 }
 
 export async function documentId(xml: string, explicitId?: string): Promise<string> {
-  if (typeof explicitId === 'string') {
-    const trimmed = explicitId.trim();
-    if (EXPLICIT_JOB_RE.test(trimmed) || EXPLICIT_SHA_RE.test(trimmed)) {
-      return trimmed.toLowerCase();
-    }
-  }
+  if (isValidDocId(explicitId)) return explicitId.trim().toLowerCase();
 
   const normalized = normalizeXml(xml);
   const data = new TextEncoder().encode(normalized);
@@ -224,7 +206,7 @@ function deriveStorageBounds(rawSession: unknown): SessionBounds {
   };
 }
 
-function sanitizeDocumentWithId(raw: unknown, id: string): RecentDocument | null {
+function sanitizeDocumentWithId(raw: unknown, id: unknown): RecentDocument | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
   if (typeof item.xml !== 'string' || item.xml.length > MAX_XML_CHARS) return null;
@@ -253,163 +235,25 @@ function sanitizeDocumentWithId(raw: unknown, id: string): RecentDocument | null
   };
 }
 
-export function sanitizeDocument(raw: unknown): RecentDocument | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const item = raw as Record<string, unknown>;
-  if (typeof item.id !== 'string' || !isValidDocId(item.id)) return null;
-  return sanitizeDocumentWithId(raw, item.id);
-}
-
+/** Read browser history. Missing, malformed or unreadable history is empty. */
 export async function loadDocuments(storage: StorageLike): Promise<RecentDocument[]> {
-  if (!storage || typeof storage.getItem !== 'function') return [];
-
-  let v2Raw: string | null;
+  let parsed: unknown;
   try {
-    v2Raw = storage.getItem(SESSION_KEY);
+    parsed = JSON.parse(storage.getItem(SESSION_KEY) ?? '[]');
   } catch {
     return [];
   }
-
-  let parsedV2: unknown = null;
-  let isV2ValidArray = false;
-
-  if (v2Raw !== null) {
-    try {
-      const parsed = JSON.parse(v2Raw);
-      if (Array.isArray(parsed)) {
-        parsedV2 = parsed;
-        isV2ValidArray = true;
-      }
-    } catch {
-      // Malformed v2 JSON: fallback to v1 migration
-    }
-  }
-
-  if (isV2ValidArray && Array.isArray(parsedV2)) {
-    // Explicit valid v2 array: respect clear history ([] must not resurrect v1)
-    if (parsedV2.length === 0) {
-      return [];
-    }
-
-    const docs: RecentDocument[] = [];
-    for (const item of parsedV2) {
-      if (!item || typeof item !== 'object') continue;
-      const raw = item as Record<string, unknown>;
-      if (typeof raw.xml !== 'string' || raw.xml.length > MAX_XML_CHARS) continue;
-
-      let id = typeof raw.id === 'string' && isValidDocId(raw.id) ? raw.id.trim().toLowerCase() : '';
-      if (!id) {
-        id = await documentId(raw.xml);
-      }
-      const doc = sanitizeDocumentWithId(raw, id);
-      if (doc) docs.push(doc);
-      if (docs.length >= MAX_DOCUMENTS) break;
-    }
-    return docs;
-  }
-
-  // v2 missing, malformed, or non-array: migrate from legacy v1
-  let v1RecentRaw: string | null;
-  let v1PracticeRaw: string | null;
-  try {
-    v1RecentRaw = storage.getItem(LEGACY_RECENT_KEY);
-    v1PracticeRaw = storage.getItem(LEGACY_SETTINGS_KEY);
-  } catch {
-    return [];
-  }
-
-  if (v1RecentRaw === null) return [];
-
-  let v1Recent: unknown;
-  try {
-    v1Recent = JSON.parse(v1RecentRaw);
-  } catch {
-    // Avoid dropping legacy on bad JSON
-    return [];
-  }
-  if (!Array.isArray(v1Recent) || v1Recent.length === 0) return [];
-
-  let legacyTempo = 88;
-  let legacyTranspose = 0;
-  let legacyMetronome = false;
-  if (v1PracticeRaw) {
-    try {
-      const practice = JSON.parse(v1PracticeRaw);
-      if (practice && typeof practice === 'object') {
-        if (typeof practice.tempo === 'number' && Number.isFinite(practice.tempo)) {
-          legacyTempo = clampTempo(Math.round(practice.tempo));
-        }
-        if (typeof practice.transpose === 'number' && Number.isFinite(practice.transpose)) {
-          legacyTranspose = Math.max(-12, Math.min(12, Math.round(practice.transpose)));
-        }
-        legacyMetronome = practice.metronome === true;
-      }
-    } catch {
-      // Ignore corrupt practice settings
-    }
-  }
-
-  const migratedDocs: RecentDocument[] = [];
-  const hashMap = new Map<string, string>();
-
-  for (const item of v1Recent) {
+  if (!Array.isArray(parsed)) return [];
+  const docs: RecentDocument[] = [];
+  for (const item of parsed) {
     if (!item || typeof item !== 'object') continue;
     const raw = item as Record<string, unknown>;
     if (typeof raw.xml !== 'string' || raw.xml.length > MAX_XML_CHARS) continue;
-
-    let id = hashMap.get(raw.xml);
-    if (!id) {
-      id = await documentId(raw.xml);
-      hashMap.set(raw.xml, id);
-    }
-
-    const title = typeof raw.title === 'string' && raw.title ? raw.title : t('Untitled score');
-    const composer = '';
-    const source = typeof raw.source === 'string' ? raw.source : '';
-    const opened = typeof raw.opened === 'number' && Number.isFinite(raw.opened) ? raw.opened : Date.now();
-
-    let jobId: string | undefined;
-    if (typeof raw.jobId === 'string' && UUID_RE.test(raw.jobId.trim())) {
-      jobId = raw.jobId.trim().toLowerCase();
-    }
-
-    const session: PracticeSession = {
-      tempo: legacyTempo,
-      transpose: legacyTranspose,
-      metronome: legacyMetronome,
-      muted: [],
-      solo: null,
-      loop: false,
-      loopStart: 1,
-      loopEnd: 1,
-      position: 0,
-      followRepeats: true,
-      countIn: false,
-      partInstruments: {},
-      followMode: 'scroll',
-      followEnabled: true,
-    };
-
-    migratedDocs.push({
-      id,
-      title,
-      composer,
-      xml: raw.xml,
-      opened,
-      source,
-      ...(jobId ? { jobId } : {}),
-      session,
-    });
-
-    if (migratedDocs.length >= MAX_DOCUMENTS) break;
+    const doc = sanitizeDocumentWithId(raw, isValidDocId(raw.id) ? raw.id : await documentId(raw.xml));
+    if (doc) docs.push(doc);
+    if (docs.length >= MAX_DOCUMENTS) break;
   }
-
-  if (migratedDocs.length > 0) {
-    // Migration write only nonempty to v2; do NOT overwrite legacy keys
-    saveDocuments(storage, migratedDocs);
-  }
-
-  return migratedDocs;
+  return docs;
 }
 
 export function saveDocuments(storage: StorageLike, docs: RecentDocument[]): boolean {
@@ -417,7 +261,7 @@ export function saveDocuments(storage: StorageLike, docs: RecentDocument[]): boo
 
   const bounded: RecentDocument[] = [];
   for (const doc of docs) {
-    const sanitized = sanitizeDocument(doc);
+    const sanitized = sanitizeDocumentWithId(doc, doc?.id);
     if (sanitized) bounded.push(sanitized);
     if (bounded.length >= MAX_DOCUMENTS) break;
   }

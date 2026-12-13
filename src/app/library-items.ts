@@ -1,5 +1,5 @@
 // My scores combines browser history, the local library, pending saves and completed scans.
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import type { ScanJob } from '../api/scorecraft';
 import type { LibrarySaveState, SavedDocumentMetadata } from '../practice/library';
 import type { PracticePreview, PracticeSession, RecentDocument } from '../practice/session';

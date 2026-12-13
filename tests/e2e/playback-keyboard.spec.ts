@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
+import { ensurePlaybackOptions } from './helpers/workspace';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -42,23 +42,26 @@ test('a held Space toggles playback only once and a new press pauses', async ({ 
 
 test('holding M or L toggles once per press, while holding an arrow still moves through measures', async ({ page }) => {
   await ensurePlaybackOptions(page);
-  await ensureMeasureControls(page);
   await page.getByRole('main').focus();
-  for (const [key, control] of [
-    ['m', page.getByRole('button', { name: /Metronome/ })],
-    ['l', page.getByRole('button', { name: 'Loop these measures', exact: true })],
-  ] as const) {
+  const metronome = page.getByRole('button', { name: /Metronome/ });
+  // The loop has no switch; the passage bar offers End loop only while a loop is on.
+  const endLoop = page.getByRole('button', { name: 'End loop', exact: true });
+  const expectOn = {
+    m: (on: boolean) => expect(metronome).toHaveAttribute('aria-pressed', String(on)),
+    l: (on: boolean) => expect(endLoop).toHaveCount(on ? 1 : 0),
+  };
+  for (const key of ['m', 'l'] as const) {
     await page.keyboard.down(key);
-    await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await expectOn[key](true);
     await page.keyboard.down(key);
     await page.keyboard.up(key);
-    await expect(control).toHaveAttribute('aria-pressed', 'true');
+    await expectOn[key](true);
     await page.keyboard.press(key);
-    await expect(control).toHaveAttribute('aria-pressed', 'false');
+    await expectOn[key](false);
   }
   await page.keyboard.down('ArrowRight');
-  await expect(page.locator('.paper-footer')).toContainText('Measure 2 of 8');
+  await expect(page.locator('.timeline-labels')).toContainText('Measure 02 / 08');
   await page.keyboard.down('ArrowRight');
   await page.keyboard.up('ArrowRight');
-  await expect(page.locator('.paper-footer')).toContainText('Measure 3 of 8');
+  await expect(page.locator('.timeline-labels')).toContainText('Measure 03 / 08');
 });

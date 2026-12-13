@@ -5,10 +5,9 @@ import {
   ensureSoundDetails,
   ensureReviewDetails,
   ensureExportDetails,
-  ensureMeasureControls,
+  ensureRangeFields,
   ensurePlaybackOptions,
   ensureSampleScores,
-  ensureScoreOptions,
   openTempoPresets,
   openMobileSheet,
   closeMobileSheet,
@@ -63,25 +62,25 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     const practicePanel = page.locator('#current-practice.current-practice');
     await expect(practicePanel).toBeVisible();
 
-    // Loop toggle and loop start/end
-    for (const selector of ['details.measure-group', 'details.options-group']) {
-      const disclosure = practicePanel.locator(selector);
-      await expect(disclosure.locator('> summary')).toBeVisible();
-      await expect(disclosure).not.toHaveAttribute('open', '');
-    }
-    await ensureMeasureControls(page);
-    const loopToggle = practicePanel.getByRole('button', { name: 'Loop these measures' });
-    await expect(loopToggle).toBeVisible();
-    await expect(practicePanel.getByLabel('Loop start measure')).toBeVisible();
-    await expect(practicePanel.getByLabel('Loop end measure')).toBeVisible();
+    // Playback options are folded in the practice panel
+    const optionsGroup = practicePanel.locator('details.options-group');
+    await expect(optionsGroup.locator('> summary')).toBeVisible();
+    await expect(optionsGroup).not.toHaveAttribute('open', '');
 
-    // Quick 4-bar practice
-    const quick4Btn = practicePanel.getByRole('button', { name: /Practice 4 measures from here/ });
-    await expect(quick4Btn).toBeVisible();
-    await quick4Btn.click();
-    await expect(practicePanel.getByLabel('Loop start measure')).toHaveValue('1');
-    await expect(practicePanel.getByLabel('Loop end measure')).toHaveValue('4');
-    await expect(loopToggle).toHaveAttribute('aria-pressed', 'true');
+    // Loop start/end live in the passage bar above the score, folded until Edit range
+    const passageBar = page.locator('.passage-bar');
+    await expect(passageBar.getByLabel('Loop start measure')).toBeHidden();
+    await ensureRangeFields(page);
+    await expect(passageBar.getByLabel('Loop start measure')).toBeVisible();
+    await expect(passageBar.getByLabel('Loop end measure')).toBeVisible();
+
+    // A 4-bar loop from the current measure: typing the range turns the loop on
+    await passageBar.getByLabel('Loop start measure').fill('1');
+    await passageBar.getByLabel('Loop end measure').fill('4');
+    await expect(passageBar.getByLabel('Loop start measure')).toHaveValue('1');
+    await expect(passageBar.getByLabel('Loop end measure')).toHaveValue('4');
+    await expect(passageBar.getByRole('button', { name: 'End loop', exact: true })).toBeVisible();
+    await expect(page.locator('.practice-state')).toContainText('Loop measures 1 to 4');
 
     // Tempo presets: fixture defaults to 100 BPM base tempo -> 75% is 75 BPM, 100% recovers 100 BPM
     const transport = await openTempoPresets(page);
@@ -135,11 +134,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(exportDetails).toBeVisible();
     await expect(exportDetails).not.toHaveAttribute('open', '');
 
-    // Score header 'Review and original' entrance opens review-settings
-    await ensureScoreOptions(page);
-    const reviewHeaderBtn = page.getByRole('button', { name: /Review and original/ });
-    await expect(reviewHeaderBtn).toBeVisible();
-    await reviewHeaderBtn.click();
+    await reviewDetails.locator('summary').first().click();
     await expect(reviewDetails).toHaveAttribute('open', '');
     await expect(reviewDetails.locator('#note-select')).toBeVisible();
 
@@ -420,9 +415,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(reviewDetails).toHaveAttribute('open', '');
 
     // Verify original sheet comparison entrance
-    const originalEntrance = page
-      .locator('.review-intro button, .review-notice button')
-      .filter({ hasText: /Compare with original/ });
+    const originalEntrance = page.locator('.review-intro button').filter({ hasText: /Compare with original/ });
     await expect(originalEntrance.first()).toBeVisible();
 
     // Recognition warnings remain available in the consolidated review section.

@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/shell';
+import { t } from '../i18n/messages';
 import { setLocale, type Locale } from '../i18n/runtime';
 
 type Props = {
@@ -30,10 +30,6 @@ export function Masthead({ inert, locale, onToggleShortcuts }: Props) {
         </span>
       </a>
       <div className="masthead-actions">
-        <span className="local-badge">
-          <i />
-          {t('Local workspace')}
-        </span>
         <label className="language-setting">
           <span>{t('Language')}</span>
           <select

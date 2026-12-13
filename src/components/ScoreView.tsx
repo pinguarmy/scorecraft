@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/library-ui';
+import { t } from '../i18n/messages';
 import { useLocale } from '../i18n/react';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import type { MouseEvent } from 'react';
@@ -15,7 +15,6 @@ import {
 import type { FollowMode } from './score-follow';
 import type { PassageSelection } from '../app/usePassageSelection';
 import { PassageBar } from './PassageBar';
-import { t as practiceText } from '../i18n/catalogs/practice-ui';
 
 const SCORE_CURSOR_OPTIONS = [{ type: CursorType.ThinLeft, color: '#bd4d35', alpha: 0.85, follow: false }];
 const INVALID_XML = 'The MusicXML file is not valid XML.';
@@ -451,7 +450,7 @@ export default function ScoreView({
               kind: item.kind,
               first: number === item.start,
               last: number === item.end,
-              label: item.kind === 'pending' ? practiceText('Start') : practiceText('Loop'),
+              label: item.kind === 'pending' ? t('Start') : t('Loop'),
             });
           }
         }

@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Score, ScoreMeasure } from './types';
 
 function measureLookup(measures: ScoreMeasure[]): (beat: number) => number {

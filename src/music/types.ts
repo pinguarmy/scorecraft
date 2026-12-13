@@ -8,13 +8,12 @@ export type ScoreNote = {
   writtenPitch?: string; // MusicXML pitch spelling for review, independent of MIDI and playback.
   soundingMidi?: number; // Concert pitch before any practice transpose; absent when it equals the written pitch.
   velocity: number;
-  tie?: string;
   percussion?: number;
   legato?: boolean;
 };
-export type ScorePart = { id: string; name: string; instrument: number; notes: ScoreNote[]; sourcePartId?: string };
+export type ScorePart = { id: string; name: string; notes: ScoreNote[]; sourcePartId?: string };
 export type ScoreMeter = { numerator: number; denominator: number };
-export type ScoreKey = { fifths: number; mode: 'major' | 'minor' };
+type ScoreKey = { fifths: number; mode: 'major' | 'minor' };
 export type ScoreMeasure = {
   number: number;
   startBeat: number;
@@ -32,7 +31,6 @@ export type Score = {
   title: string;
   composer: string;
   tempo: number;
-  beatsPerMeasure: number;
   parts: ScorePart[];
   measures: ScoreMeasure[];
   totalBeats: number;

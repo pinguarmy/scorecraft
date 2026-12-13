@@ -1,7 +1,6 @@
-import { t } from '../i18n/catalogs/practice-ui';
+import { t } from '../i18n/messages';
 import type { Score } from '../music';
 import type { ScoreExport } from '../app/useScoreExport';
-import { Icon } from './Icon';
 
 type Props = {
   score: Score | null;
@@ -15,10 +14,6 @@ export function ExportPanel({ score, exporter, onHearAllParts }: Props) {
     <details id="export-settings" className="practice-disclosure export-settings">
       <summary>{t('Export score and audio')}</summary>
       <section className="inspector-section export-section">
-        <div className="section-heading">
-          <h2>{t('Download your practice files')}</h2>
-          <Icon name="download" size={17} />
-        </div>
         <label className="field-label" htmlFor="export-scope">
           {t('Audio and MIDI export range')}
         </label>
@@ -66,11 +61,6 @@ export function ExportPanel({ score, exporter, onHearAllParts }: Props) {
             WAV<span>{t('Audio')}</span>
           </button>
         </div>
-        <p className="micro-copy">
-          {t(
-            'MusicXML keeps corrections, transposition and repeat markings. MIDI and WAV use the selected sounds without the count-in or metronome.',
-          )}
-        </p>
         {result && (
           <p
             className={result.status === 'error' ? 'field-error' : 'micro-copy'}

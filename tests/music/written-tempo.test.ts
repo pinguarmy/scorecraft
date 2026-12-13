@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { excerptScore, getPlaybackScore, readScore } from '../../src/music/index';
+import { readScore } from '../../src/music/index';
+import { excerptScore } from '../../src/music/excerpt';
+import { getPlaybackScore } from '../../src/music/playback';
 import { createTempoClock } from '../../src/music/tempo';
 import { setLocale } from '../../src/i18n/runtime';
 

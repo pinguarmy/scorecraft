@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/library-ui';
+import { t } from '../i18n/messages';
 import React from 'react';
 
 type Props = { children: React.ReactNode };

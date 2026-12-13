@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { readFile, mkdtemp, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { unzipSync, strFromU8 } from 'fflate';
-import { ENGLISH_MODEL_SHA256 } from './setup-audiveris.mjs';
+import { ENGLISH_MODEL } from './pins.mjs';
 import { resolve, dirname, join, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -59,7 +59,7 @@ async function checkAudiveris(binPath) {
 export async function verifyEnglishModel(directory) {
   const bytes = await readFile(join(directory, 'eng.traineddata'));
   const hash = createHash('sha256').update(bytes).digest('hex');
-  if (hash !== ENGLISH_MODEL_SHA256)
+  if (hash !== ENGLISH_MODEL.sha256)
     throw new Error(
       'English OCR data missing or incompatible. Run npm run setup:omr -- --ocr-only. Audiveris requires legacy tessdata, not tessdata_fast.',
     );

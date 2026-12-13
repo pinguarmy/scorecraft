@@ -18,24 +18,18 @@ Practice is the everyday screen. Import, review and export support it. A new fea
 
 ## Slot table
 
-These are the homes for the states that already have duplicates. "Remove" lists duplicates still in the code. Delete them when you work nearby; don't add new ones.
+Each state below has one home. Don't add a second control for it.
 
-| State | Control home | Echo | Remove |
-| --- | --- | --- | --- |
-| Tempo | The number field, slider and preset menu in `Transport`. | — | — |
-| Loop | `PassageBar`, rendered by `ScoreView`. It holds **Select passage**, **Practice {count} measures from here** (the quick-loop button now in `CurrentPracticePanel`), **Edit range** and **× End loop**. | The practice summary in `Transport`, built by `score-helpers.ts`. | **End loop** in `Transport` and the loop toggle in `CurrentPracticePanel`. |
-| Loop range by number | **Edit range** in `PassageBar` opens the start and end fields now in the `measure-group` disclosure of `CurrentPracticePanel`. This is the only keyboard path to set a loop. Move it; don't delete it. | Practice summary in `Transport`. | The `measure-group` disclosure once its contents have moved. |
-| Follow written repeats, Jump to measure | **Playback options** in `CurrentPracticePanel`. Both move there from `measure-group`. | — | — |
-| Current measure | **Jump to measure** in **Playback options**. | "Measure 02 / 08" in `Transport`. | The `paper-footer` in `ScoreDesk`. |
-| Transposition | The stepper in **Playback options**. | Practice summary in `Transport`. | The key in `paper-meta` (removed with the tempo row). |
-| Review | **Review and original** in the `review-notice` of `ScoreDesk`. | — | The second **Review and original** button in **Score options** (`ScoreDesk`). **Compare with original ↗** in `review-notice`; keep the one in `ReviewPanel`. |
-| Keyboard shortcuts | The **?** button in `Masthead`. | — | **Keyboard shortcuts ↗** in `SoundSettings`. |
-
-Delete outright: the **Local workspace** badge in `Masthead`, and "Matches the local library copy" in `ScoreDesk` when the score is saved normally.
-
-## Target layout
-
-To be decided. The overall layout after these removals — whether practice, review and export become separate views or dialogs, where settings live, and where the transport sits at each width — waits on a decision by the maintainer. Until it is written here, put new controls in the homes above.
+| State | Control home | Echo |
+| --- | --- | --- |
+| Tempo | The number field, slider and preset menu in `Transport`. | — |
+| Loop | `PassageBar`, rendered by `ScoreView`: **Select passage**, **Edit range** (the start and end measure fields, the keyboard path) and **× End loop**. | The practice summary in `Transport`, built by `score-helpers.ts`. |
+| Follow written repeats, Jump to measure | **Playback options** in `CurrentPracticePanel`. | — |
+| Current measure | **Jump to measure**. | "Measure 02 / 08" in `Transport`. |
+| Transposition | The stepper in **Playback options**. | Practice summary in `Transport`. |
+| Review | The **Review score** disclosure in the inspector. | **Review and original** in the `review-notice` of `ScoreDesk`, shown only when there is an original or a warning. |
+| Compare with original | The button in `ReviewPanel`. | — |
+| Keyboard shortcuts | The **?** button in `Masthead`. | — |
 
 ## Text
 
@@ -45,9 +39,9 @@ To be decided. The overall layout after these removals — whether practice, rev
 
 ## Styles
 
-- Use the custom properties defined in `src/styles/01-base-and-components.css` (such as `--ink`, `--paper` and `--line`) instead of literal colors and fonts.
+- All styles live in `src/styles/app.css`, in cascade order. Put a rule in the section for the component it styles.
+- Use the custom properties defined at the top of that file (such as `--ink`, `--paper` and `--line`) instead of literal colors and fonts.
 - Don't add `!important`.
-- Don't add numbered stylesheet files. Put rules with the component or feature they style.
 
 ## Remove before adding
 

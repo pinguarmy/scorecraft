@@ -1,13 +1,11 @@
 import { test, expect, type Page } from './helpers/test';
-import { mkdir, writeFile } from 'node:fs/promises';
 import {
-  ensureMeasureControls,
+  ensureRangeFields,
   ensurePlaybackOptions,
   ensureSampleScores,
   ensureScoreOptions,
   openTempoPresets,
 } from './helpers/workspace';
-const out = 'evidence/v0.6.2';
 async function demo(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: /Try a sample score/ }).click();
@@ -15,9 +13,6 @@ async function demo(page: Page) {
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   await expect(page.locator('.job-status')).toHaveCount(0);
 }
-test.beforeAll(async () => {
-  await mkdir(out, { recursive: true });
-});
 
 test('active listening and loop settings stay visible with a safe silence recovery', async ({ page }) => {
   await demo(page);
@@ -25,16 +20,16 @@ test('active listening and loop settings stay visible with a safe silence recove
   await solo.click();
   await expect(page.locator('.practice-state')).toContainText('Solo');
   await expect(page.locator('.practice-state')).toContainText('Right hand');
-  await page.getByRole('button', { name: /Practice 4 measures from here/ }).click();
-  await ensureMeasureControls(page);
+  // Loop four measures from the current one by typing the range.
+  await ensureRangeFields(page);
+  await page.getByLabel('Loop start measure', { exact: true }).fill('1');
+  await page.getByLabel('Loop end measure', { exact: true }).fill('4');
   await expect(page.getByLabel('Loop start measure', { exact: true })).toHaveValue('1');
   await expect(page.getByLabel('Loop end measure', { exact: true })).toHaveValue('4');
   await expect(page.locator('.practice-state')).toContainText(/1.*4/);
   await page.getByRole('button', { name: 'End loop', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Loop these measures', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toHaveCount(0);
+  await expect(page.locator('.practice-state')).toContainText('Full score');
   await page.getByRole('button', { name: 'Leave solo', exact: true }).click();
   for (const part of ['Right hand', 'Left hand'])
     await page.getByRole('button', { name: `Mute Piano · ${part}`, exact: true }).click();
@@ -47,14 +42,13 @@ test('active listening and loop settings stay visible with a safe silence recove
   await expect(exports).not.toContainText('will contain no notes');
   await expect(page.getByRole('button', { name: 'Unmute Piano · Right hand', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Unmute Piano · Left hand', exact: true })).toHaveCount(0);
-  await page.screenshot({ path: `${out}/desktop.png`, fullPage: false });
 });
 
 test('precise jump and relative speed controls preserve source position and listening choice', async ({ page }) => {
   await page.addInitScript({ path: 'scripts/inspect-audio.mjs' });
   await demo(page);
   await page.getByRole('button', { name: 'Solo Piano · Left hand', exact: true }).click();
-  await ensureMeasureControls(page);
+  await ensurePlaybackOptions(page);
   await page.getByLabel('Jump to measure', { exact: true }).fill('6');
   await page.getByRole('button', { name: 'Go', exact: true }).click();
   await expect(page.locator('.score-render-host')).toHaveAttribute('data-source-measure', '6');
@@ -109,12 +103,11 @@ test('view preferences survive reopening without automatic playback and remain p
 
 test('manual segment entry accepts a later start first and keeps changed values visible', async ({ page }) => {
   await demo(page);
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByLabel('Loop start measure', { exact: true }).fill('5');
   await expect(page.getByLabel('Loop start measure', { exact: true })).toHaveValue('5');
   await expect(page.getByLabel('Loop end measure', { exact: true })).toHaveValue('5');
   await page.getByLabel('Loop end measure', { exact: true }).fill('8');
-  await page.getByRole('button', { name: 'Loop these measures', exact: true }).click();
   await expect(page.locator('.practice-state')).toContainText(/5.*8/);
   await expect(page.locator('.practice-state')).toContainText('Loop measures');
   await ensurePlaybackOptions(page);
@@ -153,7 +146,6 @@ test('phone opens at the score, retains the single dock and can return to the li
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     .toBe(true);
-  await page.screenshot({ path: `${out}/mobile.png`, fullPage: false });
   const library = page.getByRole('button', { name: 'My scores and import', exact: true });
   await expect(library).toHaveAttribute('aria-expanded', 'false');
   await library.press('Enter');
@@ -167,21 +159,6 @@ test('phone opens at the score, retains the single dock and can return to the li
     await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
   });
   await expect(importButton).toBeInViewport({ ratio: 1 });
-  await writeFile(
-    `${out}/ux-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        phoneWidth: 390,
-        singlePlaybackDock: true,
-        scoreFirstAfterImport: true,
-        returnToLibrary: true,
-        noHorizontalOverflow: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('tablet score action expands the library and focuses Import', async ({ page }) => {

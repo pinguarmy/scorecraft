@@ -1,7 +1,7 @@
 import type { Score, PlaybackSegment, ScoreMeasure, ScoreNote } from './types';
 
 /** Coalesce adjacent source measures so sustained notes only split at an actual jump. */
-export function playbackSegments(score: Score): PlaybackSegment[] {
+function playbackSegments(score: Score): PlaybackSegment[] {
   if (!score.playback?.expanded) return [{ sourceStart: 0, sourceEnd: score.totalBeats, playStart: 0 }];
   const runs: PlaybackSegment[] = [];
   for (const segment of score.playback.segments) {

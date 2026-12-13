@@ -1,7 +1,5 @@
-import { t } from '../i18n/catalogs/library-ui';
-import { t as discovery } from '../i18n/catalogs/library-discovery';
+import { t } from '../i18n/messages';
 import { useLibraryDiscovery } from '../app/useLibraryDiscovery';
-import '../styles/library-discovery.css';
 import type { RefObject } from 'react';
 import type { Health, PdfPageRange, ScanJob } from '../api/scorecraft';
 import type { RetryablePdf } from '../app/types';
@@ -96,23 +94,23 @@ export function LibrarySidebar(props: Props) {
           )}
           {found.searchable && (
             <div className="library-search">
-              <label htmlFor="library-search-input">{discovery('Find a score')}</label>
+              <label htmlFor="library-search-input">{t('Find a score')}</label>
               <input
                 id="library-search-input"
                 type="search"
                 value={found.query}
-                placeholder={discovery('Search by title, composer or file name')}
+                placeholder={t('Search by title, composer or file name')}
                 autoComplete="off"
                 onChange={(e) => found.setQuery(e.target.value)}
               />
               {found.filtering && (
                 <p className="library-search-status" role="status">
                   {found.visible.length
-                    ? discovery('Showing {shown} of {total} scores', {
+                    ? t('Showing {shown} of {total} scores', {
                         shown: found.visible.length,
                         total: documents.length,
                       })
-                    : discovery('No score matches “{query}”.', { query: found.query.trim() })}
+                    : t('No score matches “{query}”.', { query: found.query.trim() })}
                 </p>
               )}
               {found.filtering && (
@@ -123,7 +121,7 @@ export function LibrarySidebar(props: Props) {
                     document.getElementById('library-search-input')?.focus();
                   }}
                 >
-                  {discovery('Clear search')}
+                  {t('Clear search')}
                 </button>
               )}
             </div>
@@ -173,12 +171,6 @@ export function LibrarySidebar(props: Props) {
         )}
         <details className="library-management">
           <summary>{t('Library settings and import help')}</summary>
-          <p className="micro-copy">
-            {t(
-              'Scores stay in your local library. The scan archive keeps originals for {days} days. Recent history is not a full backup.',
-              { days: scans.scanRetention },
-            )}
-          </p>
           {props.hasRecent && (
             <button className="text-button clear-history" onClick={props.onClearHistory}>
               {t('Clear local history')}
@@ -197,11 +189,6 @@ export function LibrarySidebar(props: Props) {
             desktop={desktop}
             onRefresh={props.onRefreshHealth}
           />
-          <div className="library-foot">
-            {t('No cloud uploads · No account needed')}
-            <br />
-            <span>{t('LOCAL-FIRST, NOTE BY NOTE.')}</span>
-          </div>
           <details className="about-panel">
             <summary>{t('About ScoreCraft · AGPL-3.0')}</summary>
             <p>
@@ -222,12 +209,6 @@ export function LibrarySidebar(props: Props) {
               <a href="/api/source" download>
                 {t('Download the source for this version')}
               </a>
-            </p>
-            <p>
-              {t(
-                'Scores and practice settings save automatically to your local library. If a save fails, you can retry. Recent history keeps up to four scores of up to 350,000 characters each in this browser. Clearing history leaves saved scores in the library. Only Audiveris on this device receives scanned files. The archive keeps original images and PDFs for {days} days. Reopening a score does not start playback.',
-                { days: scans.scanRetention },
-              )}
             </p>
           </details>
         </details>

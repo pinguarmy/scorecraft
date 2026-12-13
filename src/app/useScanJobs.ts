@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ApiError, deleteScanJob, listScanJobs, validJobId } from '../api/scorecraft';
 import type { ScanJob } from '../api/scorecraft';
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import { getLocale } from '../i18n/runtime';
 
 /**

@@ -6,12 +6,9 @@ playwright-report/
 test-results/
 .DS_Store
 *.log
-evidence/
 .codebase-memory/
 .env
 .env.*
-/source-files.txt
 .claude/worktrees/
 /.desktop-stage/
-/desktop-build/
 /desktop-release/

@@ -1,7 +1,7 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Locale } from '../i18n/runtime';
-import type { Score } from './types';
-import { loadPianoBank, schedulePianoNote, type PianoBank } from './piano';
+import type { Score, ScoreNote } from './types';
+import { loadPianoBank, loadSamples, schedulePianoNote, type PianoBank } from './piano';
 
 export type InstrumentId =
   | 'piano-bright'
@@ -13,19 +13,12 @@ export type InstrumentId =
   | 'synth-pad'
   | 'drums';
 export const DEFAULT_INSTRUMENT: InstrumentId = 'piano-bright';
-export const INSTRUMENTS: readonly {
-  id: InstrumentId;
-  label: string;
-  source: 'sampled' | 'synthetic';
-  midiProgram: number;
-  percussion?: boolean;
-}[] = [
+export const INSTRUMENTS: readonly { id: InstrumentId; label: string; midiProgram: number }[] = [
   {
     id: 'piano-bright',
     get label() {
       return t('Bright piano (sampled with EQ)');
     },
-    source: 'sampled',
     midiProgram: 1,
   },
   {
@@ -33,7 +26,6 @@ export const INSTRUMENTS: readonly {
     get label() {
       return t('Warm piano (original samples)');
     },
-    source: 'sampled',
     midiProgram: 0,
   },
   {
@@ -41,7 +33,6 @@ export const INSTRUMENTS: readonly {
     get label() {
       return t('Acoustic guitar');
     },
-    source: 'sampled',
     midiProgram: 24,
   },
   {
@@ -49,7 +40,6 @@ export const INSTRUMENTS: readonly {
     get label() {
       return t('Electric guitar');
     },
-    source: 'sampled',
     midiProgram: 27,
   },
   {
@@ -57,7 +47,6 @@ export const INSTRUMENTS: readonly {
     get label() {
       return t('Electric bass');
     },
-    source: 'sampled',
     midiProgram: 33,
   },
   {
@@ -65,7 +54,6 @@ export const INSTRUMENTS: readonly {
     get label() {
       return t('Strings (violin)');
     },
-    source: 'sampled',
     midiProgram: 40,
   },
   {
@@ -73,7 +61,6 @@ export const INSTRUMENTS: readonly {
     get label() {
       return t('Synth pad');
     },
-    source: 'synthetic',
     midiProgram: 89,
   },
   {
@@ -81,11 +68,9 @@ export const INSTRUMENTS: readonly {
     get label() {
       return t('Electronic drums');
     },
-    source: 'synthetic',
     midiProgram: 0,
-    percussion: true,
   },
-] as const;
+];
 export type InstrumentBank = { id: InstrumentId; samples?: PianoBank['samples']; noise?: AudioBuffer };
 export type InstrumentVoice = { stop(at?: number): void; disconnect(): void; onended: ((event: Event) => void) | null };
 export const SUPPORTED_DRUM_NOTES = [35, 36, 38, 40, 42, 44, 46, 49, 51, 45, 47, 48, 50] as const;
@@ -142,43 +127,11 @@ export async function loadInstrumentBank(context: BaseAudioContext, id: Instrume
       return { id, noise };
     }
     const names = roots[id];
-    const samples: PianoBank['samples'] = new Array(names.length);
-    let next = 0;
-    let failed = false;
-    await Promise.all(
-      Array.from({ length: Math.min(4, names.length) }, async () => {
-        while (!failed && next < names.length) {
-          const index = next++;
-          try {
-            const response = await fetch(`/audio/instruments/${id}/${names[index]}.mp3`, {
-              credentials: 'same-origin',
-              redirect: 'error',
-              signal: AbortSignal.timeout(30000),
-            });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const bytes = await response.arrayBuffer();
-            if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error(t('Invalid sample file size'));
-            const buffer = await context.decodeAudioData(bytes);
-            if (
-              !buffer.length ||
-              !Number.isFinite(buffer.duration) ||
-              buffer.duration <= 0 ||
-              buffer.numberOfChannels < 1 ||
-              buffer.numberOfChannels > 2
-            )
-              throw new Error(t('Could not decode the sample'));
-            samples[index] = { midi: midiForRoot(names[index]), buffer };
-          } catch (error) {
-            failed = true;
-            throw new Error(
-              t('Could not load samples for {instrument}. Try again. {detail}', {
-                instrument: INSTRUMENTS.find((item) => item.id === id)!.label,
-                detail: error instanceof Error ? error.message : '',
-              }),
-              { cause: error },
-            );
-          }
-        }
+    const files = names.map((name) => ({ url: `/audio/instruments/${id}/${name}.mp3`, midi: midiForRoot(name) }));
+    const samples = await loadSamples(context, files, (_index, detail) =>
+      t('Could not load samples for {instrument}. Try again. {detail}', {
+        instrument: INSTRUMENTS.find((item) => item.id === id)!.label,
+        detail,
       }),
     );
     return { id, samples };
@@ -353,4 +306,10 @@ export function getInstrumentWarnings(
       );
   }
   return warnings;
+}
+
+/** Apply practice transposition after the MusicXML instrument interval, at the audio boundary. */
+export function playbackMidi(note: ScoreNote, practiceTranspose: number): number {
+  const base = note.percussion === undefined ? (note.soundingMidi ?? note.midi) : note.midi;
+  return Math.max(0, Math.min(127, Math.round(base + practiceTranspose)));
 }

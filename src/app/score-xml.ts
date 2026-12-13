@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 // Small MusicXML edits and lookups used by the UI.
 // Use DOMParser and XMLSerializer in the browser. Tests can supply the @xmldom/xmldom equivalents.
 
@@ -7,7 +7,7 @@ export type XmlDom = {
   serialize(doc: Document): string;
 };
 
-export const browserXmlDom: XmlDom = {
+const browserXmlDom: XmlDom = {
   parse: (xml) => new DOMParser().parseFromString(xml, 'application/xml'),
   serialize: (doc) => new XMLSerializer().serializeToString(doc),
 };

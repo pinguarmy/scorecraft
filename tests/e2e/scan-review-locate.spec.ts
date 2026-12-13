@@ -58,7 +58,7 @@ async function openScan(page: Page, followMode: 'scroll' | 'page') {
   return endpoint;
 }
 
-test('Locate selects exactly the changed note on page two without editing the score', async ({ page }, testInfo) => {
+test('Locate selects exactly the changed note on page two without editing the score', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const endpoint = await openScan(page, 'scroll');
   await page.getByRole('button', { name: /^Review and original/ }).click();
@@ -93,7 +93,6 @@ test('Locate selects exactly the changed note on page two without editing the sc
   await ensureScoreOptions(page);
   await expect(page.getByRole('button', { name: 'Auto-follow score' })).toHaveAttribute('aria-pressed', 'false');
   expect(await page.request.get(endpoint).then((response) => response.json())).toEqual(before);
-  await page.screenshot({ path: testInfo.outputPath('locate-desktop.png') });
   await undo.click();
   await expect(page.getByText('Undid the last score edit.')).toBeVisible();
 });
@@ -104,7 +103,7 @@ for (const width of [320, 390, 768]) {
 
     test('Chinese Locate closes the narrow tools sheet, pauses playback and reveals the score page', async ({
       page,
-    }, testInfo) => {
+    }) => {
       const endpoint = await openScan(page, 'page');
       const before = await page.request.get(endpoint).then((response) => response.json());
       await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
@@ -120,7 +119,6 @@ for (const width of [320, 390, 768]) {
       await locate.scrollIntoViewIfNeeded();
       expect((await locate.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       expect(await sheet.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: testInfo.outputPath('locate-mobile-actions.png') });
       await locate.tap();
 
       await expect(sheet).toBeHidden();
@@ -135,7 +133,6 @@ for (const width of [320, 390, 768]) {
       const saved = await page.request.get(endpoint).then((response) => response.json());
       expect(saved.xml).toEqual(before.xml);
       expect(saved.session.followEnabled).toBe(false);
-      await page.screenshot({ path: testInfo.outputPath('locate-mobile-score.png') });
 
       await page.getByRole('button', { name: '练习与工具', exact: true }).click();
       await expect(sheet).toBeVisible();

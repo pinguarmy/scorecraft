@@ -1,10 +1,10 @@
-import { localizeMessage, reply, responseLocale, message } from '../messages.js';
+import { localizeMessage, reply, responseLocale } from '../messages.js';
 import express from 'express';
 import { createReadStream } from 'node:fs';
-import { realpath, rm, stat } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import { assertPlainPath, openOriginal } from '../job-files.js';
-import { MAX_RESULT_BYTES, RESULT_EXTENSION, RETENTION_DAYS } from '../job-store.js';
+import { openOriginal } from '../job-files.js';
+import { RETENTION_DAYS } from '../job-store.js';
 import { lookupJob, type JobRouteContext } from './context.js';
 
 /** How long DELETE waits for a reader that has just finished to release the job. */
@@ -146,14 +146,7 @@ export function createJobsRouter(context: JobRouteContext) {
         res.status(409).json({ message: reply(res, 'deleting') });
         return;
       }
-      const directory = await store.directory(job.id);
-      const requested = path.resolve(directory, job.result);
-      await assertPlainPath(canonicalRoot, requested);
-      const file = await realpath(requested);
-      if (!file.startsWith(directory + path.sep) || !RESULT_EXTENSION.test(file))
-        throw new Error(message('outputPath'));
-      const info = await stat(file);
-      if (!info.isFile() || info.size > MAX_RESULT_BYTES) throw new Error(message('outputFile'));
+      const file = await store.resultFile(job);
       const compressed = path.extname(file).toLowerCase() === '.mxl';
       res.type(compressed ? 'application/vnd.recordare.musicxml' : 'application/vnd.recordare.musicxml+xml');
       res.setHeader('Content-Disposition', `inline; filename="score.${compressed ? 'mxl' : 'musicxml'}"`);

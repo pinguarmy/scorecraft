@@ -276,7 +276,6 @@ test('mixed-denominator time signatures use every beats/beat-type pair for timin
       `<measure number="4">${note('E', 4, '<tie type="stop"/>')}</measure>`,
   );
   const score = await readScore(xml);
-  assert.equal(score.beatsPerMeasure, 3.5);
   assert.deepEqual(
     score.measures.map(({ startBeat, duration }) => [startBeat, duration]),
     [

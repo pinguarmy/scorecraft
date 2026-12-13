@@ -7,7 +7,7 @@ export const DESKTOP_PROXY_HEADER = 'x-scorecraft-desktop-proxy';
 /** The development front end (Vite) runs on this port and proxies /api to the local server. */
 const DEV_SERVER_PORT = '4380';
 
-export function loopback(hostname: string): boolean {
+function loopback(hostname: string): boolean {
   return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(hostname);
 }
 

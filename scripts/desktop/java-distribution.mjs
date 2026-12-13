@@ -1,14 +1,11 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { constants, createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { fetchPinned } from '../download.mjs';
 
 const exec = promisify(execFile);
-const cacheDir = fileURLToPath(new URL('../../.tools/downloads/', import.meta.url));
 export const JAVA_VERSION = '25.0.3+9';
 export const JAVA_SOURCE_COMMIT = 'cda0a1776184913ea2359ccb7c074004cc72190e';
 export const JAVA_BUILD_COMMIT = 'a612825ee82a20ac872d60958c349854c1f29a8e';
@@ -70,41 +67,6 @@ export function javaDistribution(target) {
   };
 }
 
-async function fileIfPresent(path) {
-  return lstat(path).catch((error) => {
-    if (error.code !== 'ENOENT') throw error;
-    return null;
-  });
-}
-
-async function sha256File(path) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
-}
-
-// Copy to a private destination before verification, even for cached archives.
-export async function fetchJavaAsset(asset, destination) {
-  const external = process.env.SCORECRAFT_OMR_CACHE;
-  for (const directory of new Set([external, cacheDir].filter(Boolean))) {
-    const path = join(directory, asset.name);
-    const entry = await fileIfPresent(path);
-    if (!entry) continue;
-    if (!entry.isFile()) throw new Error(`Java asset cache is not a regular file: ${path}`);
-    await copyFile(path, destination, constants.COPYFILE_EXCL);
-    if ((await sha256File(destination)) !== asset.sha256) throw new Error(`Java asset cache SHA-256 mismatch: ${path}`);
-    return;
-  }
-  const response = await fetch(asset.url, { signal: AbortSignal.timeout(300_000) });
-  if (!response.ok || !response.body) throw new Error(`Java asset download failed (${response.status}): ${asset.url}`);
-  await pipeline(response.body, createWriteStream(destination, { flags: 'wx' }));
-  if ((await sha256File(destination)) !== asset.sha256) throw new Error(`Java asset SHA-256 mismatch: ${asset.url}`);
-  await mkdir(cacheDir, { recursive: true });
-  await copyFile(destination, join(cacheDir, asset.name), constants.COPYFILE_EXCL).catch((error) => {
-    if (error.code !== 'EEXIST') throw error;
-  });
-}
-
 export async function verifyJavaRuntime(target, javaHome, { requireSourceNotice = true } = {}) {
   const asset = javaDistribution(target);
   const windows = target === 'win32-x64';
@@ -146,13 +108,13 @@ export async function verifyJavaRuntime(target, javaHome, { requireSourceNotice 
 
 export async function installJavaRuntime(target, destination, scratch) {
   const asset = javaDistribution(target);
-  if (!isAbsolute(destination) || !isAbsolute(scratch) || (await fileIfPresent(destination))) {
+  if (!isAbsolute(destination) || !isAbsolute(scratch) || existsSync(destination)) {
     throw new Error('Java installation requires absolute paths and a new Java Home destination');
   }
   const work = await mkdtemp(join(scratch, 'java-'));
   try {
     const archive = join(work, asset.name);
-    await fetchJavaAsset(asset, archive);
+    await fetchPinned(asset, archive);
     const extracted = join(work, 'extracted');
     await mkdir(extracted);
     // Windows' built-in tar is libarchive and reads ZIP; POSIX tar is not always libarchive.

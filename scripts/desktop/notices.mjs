@@ -1,71 +1,33 @@
-#!/usr/bin/env node
+// Collects the license notices bundled with a desktop build. package.mjs calls these functions.
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
+import { AUDIVERIS_COMMIT, AUDIVERIS_VERSION } from '../pins.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const decoder = new TextDecoder();
-const args = parseArgs(process.argv.slice(2));
-const AUDIVERIS_COMMIT = '9e1e55cd2746037d059345881c53e6a6754bffbd';
 const JAI_OMISSION = 'jai-core-1.1.3.jar';
 
-const remoteNotices = {
-  audiveris: {
-    url: `https://raw.githubusercontent.com/Audiveris/audiveris/${AUDIVERIS_COMMIT}/LICENSE`,
-    file: 'Audiveris-AGPL-3.0.txt',
-  },
-  apache: { url: 'https://www.apache.org/licenses/LICENSE-2.0.txt', file: 'Apache-2.0.txt' },
-  lgpl21: { url: 'https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt', file: 'LGPL-2.1.txt' },
-  lgpl3: { url: 'https://www.gnu.org/licenses/lgpl-3.0.txt', file: 'LGPL-3.0.txt' },
-  gpl3: { url: 'https://www.gnu.org/licenses/gpl-3.0.txt', file: 'GPL-3.0.txt' },
-  epl1: { url: 'https://www.eclipse.org/legal/epl-v10.html', file: 'EPL-1.0.html' },
-  epl2: { url: 'https://www.eclipse.org/legal/epl-v20.html', file: 'EPL-2.0.html' },
-  oracle: { url: 'https://oss.oracle.com/licenses/CDDL+GPL-1.1', file: 'CDDL-1.1-or-GPL-2.0-CE.txt' },
-  edl: { url: 'https://www.eclipse.org/org/documents/edl-v10/EDL-1.0.txt', file: 'EDL-1.0.txt' },
-  apfloat: { url: 'https://raw.githubusercontent.com/mtommila/apfloat/1.10.1/license.txt', file: 'apfloat-MIT.txt' },
-  javacpp: {
-    url: 'https://raw.githubusercontent.com/bytedeco/javacpp/1.5.13/LICENSE.txt',
-    file: 'JavaCPP-license.txt',
-  },
-  tesseract: {
-    url: 'https://raw.githubusercontent.com/tesseract-ocr/tesseract/5.5.2/LICENSE',
-    file: 'Tesseract-Apache-2.0.txt',
-  },
-  leptonica: {
-    url: 'https://raw.githubusercontent.com/DanBloomberg/leptonica/1.87.0/leptonica-license.txt',
-    file: 'Leptonica-BSD.txt',
-  },
-  imagej: {
-    url: 'https://raw.githubusercontent.com/imagej/ImageJ/v1.54p/LICENSE.txt',
-    file: 'ImageJ-public-domain.txt',
-  },
-  githubApi: {
-    url: 'https://raw.githubusercontent.com/hub4j/github-api/github-api-1.330/LICENSE.txt',
-    file: 'GitHub-API-MIT.txt',
-  },
-  // creativecommons.org shows the 2.5 legal code only inside its site page; this is CC's original standalone file.
-  ccby25: {
-    url: 'https://raw.githubusercontent.com/creativecommons/cc-legal-tools-data/87fb28123b520fbdc5fcd484add6e853370022c0/legacy/legalcode/by_2.5.html',
-    file: 'CC-BY-2.5.html',
-  },
-  jaiLicense: {
-    url: 'https://download.java.net/media/jai/builds/release/1_1_3/LICENSE-jai.txt',
-    file: 'JAI-LICENSE.txt',
-  },
-  jaiCopyright: {
-    url: 'https://download.java.net/media/jai/builds/release/1_1_3/COPYRIGHT-jai.txt',
-    file: 'JAI-COPYRIGHT.txt',
-  },
-  jaiThirdParty: {
-    url: 'https://download.java.net/media/jai/builds/release/1_1_3/THIRDPARTYLICENSEREADME-jai.txt',
-    file: 'JAI-THIRDPARTY.txt',
-  },
-  jaiDistribution: {
-    url: 'https://download.java.net/media/jai/builds/release/1_1_3/DISTRIBUTIONREADME-jai.txt',
-    file: 'JAI-DISTRIBUTION.txt',
-  },
+// Reviewed license texts in desktop/notices/, by the key selectionFor uses.
+const reviewedNotices = {
+  audiveris: 'Audiveris-AGPL-3.0.txt',
+  apache: 'Apache-2.0.txt',
+  lgpl21: 'LGPL-2.1.txt',
+  lgpl3: 'LGPL-3.0.txt',
+  gpl3: 'GPL-3.0.txt',
+  epl1: 'EPL-1.0.html',
+  epl2: 'EPL-2.0.html',
+  oracle: 'CDDL-1.1-or-GPL-2.0-CE.txt',
+  edl: 'EDL-1.0.txt',
+  apfloat: 'apfloat-MIT.txt',
+  javacpp: 'JavaCPP-license.txt',
+  tesseract: 'Tesseract-Apache-2.0.txt',
+  leptonica: 'Leptonica-BSD.txt',
+  imagej: 'ImageJ-public-domain.txt',
+  githubApi: 'GitHub-API-MIT.txt',
+  ccby25: 'CC-BY-2.5.html',
 };
 
 const sourceHeaders = {
@@ -122,19 +84,6 @@ const expectedNoticeHashes = {
   'apfloat-MIT.txt': 'e94c9f0cd9adfea85542910435b5dbe6135cff30181386acbe69a4abf1eb1815',
 };
 
-function parseArgs(values) {
-  const result = {};
-  for (let index = 0; index < values.length; index += 1) {
-    const key = values[index];
-    if (!key.startsWith('--')) throw new Error(`Unexpected argument: ${key}`);
-    const value = values[++index];
-    if (!value || value.startsWith('--')) throw new Error(`Missing value for ${key}`);
-    if (Object.hasOwn(result, key)) throw new Error(`Repeated option: ${key}`);
-    result[key] = value;
-  }
-  return result;
-}
-
 function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
@@ -185,7 +134,6 @@ function pomCoordinates(entries) {
 
 function selectionFor(jar) {
   if (jar === 'audiveris.jar' || jar === 'scorecraft-audiveris-compat.jar') return ['audiveris'];
-  if (/^jai-core-1\.1\.3\.jar$/.test(jar)) return ['jaiLicense', 'jaiCopyright', 'jaiThirdParty', 'jaiDistribution'];
   if (/^apfloat-/.test(jar)) return ['apfloat'];
   if (/^bsaf-/.test(jar)) return ['lgpl21', 'header:bsaf'];
   if (/^eventbus-/.test(jar)) return ['apache'];
@@ -211,34 +159,21 @@ function selectionFor(jar) {
   return null;
 }
 
-async function collectNpm(metafile, output, mode, warnings) {
+async function collectNpm(metafile, output) {
   const lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'));
   const packageDirs = new Set();
-  let inventoryBasis;
-  if (metafile) {
-    const metadata = JSON.parse(await readFile(path.resolve(metafile), 'utf8'));
-    if (!metadata.inputs || typeof metadata.inputs !== 'object')
-      throw new Error('Invalid esbuild metafile: inputs missing');
-    for (const input of Object.keys(metadata.inputs)) {
-      const absolute = path.resolve(root, input);
-      const relative = path.relative(root, absolute);
-      const parts = relative.split(path.sep);
-      const index = parts.lastIndexOf('node_modules');
-      if (index < 0 || !parts[index + 1]) continue;
-      const count = parts[index + 1].startsWith('@') ? 3 : 2;
-      if (!parts[index + count - 1]) continue;
-      packageDirs.add(path.join(root, ...parts.slice(0, index + count)));
-    }
-    inventoryBasis = 'esbuild main-process inputs';
-  } else {
-    for (const [name, value] of Object.entries(lock.packages)) {
-      if (name.startsWith('node_modules/') && !value.dev) packageDirs.add(path.join(root, name));
-    }
-    inventoryBasis = 'package-lock non-dev closure (overinclusive; not an exact bundle inventory)';
-    const message = 'No esbuild metafile supplied; npm notice inventory uses the lockfile closure.';
-    warnings.push(message);
-    if (mode === 'public') throw new Error(`${message} Pass --npm-metafile for a public candidate.`);
+  const metadata = JSON.parse(await readFile(path.resolve(metafile), 'utf8'));
+  if (!metadata.inputs || typeof metadata.inputs !== 'object')
+    throw new Error('Invalid esbuild metafile: inputs missing');
+  for (const input of Object.keys(metadata.inputs)) {
+    const parts = path.relative(root, path.resolve(root, input)).split(path.sep);
+    const index = parts.lastIndexOf('node_modules');
+    if (index < 0 || !parts[index + 1]) continue;
+    const count = parts[index + 1].startsWith('@') ? 3 : 2;
+    if (!parts[index + count - 1]) continue;
+    packageDirs.add(path.join(root, ...parts.slice(0, index + count)));
   }
+  let inventoryBasis = 'esbuild main-process inputs';
 
   const webRoots = ['@xmldom/xmldom', 'fflate', 'react', 'react-dom'];
   const pending = webRoots.map((name) => path.join(root, 'node_modules', name));
@@ -281,8 +216,8 @@ async function collectNpm(metafile, output, mode, warnings) {
   return inventory.length;
 }
 
-async function verifyElectron(appRoot, platform) {
-  if (!['darwin', 'win32', 'linux'].includes(platform)) throw new Error('--platform must be darwin, win32 or linux');
+/** Electron and Chromium notices must survive packaging. */
+export async function verifyElectron(appRoot, platform) {
   const directory =
     platform === 'darwin' ? path.join(path.resolve(appRoot), 'Contents', 'Resources') : path.resolve(appRoot);
   const expected = ['LICENSE.electron.txt', 'LICENSES.chromium.html'];
@@ -300,24 +235,8 @@ async function verifyElectron(appRoot, platform) {
   }
 }
 
-async function generate() {
-  const {
-    '--output': outputArg,
-    '--omr': omrArg,
-    '--platform': platform,
-    '--arch': arch,
-    '--mode': mode = 'public',
-    '--npm-metafile': metafile,
-  } = args;
-  if (!outputArg || !omrArg || !['darwin', 'win32', 'linux'].includes(platform) || !['arm64', 'x64'].includes(arch)) {
-    throw new Error(
-      'Usage: notices.mjs --output DIR --omr DIR --platform darwin|win32|linux --arch arm64|x64 --mode internal|public [--npm-metafile FILE]',
-    );
-  }
-  if (!['internal', 'public'].includes(mode)) throw new Error('--mode must be internal or public');
-  const output = path.resolve(outputArg);
-  const omr = path.resolve(omrArg);
-  const warnings = [];
+/** Write the notices for one desktop build of the OMR stage at `omr` into `output`. */
+export async function generateNotices({ output, omr, platform, arch, npmMetafile }) {
   const errors = [];
   const files = await walk(omr);
   const mainJar = files.find((file) => path.basename(file) === 'audiveris.jar');
@@ -327,18 +246,16 @@ async function generate() {
   const legalDirectory = files.find((file) => /(^|[/\\])legal[/\\]java\.base[/\\]LICENSE$/.test(file));
   if (!legalDirectory) errors.push(`Bundled JVM legal/java.base/LICENSE is missing under ${omr}`);
   const stage = JSON.parse(await readFile(path.join(omr, 'stage.json'), 'utf8'));
-  if ((stage.audiverisVersion || stage.version) !== '5.11.0')
-    errors.push('stage.json does not identify Audiveris 5.11.0');
+  if ((stage.audiverisVersion || stage.version) !== AUDIVERIS_VERSION)
+    errors.push(`stage.json does not identify Audiveris ${AUDIVERIS_VERSION}`);
   const jaiFiles = files.filter((file) =>
     /^(jai-core-1\.1\.3\.jar|jai_core\.jar|jai_codec\.jar|mlibwrapper_jai.*)$/i.test(path.basename(file)),
   );
-  const omissions = stage.audiverisOmissions || [];
-  if (jaiFiles.length || (mode === 'public' && !omissions.includes(JAI_OMISSION))) {
-    const message = jaiFiles.length
-      ? `Nonfree Sun JAI files remain: ${jaiFiles.map((file) => path.relative(omr, file)).join(', ')}`
-      : `stage.json does not record omission of ${JAI_OMISSION}`;
-    if (mode === 'public') errors.push(message);
-    else warnings.push(message);
+  if (jaiFiles.length) {
+    errors.push(`Nonfree Sun JAI files remain: ${jaiFiles.map((file) => path.relative(omr, file)).join(', ')}`);
+  }
+  if (!(stage.audiverisOmissions || []).includes(JAI_OMISSION)) {
+    errors.push(`stage.json does not record omission of ${JAI_OMISSION}`);
   }
 
   await mkdir(path.join(output, 'external'), { recursive: true });
@@ -348,7 +265,7 @@ async function generate() {
   await copyFile(path.join(root, 'docs', 'DESKTOP_LICENSES.md'), path.join(output, 'DESKTOP_LICENSES.md'));
 
   const jarInventory = [];
-  const requiredRemote = new Set(['audiveris']);
+  const requiredNotices = new Set(['audiveris']);
   const requiredHeaders = new Set();
   for (const jar of jars) {
     const name = path.basename(jar);
@@ -358,12 +275,12 @@ async function generate() {
     });
     const legalNames = Object.keys(entries).filter(legalEntry).sort();
     const selection = selectionFor(name);
-    if (!legalNames.length && selection === null && name !== JAI_OMISSION) {
+    if (!legalNames.length && selection === null) {
       errors.push(`No embedded or curated notice mapping for ${name}`);
     }
     for (const key of selection || []) {
       if (key.startsWith('header:')) requiredHeaders.add(key.slice(7));
-      else requiredRemote.add(key);
+      else requiredNotices.add(key);
     }
     const destination = path.join(output, 'jar-notices', name.replace(/\.jar$/, ''));
     await mkdir(destination, { recursive: true });
@@ -382,11 +299,7 @@ async function generate() {
       curatedNotices: selection || [],
     });
   }
-  for (const key of requiredRemote) {
-    const notice = remoteNotices[key];
-    if (!notice) throw new Error(`Unknown remote notice: ${key}`);
-    await copyReviewedNotice(notice.file, output);
-  }
+  for (const key of requiredNotices) await copyReviewedNotice(reviewedNotices[key], output);
   for (const key of requiredHeaders) await copyReviewedNotice(sourceHeaders[key].file, output);
 
   const tessdataLicense = files.find((file) => /(^|[/\\])tessdata[/\\]LICENSE$/.test(file));
@@ -396,38 +309,23 @@ async function generate() {
   if (!tessdataSource) errors.push('tessdata/SOURCE.txt is missing');
   else await copyFile(tessdataSource, path.join(output, 'tessdata-SOURCE.txt'));
 
-  const staticCopies = [
-    ['public/licenses/score-rendering.txt', 'score-rendering.txt', true],
-    ['public/audio/piano/LICENSE.txt', 'media/Salamander-CC-BY-3.0.txt', false],
-    ['public/audio/piano/README.md', 'media/Salamander-README.md', false],
-    ['public/audio/instruments/UPSTREAM-LICENSE.md', 'media/Tonejs-instruments-LICENSE.md', false],
-    ['public/audio/instruments/UPSTREAM-sample-source-info.txt', 'media/Tonejs-sample-sources.txt', false],
-    ['public/samples/README.md', 'media/ScoreCraft-samples-CC0.md', false],
-  ];
-  for (const [source, destination, rendering] of staticCopies) {
-    try {
-      await mkdir(path.dirname(path.join(output, destination)), { recursive: true });
-      await copyFile(path.join(root, source), path.join(output, destination));
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      const message = `Missing notice input: ${source}`;
-      if (mode === 'public' || !rendering) errors.push(message);
-      else warnings.push(message);
-    }
+  await mkdir(path.join(output, 'media'), { recursive: true });
+  for (const [source, destination] of [
+    ['public/licenses/score-rendering.txt', 'score-rendering.txt'],
+    ['public/audio/piano/LICENSE.txt', 'media/Salamander-CC-BY-3.0.txt'],
+    ['public/audio/piano/README.md', 'media/Salamander-README.md'],
+    ['public/audio/instruments/UPSTREAM-LICENSE.md', 'media/Tonejs-instruments-LICENSE.md'],
+    ['public/audio/instruments/UPSTREAM-sample-source-info.txt', 'media/Tonejs-sample-sources.txt'],
+    ['public/samples/README.md', 'media/ScoreCraft-samples-CC0.md'],
+  ]) {
+    await copyFile(path.join(root, source), path.join(output, destination));
   }
-
-  let npmCount = 0;
-  try {
-    npmCount = await collectNpm(metafile, output, mode, warnings);
-  } catch (error) {
-    if (mode === 'public') errors.push(error.message);
-    else warnings.push(error.message);
-  }
+  const npmCount = await collectNpm(npmMetafile, output);
 
   const packageJson = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
   const sourceManifest = {
     audiveris: {
-      version: '5.11.0',
+      version: AUDIVERIS_VERSION,
       commit: AUDIVERIS_COMMIT,
       archive: `https://github.com/Audiveris/audiveris/archive/${AUDIVERIS_COMMIT}.tar.gz`,
       omittedUnusedNonfreeDependency: JAI_OMISSION,
@@ -441,26 +339,12 @@ async function generate() {
   await writeFile(path.join(output, 'source-manifest.json'), `${JSON.stringify(sourceManifest, null, 2)}\n`);
   await writeFile(
     path.join(output, 'java-inventory.json'),
-    `${JSON.stringify({ platform, arch, mode, jars: jarInventory }, null, 2)}\n`,
+    `${JSON.stringify({ platform, arch, jars: jarInventory }, null, 2)}\n`,
   );
   await writeFile(
     path.join(output, 'notices-manifest.json'),
-    `${JSON.stringify({ mode, platform, arch, jarCount: jars.length, npmCount, warnings, unresolved: errors }, null, 2)}\n`,
+    `${JSON.stringify({ platform, arch, jarCount: jars.length, npmCount }, null, 2)}\n`,
   );
-  if (mode === 'internal') {
-    await writeFile(
-      path.join(output, 'RELEASE-COMPLIANCE-PENDING.txt'),
-      `Internal candidate only. Do not publish while unresolved entries remain.\n\n${[...warnings, ...errors].join('\n')}\n`,
-    );
-  }
-  for (const warning of warnings) console.warn(`[notices] WARNING: ${warning}`);
   if (errors.length) throw new Error(`Notice validation failed:\n- ${errors.join('\n- ')}`);
-  console.log(`[notices] ${mode} candidate: ${jars.length} Java JARs, ${npmCount} npm packages, output ${output}`);
-}
-
-if (args['--verify-electron']) {
-  if (!args['--platform']) throw new Error('--verify-electron also requires --platform');
-  await verifyElectron(args['--verify-electron'], args['--platform']);
-} else {
-  await generate();
+  console.log(`[notices] ${jars.length} Java JARs, ${npmCount} npm packages, output ${output}`);
 }

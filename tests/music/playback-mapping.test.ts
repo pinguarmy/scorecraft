@@ -7,7 +7,6 @@ const source: Score = {
   title: '',
   composer: '',
   tempo: 100,
-  beatsPerMeasure: 4,
   xml: '',
   warnings: [],
   totalBeats: 16,

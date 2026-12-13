@@ -6,7 +6,6 @@ import {
   loadDocuments,
   upsertDocument,
   SESSION_KEY,
-  LEGACY_RECENT_KEY,
   type RecentDocument,
   type StorageLike,
 } from '../../src/practice/session';
@@ -121,24 +120,11 @@ test('upsert/correction preserves instruments with stable ID while detaching mut
   assert.deepEqual(next[0].session.muted, original.session.muted);
 });
 
-test('legacy v2 documents and v1 migration both materialize independent empty instrument maps', async () => {
+test('older v2 documents without instruments load with an empty instrument map', async () => {
   const oldV2 = new MemoryStorage();
   const old = document('d', {});
   delete old.session.partInstruments;
   oldV2.setItem(SESSION_KEY, JSON.stringify([old]));
   const loaded = await loadDocuments(oldV2);
   assert.deepEqual(loaded[0].session.partInstruments, {});
-  const legacy = new MemoryStorage();
-  legacy.setItem(
-    LEGACY_RECENT_KEY,
-    JSON.stringify([
-      { title: 'Legacy', xml: '<legacy/>' },
-      { title: 'Legacy B', xml: '<legacyB/>' },
-    ]),
-  );
-  const migrated = await loadDocuments(legacy);
-  assert.equal(migrated.length, 2);
-  assert.deepEqual(migrated[0].session.partInstruments, {});
-  assert.deepEqual(migrated[1].session.partInstruments, {});
-  assert.notEqual(migrated[0].session.partInstruments, migrated[1].session.partInstruments);
 });

@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createLibrarySaver,
-  getOutboxDocument,
-  listOutboxDocuments,
-  putOutboxDocument,
-  deleteOutboxDocument,
+  getOutboxEntry,
+  listOutboxEntries,
   saveSavedDocument,
   patchSavedSession,
   LibraryConflictError,
 } from '../../src/practice/library';
 import { sanitizeSession, type RecentDocument } from '../../src/practice/session';
+
+const getOutboxDocument = async (id: string) => (await getOutboxEntry(id))?.document ?? null;
 
 const docId = `sha256:${'c'.repeat(64)}`;
 function makeDoc(overrides: Partial<RecentDocument> = {}): RecentDocument {
@@ -135,10 +135,7 @@ test('optimistic concurrency 409 produces LibraryConflictError and preserves pen
       return response({ message: 'Score conflict: another window saved a newer version.' }, 409);
     },
     async () => {
-      await assert.rejects(
-        saveSavedDocument(doc, undefined, false, 1000),
-        (err: any) => err instanceof LibraryConflictError && err.status === 409,
-      );
+      await assert.rejects(saveSavedDocument(doc, false, 1000), (err: any) => err instanceof LibraryConflictError);
     },
   );
 });
@@ -153,8 +150,8 @@ test('session PATCH transmits If-Match and recognizes 409 conflict', async () =>
     },
     async () => {
       await assert.rejects(
-        patchSavedSession(doc.id, doc.session, doc.opened, undefined, 2000),
-        (err: any) => err instanceof LibraryConflictError && err.status === 409,
+        patchSavedSession(doc.id, doc.session, doc.opened, 2000),
+        (err: any) => err instanceof LibraryConflictError,
       );
     },
   );
@@ -204,21 +201,7 @@ test('IndexedDB pending outbox persists before network save and cleans up after 
     const doc = makeDoc();
     assert(doc.xml.length > 350_000, 'XML must be greater than 350k');
 
-    // 1. putOutboxDocument directly works
-    await putOutboxDocument(doc);
-    const loaded = await getOutboxDocument(doc.id);
-    assert(loaded);
-    assert.equal(loaded.xml, doc.xml);
-    assert.equal(loaded.title, doc.title);
-
-    const all = await listOutboxDocuments();
-    assert.equal(all.length, 1);
-    assert.equal(all[0].id, doc.id);
-
-    await deleteOutboxDocument(doc.id);
-    assert.equal(await getOutboxDocument(doc.id), null);
-
-    // 2. createLibrarySaver integrates with outbox: persists on enqueue, clears on save
+    // createLibrarySaver integrates with outbox: persists on enqueue, clears on save
     let releaseNet!: () => void;
     await withFetch(
       () =>
@@ -378,13 +361,13 @@ test('outbox preserves knownUpdatedAt base version and conflict detection across
 
     // 1. Stage in outbox with baseVersion
     const saver1 = createLibrarySaver(() => {});
-    await saver1.stage(doc, baseVersion);
+    saver1.setKnownVersion(doc.id, baseVersion);
+    await saver1.stage(doc);
 
     // 2. Simulate reload: read outbox entries
-    const entries = await listOutboxDocuments();
+    const entries = await listOutboxEntries();
     assert.equal(entries.length, 1);
 
-    const { getOutboxEntry } = await import('../../src/practice/library');
     const entry = await getOutboxEntry(doc.id);
     assert(entry);
     assert.equal(entry.knownUpdatedAt, baseVersion);
@@ -474,30 +457,21 @@ test('IndexedDB write failure produces explicit outboxError in save state and do
   try {
     const doc = makeDoc();
     const states: any[] = [];
-    let reportedOutboxError: Error | undefined;
 
     await withFetch(
       () => response({ id: doc.id, updatedAt: 2000, xmlBytes: doc.xml.length }),
       async () => {
-        const saver = createLibrarySaver(
-          (state) => states.push(state),
-          (_id, err) => {
-            reportedOutboxError = err;
-          },
-        );
+        const saver = createLibrarySaver((state) => states.push(state));
         saver.enqueue(doc);
         await saver.flush();
 
         // Wait for outbox write attempt to reject
         await new Promise((r) => setTimeout(r, 20));
 
-        assert(reportedOutboxError, 'onOutboxError must be called when IDB fails');
-        assert.match(reportedOutboxError.message, /QuotaExceededError/);
-
         // State must report outboxError
         const stateWithOutboxError = states.find((s) => s.outboxError);
         assert(stateWithOutboxError, 'state must carry outboxError');
-        assert.match(stateWithOutboxError.outboxError, /Offline backup failed/);
+        assert.match(stateWithOutboxError.outboxError, /Offline backup failed \(QuotaExceededError/);
         assert.match(stateWithOutboxError.outboxError, /Export a MusicXML copy/);
       },
     );

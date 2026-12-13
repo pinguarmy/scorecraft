@@ -7,6 +7,7 @@ import os from 'node:os';
 import { zipSync, strToU8 } from 'fflate';
 import { createApp } from '../../server/app';
 import { createAudiverisEngine, inspectRecognitionArchive, type RecognitionEngine } from '../../server/engine';
+import { message } from '../../server/messages';
 const ID = '11111111-1111-4111-8111-111111111111';
 function archive(complete = true) {
   return zipSync({
@@ -31,7 +32,9 @@ async function setup(complete = true) {
       await mkdir(output, { recursive: true });
       const file = path.join(output, 'score.musicxml');
       await writeFile(file, '<score-partwise/>');
-      return { file, warnings: [] };
+      // Like the real engine, a skip-cover recognition says which pages it processed.
+      const skip = options && 'skipFirstPage' in options ? [message('manualSkip', options.pageCount!)] : [];
+      return { file, warnings: skip };
     },
   };
   const instance = await createApp({ root, engine });

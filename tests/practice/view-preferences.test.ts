@@ -6,8 +6,6 @@ import {
   loadDocuments,
   upsertDocument,
   SESSION_KEY,
-  LEGACY_RECENT_KEY,
-  LEGACY_SETTINGS_KEY,
   type PracticeSession,
   type RecentDocument,
   type StorageLike,
@@ -82,23 +80,6 @@ test('old typed sessions and stored v2 sessions receive scroll/enabled defaults 
   assert.equal(loaded.session.followEnabled, true);
   assert.equal(loaded.xml, old.xml);
   assert.equal(loaded.session.position, old.session.position);
-});
-
-test('v1 migration supplies follow defaults and preserves legacy storage and music', async () => {
-  const storage = new MemoryStorage();
-  const recent = JSON.stringify([{ title: 'Legacy', xml: '<score-partwise legacy="yes"/>', source: 'legacy.xml' }]);
-  const settings = JSON.stringify({ tempo: 120, transpose: 2, metronome: true });
-  storage.setItem(LEGACY_RECENT_KEY, recent);
-  storage.setItem(LEGACY_SETTINGS_KEY, settings);
-  const [migrated] = await loadDocuments(storage);
-  assert.equal(migrated.session.followMode, 'scroll');
-  assert.equal(migrated.session.followEnabled, true);
-  assert.equal(migrated.xml, '<score-partwise legacy="yes"/>');
-  assert.equal(migrated.session.tempo, 120);
-  assert.equal(storage.getItem(LEGACY_RECENT_KEY), recent);
-  assert.equal(storage.getItem(LEGACY_SETTINGS_KEY), settings);
-  const [reloaded] = await loadDocuments(storage);
-  assert.deepEqual(reloaded, migrated);
 });
 
 test('only exact page and boolean false override the view defaults', () => {

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { readScore } from '../../src/music';
 import { expect, test } from './helpers/test';
 import type { Page } from './helpers/test';
@@ -84,15 +84,6 @@ test('a score over 8 MiB of UTF-8 is practice-only: no doomed request, no retry,
   expect(text).toMatch(/<step>D<\/step>\s*<octave>4<\/octave>/);
   expect(text).not.toContain('<step>C</step>');
   expect(text).not.toContain('<alter>');
-  await mkdir('evidence/library-size', { recursive: true });
-  await writeFile(
-    'evidence/library-size/over-limit-summary.json',
-    JSON.stringify(
-      { sourceChars: xml.length, sourceUtf8Bytes: Buffer.byteLength(xml), downloadBytes: bytes.length, writes: 0 },
-      null,
-      2,
-    ),
-  );
 
   // The download is a file copy. It never claims or causes a library save.
   await expect(status).toContainText('does not change the library');
@@ -101,10 +92,6 @@ test('a score over 8 MiB of UTF-8 is practice-only: no doomed request, no retry,
   await expect(page.locator('.notice')).not.toContainText(/saved|exported/i);
   expect(writes).toEqual([]);
   expect(await libraryTitles(page)).not.toContain(title);
-  await page.screenshot({
-    path: 'evidence/library-size/over-limit.png',
-    clip: { x: 0, y: 0, width: 1280, height: 560 },
-  });
 });
 
 test('a large score below the byte limit still saves to the library', async ({ page }) => {

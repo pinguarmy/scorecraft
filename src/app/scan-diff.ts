@@ -1,7 +1,7 @@
 import type { Score, ScoreNote } from '../music/types';
 
 /** A note whose pitch differs from the scan result and that could be matched with confidence. */
-export type ScanChange = { note: ScoreNote; scanMidi: number };
+type ScanChange = { note: ScoreNote; scanMidi: number };
 
 export type ScanComparison = {
   /** Pitch differences, in score order. */

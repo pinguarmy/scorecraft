@@ -1,10 +1,8 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Element } from '@xmldom/xmldom';
 import type { ScoreMeasure, ScorePlayback } from './types';
 
-const children = (element: Element, tag?: string): Element[] =>
-  Array.from(element.childNodes).filter((node) => node.nodeType === 1 && (!tag || node.nodeName === tag)) as Element[];
-const all = (element: Element, tag: string): Element[] => Array.from(element.getElementsByTagName(tag));
+import { all, children } from './xml';
 type Marker =
   | { measure: number; kind: 'forward' | 'backward'; times: number }
   | { measure: number; kind: 'start' | 'stop' | 'discontinue'; number: '1' | '2' };

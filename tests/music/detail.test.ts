@@ -6,7 +6,6 @@ import {
   inspectOpenOctaveShifts,
   removeOpenOctaveShiftsXml,
   updateTimeSignatureXml,
-  PLAYBACK_CAPABILITY_SUMMARY,
 } from '../../src/music/index';
 
 const note = (duration: number, extra = '', voice = '1', step = 'C') =>
@@ -37,7 +36,6 @@ test('authored dot/triplet/chord/tie/backup fixture has exact quarter-beat sourc
   assert.ok(notes.slice(2, 5).every((n) => Math.abs(n.duration - 1 / 3) < 1e-10));
   assert.equal(notes[5].beat, 2.5);
   assert.equal(notes[5].duration, 2.5);
-  assert.equal(notes[5].tie, 'merged');
   assert.deepEqual([notes[6].beat, notes[6].duration], [0, 4]);
   assert.equal(result.totalBeats, 8);
   assert.equal(result.tempo, 56);
@@ -83,7 +81,6 @@ test('capability warnings disclose ignored notation and default tempo without gu
     !result.warnings.some((w) => w.includes('sound dynamics')),
     'common pp no longer claims unsupported dynamics',
   );
-  assert.equal(PLAYBACK_CAPABILITY_SUMMARY, 'Basic pitch and rhythm; some performance markings are not played');
   const explicit = await readScore(
     score(
       `<measure>${attrs}<direction><direction-type><dynamics><pp/></dynamics></direction-type><sound dynamics="40" tempo="56"/></direction>${note(12)}</measure>`,

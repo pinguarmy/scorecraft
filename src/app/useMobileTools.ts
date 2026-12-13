@@ -11,8 +11,7 @@ export const isCompactLayout = () => window.matchMedia(COMPACT_QUERY).matches;
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], summary, [tabindex="0"]';
 
-/** The tools target scrolls below practice without expanding any one section. */
-export type ToolsSection = 'practice' | 'tools' | 'review' | 'sound' | 'export';
+export type ToolsSection = 'practice' | 'review';
 
 /** The mobile panel's ID is also used by its trigger's aria-controls attribute. */
 export const TOOLS_PANEL_ID = 'practice-tools';
@@ -71,8 +70,6 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
       });
     const frame = requestAnimationFrame(() => (focusable()[0] ?? panel)?.focus());
     const handleKey = (event: KeyboardEvent) => {
-      // The shortcuts dialog can open over this sheet; only the top modal handles keys.
-      if (event.target instanceof Element && event.target.closest('dialog:modal')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -105,9 +102,8 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
     };
   }, [compactLayout, mobileToolsOpen]);
 
-  /** Open the panel or scroll to the section, and expand its details. */
+  /** Open the panel (narrow screens) or scroll to the section, expanding the review panel if asked. */
   function openTools(section: ToolsSection = 'practice') {
-    const compact = isCompactLayout();
     if (!openRef.current) {
       toolsTriggerRef.current =
         document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -115,28 +111,15 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
           : practiceTriggerRef.current;
     }
     if (section === 'review' && reviewRef.current) reviewRef.current.open = true;
-    if (section === 'sound') {
-      const target = document.querySelector<HTMLDetailsElement>('.sound-settings');
-      if (target) target.open = true;
-    }
-    if (section === 'export') {
-      const target = document.querySelector<HTMLDetailsElement>('.export-settings');
-      if (target) target.open = true;
-    }
-    if (compact) {
+    if (isCompactLayout()) {
       openRef.current = true;
       setMobileToolsOpen(true);
     }
-    const id =
-      section === 'practice' ? 'current-practice' : section === 'tools' ? 'sound-settings' : section + '-settings';
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        // The inspector mounts with the score, so a section requested while the score opens is expanded here.
-        if (section === 'review' || section === 'sound' || section === 'export') {
-          const details = reviewRef.current && section === 'review' ? reviewRef.current : document.getElementById(id);
-          if (details instanceof HTMLDetailsElement) details.open = true;
-        }
-        const target = document.getElementById(id);
+        // The inspector mounts with the score, so the review panel may only exist now.
+        if (section === 'review' && reviewRef.current) reviewRef.current.open = true;
+        const target = section === 'review' ? reviewRef.current : document.getElementById('current-practice');
         if (isCompactLayout()) {
           const panel = toolsRef.current;
           if (panel && target) {
@@ -165,5 +148,3 @@ export function useMobileTools(reviewRef: RefObject<HTMLDetailsElement | null>) 
     openTools,
   };
 }
-
-export type MobileTools = ReturnType<typeof useMobileTools>;

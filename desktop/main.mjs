@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createApp } from '../server/app.js';
 import { createAudiverisEngine } from '../server/engine.js';
 import { prepareDataRoot } from '../server/job-files.js';
+import { message } from '../server/messages.js';
 import { bundledEngineOptions } from './engine-launch.mjs';
 import { nativeMessage } from './native-locale.mjs';
 import { APP_ORIGIN, SCHEME, createProtocolHandler, isAppBlobURL, isAppURL } from './runtime-protocol.mjs';
@@ -54,7 +55,7 @@ function desktopEngine(userData) {
     });
   } catch {
     console.error('[desktop engine probe] bundled engine layout unavailable');
-    const detail = 'The bundled recognition engine is incomplete. Please reinstall ScoreCraft.';
+    const detail = message('desktopIncomplete');
     return {
       health: async () => ({ available: false, name: 'Audiveris', detail }),
       recognize: async () => {

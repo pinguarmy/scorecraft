@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { t } from '../i18n/catalogs/library-ui';
-import { t as sizeText } from '../i18n/catalogs/library-size';
+import { t } from '../i18n/messages';
 import type { Score } from '../music';
 import { downloadScoreBackup } from '../app/useScoreExport';
 
@@ -49,11 +48,11 @@ export function PreviewLeaveDialog({ score, onBackedUp, onStay, onLeave }: Props
             onBackedUp(score.xml);
           }}
         >
-          {sizeText('Download MusicXML backup')}
+          {t('Download MusicXML backup')}
         </button>
         {downloaded && (
           <p role="status">
-            {sizeText('Downloaded {name}. This is a file copy; it does not change the library.', { name: downloaded })}
+            {t('Downloaded {name}. This is a file copy; it does not change the library.', { name: downloaded })}
           </p>
         )}
         <button className="button quiet full-width" onClick={onLeave}>

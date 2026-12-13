@@ -1,12 +1,10 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Score, ScoreMeasure } from './types';
 import { getPlaybackScore } from './playback';
 import { excerptScore } from './excerpt';
 import { renderPianoWav } from './piano-wav';
-import { playbackMidi } from './sounding-pitch';
-import { transposeFifths } from './key-signature';
 import { createTempoClock, pulseQuarterBeats } from './tempo';
-import { INSTRUMENTS, DEFAULT_INSTRUMENT, SUPPORTED_DRUM_NOTES, type InstrumentId } from './instruments';
+import { INSTRUMENTS, DEFAULT_INSTRUMENT, SUPPORTED_DRUM_NOTES, playbackMidi, type InstrumentId } from './instruments';
 
 export type ExportOptions = {
   tempo?: number;
@@ -67,9 +65,14 @@ function midiSignatureEvents(
   return events;
 }
 
+/** The measures an export plays: an excerpt once through, or the whole score with or without repeats. */
+function exportedScore(score: Score, options?: ExportOptions): Score {
+  if (options?.measureRange !== undefined) return excerptScore(score, options.measureRange);
+  return options?.followRepeats !== false ? getPlaybackScore(score) : score;
+}
+
 export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
-  if (options?.measureRange !== undefined) score = excerptScore(score, options.measureRange);
-  else if (options?.followRepeats !== false) score = getPlaybackScore(score);
+  score = exportedScore(score, options);
   const clock = createTempoClock(score, options?.tempo);
 
   const transpose = options?.transpose && Number.isFinite(options.transpose) ? Math.round(options.transpose) : 0;
@@ -114,7 +117,6 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
 
   type PartConfig = {
     part: (typeof score.parts)[number];
-    partIndex: number;
     drums: boolean;
     program: number;
     channel: number;
@@ -132,7 +134,6 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
     const drums = selectedId === 'drums';
     const config: PartConfig = {
       part,
-      partIndex,
       drums,
       program: selected.midiProgram,
       channel: drums ? 9 : 0,
@@ -165,7 +166,7 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
     if (!isMuted) trackBytes.push(0x00, 0xc0 | channel, program);
     const events: MidiEvent[] = [];
 
-    if (!isMuted && Array.isArray(part.notes)) {
+    if (!isMuted) {
       type NoteSpan = {
         startTick: number;
         endTick: number;
@@ -181,11 +182,9 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
         }
 
         const percussion = note.percussion;
-        const drumKey = percussion ?? note.midi;
-        if (drums && (percussion === undefined || !(SUPPORTED_DRUM_NOTES as readonly number[]).includes(drumKey)))
+        if (drums && (percussion === undefined || !(SUPPORTED_DRUM_NOTES as readonly number[]).includes(percussion)))
           continue;
-        const noteChannel = drums ? 9 : channel;
-        const clampedMidi = drums ? drumKey : playbackMidi(note, transpose);
+        const pitch = drums ? percussion! : playbackMidi(note, transpose);
         const velocity = Math.max(0, Math.min(127, Math.round(Number.isFinite(note.velocity) ? note.velocity : 84)));
         if (velocity === 0) continue; // Do not emit a zero-velocity Note On that could stop a sounding same-pitch note.
         const startTick = Math.max(0, Math.round(note.beat * TICKS_PER_BEAT));
@@ -195,8 +194,8 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
         noteSpans.push({
           startTick,
           endTick,
-          channel: noteChannel,
-          pitch: clampedMidi,
+          channel,
+          pitch,
           velocity,
         });
       }
@@ -265,7 +264,7 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
       lastTick = ev.tick;
     }
 
-    const endDelta = Math.max(0, Math.max(lastTick, totalScoreTicks) - lastTick);
+    const endDelta = Math.max(0, totalScoreTicks - lastTick);
     trackBytes.push(...writeVarLen(endDelta), 0xff, 0x2f, 0x00);
 
     partTracks.push(trackBytes);
@@ -296,7 +295,14 @@ export function exportMidi(score: Score, options?: ExportOptions): Uint8Array {
 }
 
 export async function scoreToWav(score: Score, options?: ExportOptions): Promise<Uint8Array> {
-  if (options?.measureRange !== undefined) score = excerptScore(score, options.measureRange);
-  else if (options?.followRepeats !== false) score = getPlaybackScore(score);
-  return renderPianoWav(score, options);
+  return renderPianoWav(exportedScore(score, options), options);
+}
+
+/** Practice transpose specifies semitones, not a diatonic interval. Use the same
+ * enharmonic spelling in MIDI and MusicXML exports. Moving by one semitone
+ * advances seven steps around the circle of fifths, modulo twelve. */
+export function transposeFifths(fifths: number, semitones: number): number {
+  if (semitones % 12 === 0) return fifths;
+  const fifthsFromDFlat = fifths + (semitones % 12) * 7 + 5;
+  return (((fifthsFromDFlat % 12) + 12) % 12) - 5;
 }

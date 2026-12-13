@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import { getLocale } from '../i18n/runtime';
 
 /** Ask the local service for status and error messages in the current UI language. */
@@ -9,7 +9,6 @@ export function apiFetch(input: string, init?: RequestInit) {
 }
 
 export type Health = {
-  ok: boolean;
   engine: { available: boolean; name: string; version?: string; detail?: string };
   limits: { maxUploadBytes: number };
 };
@@ -21,8 +20,6 @@ export type ScanResult = {
   status: string;
   message?: string;
   warnings?: string[];
-  resultUrl?: string;
-  skippedPages?: number[];
 };
 
 export type ScanJob = {
@@ -32,7 +29,6 @@ export type ScanJob = {
   originalName?: string;
   message?: string;
   originalUrl?: string;
-  resultUrl?: string;
   pageRange?: PdfPageRange;
   pageCount?: number;
 };
@@ -43,20 +39,6 @@ export type ScanJobList = { jobs: ScanJob[]; retentionDays: number };
 
 /** Only UUIDs are valid job identifiers. */
 export const validJobId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-
-/** Keep the server's explanation, or fall back to the HTTP status. */
-export async function responseError(response: Response) {
-  try {
-    const body = await response.json();
-    return typeof body.error === 'string'
-      ? body.error
-      : typeof body.message === 'string'
-        ? body.message
-        : t('Request failed (HTTP {status}).', { status: response.status });
-  } catch {
-    return t('Request failed (HTTP {status}).', { status: response.status });
-  }
-}
 
 /** Preserve both the HTTP status and the explanation. */
 export class ApiError extends Error {
@@ -69,8 +51,14 @@ export class ApiError extends Error {
   }
 }
 
+/** Keep the server's explanation, or fall back to the HTTP status. */
 async function failed(response: Response) {
-  return new ApiError(await responseError(response), response.status);
+  const body = await response.json().catch(() => null);
+  const message =
+    typeof body?.message === 'string'
+      ? body.message
+      : t('Request failed (HTTP {status}).', { status: response.status });
+  return new ApiError(message, response.status);
 }
 
 const jobPath = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
@@ -87,16 +75,10 @@ export async function fetchHealth(): Promise<Health> {
   return data;
 }
 
-/** Show up to 100 valid jobs. Assume seven days if the service omits retention. */
 export async function listScanJobs(): Promise<ScanJobList> {
   const res = await apiFetch('/api/jobs');
   if (!res.ok) throw await failed(res);
-  const data = (await res.json()) as ScanJobList;
-  if (!Array.isArray(data.jobs)) throw new Error(t('Invalid scan list.'));
-  return {
-    jobs: data.jobs.filter((job) => typeof job.id === 'string' && validJobId(job.id)).slice(0, 100),
-    retentionDays: Number.isFinite(data.retentionDays) ? data.retentionDays : 7,
-  };
+  return (await res.json()) as ScanJobList;
 }
 
 export async function getScanJob(id: string, signal?: AbortSignal): Promise<ScanResult> {
@@ -117,13 +99,10 @@ export async function deleteScanJob(id: string): Promise<void> {
   if (!res.ok) throw await failed(res);
 }
 
-export type JobScore = { data: ArrayBuffer; contentType: string };
-
-export async function fetchJobScore(id: string, signal?: AbortSignal): Promise<JobScore> {
+export async function fetchJobScore(id: string, signal?: AbortSignal): Promise<ArrayBuffer> {
   const response = await apiFetch(`${jobPath(id)}/score`, { signal });
   if (!response.ok) throw await failed(response);
-  const contentType = response.headers.get('content-type') || '';
-  return { data: await response.arrayBuffer(), contentType };
+  return response.arrayBuffer();
 }
 
 export type OriginalProbe = { ok: false } | { ok: true; contentType: string };

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { RecentDocument } from '../../src/practice/session';
 import { expect, test, type Page } from './helpers/test';
-import { createAuthoredScoreXml, ensureMeasureControls, openTempoPresets } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureRangeFields, openTempoPresets } from './helpers/workspace';
 
 const key = 'scorecraft.last-open.v1';
 
@@ -62,10 +62,10 @@ test('resumes the last opened score, not the newest score, with saved context an
   await expect(page.locator('.saved-document-list li').filter({ hasText: title }).first()).toContainText(sources[1]);
   await last.getByRole('button').click();
   await expect(page.locator('.score-heading')).toContainText('Mara Reed');
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByLabel('Loop start measure', { exact: true }).fill('9');
   await page.getByLabel('Loop end measure', { exact: true }).fill('12');
-  await button('Loop these measures').click();
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 9–12');
   await openTempoPresets(page);
   await button('Slow to 75% of base tempo').click();
   await expect

@@ -1,20 +1,21 @@
 import { test, expect } from './helpers/test';
-import { ensureMeasureControls } from './helpers/workspace';
+import { ensureRangeFields } from './helpers/workspace';
 
 test('keyboard and slider seeks pause outside an armed loop without leaving it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.getByText('Saved to local library', { exact: true })).toBeVisible();
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
 
   const play = page.getByRole('button', { name: 'Play', exact: true });
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
-  const loop = page.getByRole('button', { name: 'Loop these measures' });
+  // Typing the range turns the loop on; the passage bar reports it.
+  const loop = page.locator('.passage-status');
   const slider = page.getByRole('slider', { name: 'Playback position' });
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('30');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
-  await loop.click();
+  await expect(loop).toHaveText('Loop: measures 3–4');
   await expect(slider).toHaveValue('8');
 
   async function jump(key: 'ArrowLeft' | 'ArrowRight') {
@@ -34,7 +35,7 @@ test('keyboard and slider seeks pause outside an armed loop without leaving it',
   await jump('ArrowLeft');
   await expect(play).toBeVisible();
   await expect(slider).toHaveValue('4');
-  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  await expect(loop).toHaveText('Loop: measures 3–4');
 
   await playFromLoopStart();
   await jump('ArrowRight');
@@ -44,7 +45,7 @@ test('keyboard and slider seeks pause outside an armed loop without leaving it',
   await jump('ArrowRight');
   await expect(play).toBeVisible();
   await expect(slider).toHaveValue('16');
-  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  await expect(loop).toHaveText('Loop: measures 3–4');
 
   await playFromLoopStart();
   await slider.scrollIntoViewIfNeeded();
@@ -71,5 +72,5 @@ test('keyboard and slider seeks pause outside an armed loop without leaving it',
   await page.getByRole('button', { name: 'Stop and return to the beginning' }).click();
   await expect(play).toBeVisible();
   await expect(slider).toHaveValue('0');
-  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  await expect(loop).toHaveText('Loop: measures 3–4');
 });

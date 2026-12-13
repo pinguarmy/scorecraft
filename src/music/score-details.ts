@@ -1,22 +1,9 @@
-import { t } from '../i18n/catalogs/music';
-import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';
+import { t } from '../i18n/messages';
+import { XMLSerializer, type Element } from '@xmldom/xmldom';
+import { children, parseXml } from './xml';
 
-const children = (element: Element, tag?: string): Element[] =>
-  Array.from(element.childNodes).filter((node) => node.nodeType === 1 && (!tag || node.nodeName === tag)) as Element[];
 function documentForEdit(xml: string) {
-  if (!xml.trim() || xml.length > 20 * 1024 * 1024)
-    throw new Error(t('The score is empty or exceeds the 20 MB limit.'));
-  if (/<!ENTITY\b/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml))
-    throw new Error(t('XML with custom entities is not supported.'));
-  let doc: Document;
-  try {
-    doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(
-      xml.replace(/<!DOCTYPE[^>]*>/gi, ''),
-      'application/xml',
-    );
-  } catch {
-    throw new Error(t('Invalid MusicXML. Check that the file is complete.'));
-  }
+  const doc = parseXml(xml);
   const root = doc.documentElement;
   if (!root || root.tagName !== 'score-partwise')
     throw new Error(t('Only complete, valid score-partwise MusicXML is supported.'));

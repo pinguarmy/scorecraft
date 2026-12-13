@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { LibraryItem } from './library-items';
 
 /** Below this many scores the plain list is easier to scan than a search box. */
-export const SEARCH_THRESHOLD = 8;
+const SEARCH_THRESHOLD = 8;
 
 const fold = (value: string) =>
   value

@@ -7,7 +7,6 @@ export default tseslint.config(
   {
     ignores: [
       'dist',
-      'desktop-build',
       'desktop-release',
       '.desktop-stage',
       'node_modules',

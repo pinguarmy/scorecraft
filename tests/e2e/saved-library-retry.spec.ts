@@ -1,5 +1,4 @@
 import { test, expect } from './helpers/test';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { ensureNoteCorrection, ensureReviewDetails, ensureSampleScores } from './helpers/workspace';
 
 const originalXml = (title: string) =>
@@ -17,10 +16,8 @@ test('failed correction remains available after switching scores and retry write
   };
   await importOriginal(title);
   await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
-  let failedWrites = 0;
   await page.route('**/api/library/**', async (route) => {
     if (['PUT', 'PATCH'].includes(route.request().method())) {
-      failedWrites++;
       await route.fulfill({
         status: 507,
         contentType: 'application/json',
@@ -51,24 +48,6 @@ test('failed correction remains available after switching scores and retry write
   await page.reload();
   await page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('69');
-  await mkdir('evidence/v0.6.4', { recursive: true });
-  await writeFile(
-    'evidence/v0.6.4/pending-switch-retry-summary.json',
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        authoredOnly: true,
-        failureInjectedWithRoute: true,
-        failedWrites,
-        failedLatestPitchRetainedAcrossScoreSwitch: true,
-        latestTempo: saved.session.tempo,
-        explicitRetryVerifiedRealFileReadback: true,
-        reloadRestored: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('a large score stays in the library after its first save fails, and retry saves the full XML', async ({

@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readScore } from '../../src/music/index';
 import { zipSync, strToU8 } from 'fflate';
@@ -8,12 +8,14 @@ import {
   ensureNoteCorrection,
   ensureExportDetails,
   ensureScoreOptions,
-  ensureMeasureControls,
+  ensureRangeFields,
   ensurePlaybackOptions,
 } from './helpers/workspace';
 
 // Cross-module acceptance only. Music and HTTP unit behavior belong to their owners.
-test('real notation, digital audio, practice controls, correction, exports and local persistence', async ({ page }) => {
+test('real notation, digital audio, practice controls, correction, exports and local persistence', async ({
+  page,
+}, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
@@ -33,10 +35,6 @@ test('real notation, digital audio, practice controls, correction, exports and l
   await expect
     .poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms()), { timeout: 8000 })
     .toBeGreaterThan(0.001);
-  const digitalAudio = await page.evaluate(() => ({
-    rms: (window as any).__scorecraftAudioRms(),
-    oscillatorStarts: (window as any).__scorecraftAudio.oscillatorStarts,
-  }));
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('72');
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('72');
@@ -51,11 +49,11 @@ test('real notation, digital audio, practice controls, correction, exports and l
   );
   await page.getByRole('button', { name: /Metronome/ }).click();
   await expect(page.getByRole('button', { name: /Metronome/ })).toHaveAttribute('aria-pressed', 'true');
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toBeVisible();
+  await expect(page.locator('.practice-state')).toContainText('Loop measures 2 to 3');
   await page.getByRole('button', { name: 'Stop and return to the beginning' }).click();
   // Correct a specific note, then undo once and reapply, inspecting real XML on export.
   await ensureReviewDetails(page);
@@ -73,14 +71,12 @@ test('real notation, digital audio, practice controls, correction, exports and l
   await select.selectOption(firstId!);
   await page.locator('#correct-pitch').selectOption(String(originalMidi + 2));
   await page.getByRole('button', { name: 'Apply pitch correction' }).click();
-  await mkdir('evidence/browser-exports', { recursive: true });
-  const exports: { filename: string; bytes: number; header: string }[] = [];
   for (const format of ['MusicXML', 'MIDI', 'WAV']) {
     await ensureExportDetails(page);
     const pending = page.waitForEvent('download');
     await page.getByRole('button', { name: new RegExp(`^${format}`) }).click();
     const download = await pending;
-    const destination = path.join('evidence/browser-exports', download.suggestedFilename());
+    const destination = testInfo.outputPath(download.suggestedFilename());
     await download.saveAs(destination);
     const bytes = await readFile(destination);
     expect(bytes.length).toBeGreaterThan(30);
@@ -93,12 +89,11 @@ test('real notation, digital audio, practice controls, correction, exports and l
         originalMidi + 3,
       );
     }
-    exports.push({ filename: destination, bytes: bytes.length, header: bytes.subarray(0, 12).toString() });
   }
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await page.getByRole('button', { name: 'End loop', exact: true }).click();
+  await expect(page.locator('.practice-state')).toContainText('Full score');
   await page.getByRole('button', { name: 'Next measure', exact: true }).click();
-  await expect(page.locator('.paper-footer')).toContainText('Measure 2 of 8');
-  await page.screenshot({ path: 'evidence/desktop.png', fullPage: true });
+  await expect(page.locator('.timeline-labels')).toContainText('Measure 02 / 08');
   await page.reload();
   const demoBtn = page.locator(`.saved-document-list li[data-document-id="${demoId}"] button`);
   await expect(demoBtn).toBeVisible();
@@ -134,21 +129,12 @@ test('real notation, digital audio, practice controls, correction, exports and l
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.locator('.score-heading h2')).toHaveText(/First Light/);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: 'evidence/mobile.png', fullPage: true });
   const overflow = await page.evaluate(() => ({
     viewport: window.innerWidth,
     content: document.documentElement.scrollWidth,
   }));
   expect(overflow.content).toBeLessThanOrEqual(overflow.viewport + 2);
   expect(errors).toEqual([]);
-  await writeFile(
-    'evidence/browser-summary.json',
-    JSON.stringify(
-      { testedAt: new Date().toISOString(), digitalAudio, exports, mobile: overflow, pageErrors: errors },
-      null,
-      2,
-    ),
-  );
 });
 
 test('imports both MusicXML and compressed MXL without an OMR engine', async ({ page }) => {
@@ -201,5 +187,4 @@ test('a genuine PDF upload completes through the visible OMR workflow', async ({
   await expect(page.locator('.score-source')).toBeVisible();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Scan results are ready.' })).toBeVisible();
-  await page.screenshot({ path: 'evidence/recognized-pdf-desktop.png', fullPage: true });
 });
