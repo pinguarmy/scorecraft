@@ -1,9 +1,8 @@
 import { test, expect, type Page } from './helpers/test';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ensureSoundDetails, ensureExportDetails, ensureMeasureControls } from './helpers/workspace';
 
-const output = 'evidence/v0.6';
 const right = 'Instrument for Piano · Right hand';
 const left = 'Instrument for Piano · Left hand';
 const observed = (page: Page) =>
@@ -46,8 +45,9 @@ async function download(page: Page, kind: 'MIDI' | 'WAV', filename: string) {
   const waiting = page.waitForEvent('download');
   await page.getByRole('button', { name: new RegExp(`^${kind}`) }).click();
   const result = await waiting;
-  await result.saveAs(`${output}/${filename}`);
-  return readFile(`${output}/${filename}`);
+  const destination = test.info().outputPath(filename);
+  await result.saveAs(destination);
+  return readFile(destination);
 }
 function midiEvents(bytes: Buffer) {
   expect(bytes.subarray(0, 4).toString()).toBe('MThd');
@@ -104,24 +104,17 @@ function wavInfo(bytes: Buffer) {
   const channels = bytes.readUInt16LE(22);
   const sampleRate = bytes.readUInt32LE(24);
   let sum = 0;
-  let peak = 0;
   for (let index = 44; index + 1 < bytes.length; index += 2) {
     const value = bytes.readInt16LE(index) / 32768;
     sum += value * value;
-    peak = Math.max(peak, Math.abs(value));
   }
   return {
     channels,
     sampleRate,
     seconds: bytes.readUInt32LE(40) / 2 / channels / sampleRate,
     rms: Math.sqrt(sum / ((bytes.length - 44) / 2)),
-    peak,
-    bytes: bytes.length,
   };
 }
-test.beforeAll(async () => {
-  await mkdir(output, { recursive: true });
-});
 
 test('two independently selected recorded instruments play together and export matching MIDI programs', async ({
   page,
@@ -178,23 +171,6 @@ test('two independently selected recorded instruments play together and export m
   await expect(page.getByLabel(right, { exact: true })).toHaveValue('guitar-acoustic');
   await expect(page.getByLabel(left, { exact: true })).toHaveValue('bass-electric');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await writeFile(
-    `${output}/guitar-bass-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        localSamplePaths: [...new Set(sampleRequests)],
-        external,
-        simultaneousVoices: onsets.slice(0, 2),
-        midi,
-        wav,
-        restoredPerDocument: true,
-        subjectiveListening: 'not claimed; recording sources and digital output checked',
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('explicit synth selection pauses at the current position, produces oscillators and never changes the other part', async ({
@@ -227,20 +203,6 @@ test('explicit synth selection pauses at the current position, produces oscillat
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const midi = midiEvents(await download(page, 'MIDI', 'synth-strings.mid'));
   expect(midi.programs.map((event) => event.program)).toEqual(expect.arrayContaining([89, 40]));
-  await writeFile(
-    `${output}/synth-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        heldPosition: held,
-        explicitSynthAndSampleSources: after,
-        midiPrograms: midi.programs,
-        preservedOtherPart: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('selected recording failure is visible, retries without fallback and slow loading can be cancelled', async ({
@@ -282,20 +244,6 @@ test('selected recording failure is visible, retries without fallback and slow l
   await loaded;
   expect(await observed(page)).toEqual([]);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await writeFile(
-    `${output}/instrument-errors-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        selectedRecordingFailureVisible: true,
-        noFallbackOrPartialSynthStart: true,
-        retrySucceeded: true,
-        cancelledLoadNeverStartedVoices: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 const percussionXml = `<?xml version="1.0"?><score-partwise version="4.0"><work><work-title>Original percussion check</work-title></work><part-list><score-part id="G"><part-name>Guitar</part-name><score-instrument id="G-I"><instrument-name>Guitar</instrument-name></score-instrument><midi-instrument id="G-I"><midi-channel>1</midi-channel><midi-program>25</midi-program></midi-instrument></score-part><score-part id="D"><part-name>Drums</part-name><score-instrument id="D-K"><instrument-name>Kick</instrument-name></score-instrument><score-instrument id="D-S"><instrument-name>Snare</instrument-name></score-instrument><score-instrument id="D-H"><instrument-name>Hat</instrument-name></score-instrument><midi-instrument id="D-K"><midi-channel>10</midi-channel><midi-unpitched>37</midi-unpitched></midi-instrument><midi-instrument id="D-S"><midi-channel>10</midi-channel><midi-unpitched>39</midi-unpitched></midi-instrument><midi-instrument id="D-H"><midi-channel>10</midi-channel><midi-unpitched>43</midi-unpitched></midi-instrument></score-part></part-list><part id="G"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part><part id="D"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>percussion</sign></clef></attributes><note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>1</duration><instrument id="D-K"/><type>quarter</type></note><note><unpitched><display-step>C</display-step><display-octave>5</display-octave></unpitched><duration>1</duration><instrument id="D-S"/><type>quarter</type></note><note><unpitched><display-step>G</display-step><display-octave>5</display-octave></unpitched><duration>1</duration><instrument id="D-H"/><type>quarter</type></note><note><rest/><duration>1</duration><type>quarter</type></note></measure></part></score-partwise>`;
@@ -332,20 +280,4 @@ test('authored GM kick snare and hat mix with sampled guitar and export on percu
   const sources = await observed(page);
   expect(sources.some((event) => event.type === 'sample')).toBeTruthy();
   expect(sources.some((event) => event.type === 'sine')).toBeTruthy();
-  await writeFile(
-    `${output}/drums-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        originalFixture: true,
-        explicitGmNotes: [36, 38, 42],
-        melodicDrumOptionDisabled: true,
-        midi,
-        wav,
-        hasSampleAndElectronicDrumSources: true,
-      },
-      null,
-      2,
-    ),
-  );
 });

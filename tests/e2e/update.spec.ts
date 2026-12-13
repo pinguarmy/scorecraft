@@ -1,8 +1,7 @@
 import { test, expect, type Page } from './helpers/test';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readScore } from '../../src/music/index';
-import { getPlaybackScore } from '../../src/music/playback';
 import {
   ensureExportDetails,
   ensureReviewDetails,
@@ -12,7 +11,6 @@ import {
   ensurePlaybackOptions,
 } from './helpers/workspace';
 
-const evidence = 'evidence/v0.2';
 async function importXml(page: Page, xml: string, filename: string) {
   await page
     .getByLabel('Import score file')
@@ -34,11 +32,9 @@ async function seekBySlider(page: Page, beat: number) {
   await expect(slider).toHaveValue(String(beat));
 }
 
-test.beforeAll(async () => {
-  await mkdir(evidence, { recursive: true });
-});
-
-test('two same-title scores retain separate practice positions, settings and corrected titles', async ({ page }) => {
+test('two same-title scores retain separate practice positions, settings and corrected titles', async ({
+  page,
+}, testInfo) => {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
   const xmlA = (await readFile('public/samples/first-light.musicxml', 'utf8')).replace(
@@ -125,13 +121,13 @@ test('two same-title scores retain separate practice positions, settings and cor
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: /^MusicXML/ }).click();
   const metadataDownload = await pending;
-  await metadataDownload.saveAs(`${evidence}/renamed.musicxml`);
-  const renamed = await readScore(await readFile(`${evidence}/renamed.musicxml`));
+  const renamedPath = testInfo.outputPath('renamed.musicxml');
+  await metadataDownload.saveAs(renamedPath);
+  const renamed = await readScore(await readFile(renamedPath));
   expect(renamed.title).toBe('初光 · 我的练习版');
   expect(renamed.composer).toBe('本地校订');
   await expect(scoreA).toHaveCount(1);
   await expect(scoreB).toHaveCount(1);
-  await page.screenshot({ path: `${evidence}/sessions.png`, fullPage: true });
   await page.locator('.library-management > summary').click();
   await page.getByRole('button', { name: 'Clear local history', exact: true }).click();
   await expect
@@ -150,25 +146,11 @@ test('two same-title scores retain separate practice positions, settings and cor
     .toBe(0);
   await expect(scoreA).toHaveCount(1);
   await expect(scoreB).toHaveCount(1);
-  await writeFile(
-    `${evidence}/session-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        distinctSameTitleDocuments: 2,
-        scoreA: { tempo: 76, transpose: 1, sourceBeat: 9, leftMuted: true, loop: [3, 4] },
-        scoreB: { tempo: 112, transpose: 0, sourceBeat: 17 },
-        restoredActualAudio: true,
-        metadataExportVerified: true,
-        clearedHistoryDoesNotReappear: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
-test('written repeat jumps the actual source cursor and exports follow the selected order', async ({ page }) => {
+test('written repeat jumps the actual source cursor and exports follow the selected order', async ({
+  page,
+}, testInfo) => {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
   const xml = (await readFile('public/samples/repeat-study.musicxml', 'utf8')).replace(
@@ -177,7 +159,6 @@ test('written repeat jumps the actual source cursor and exports follow the selec
   );
   const original = await readScore(xml);
   expect(original.playback?.expanded).toBeTruthy();
-  const expanded = getPlaybackScore(original);
   await importXml(page, xml, 'repeat-study.musicxml');
   await ensureMeasureControls(page);
   const follow = page.getByRole('button', { name: 'Follow written repeats', exact: true });
@@ -214,7 +195,7 @@ test('written repeat jumps the actual source cursor and exports follow the selec
     const pending = page.waitForEvent('download');
     await page.getByRole('button', { name: /^WAV/ }).click();
     const download = await pending;
-    const filename = `${evidence}/repeat-${repeats ? 'written' : 'straight'}.wav`;
+    const filename = testInfo.outputPath(`repeat-${repeats ? 'written' : 'straight'}.wav`);
     await download.saveAs(filename);
     const wave = await readFile(filename);
     waveLengths.push(wave.readUInt32LE(40));
@@ -233,22 +214,6 @@ test('written repeat jumps the actual source cursor and exports follow the selec
     )
     .toBeTruthy();
   expect(straight.every((beat, i) => i === 0 || beat + 0.2 >= straight[i - 1])).toBeTruthy();
-  await page.screenshot({ path: `${evidence}/repeat.png`, fullPage: true });
-  await writeFile(
-    `${evidence}/repeat-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        sourceBeats: original.totalBeats,
-        writtenBeats: expanded.totalBeats,
-        repeatSourcePositions: positions,
-        straightPositions: straight,
-        wavDataBytes: { written: waveLengths[0], straight: waveLengths[1] },
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 // New genuine scan only; never delete pre-existing user jobs during acceptance.
@@ -311,7 +276,6 @@ test('one new real scan reopens its original without rescanning and deletes only
       .poll(() => original.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
       .toBeTruthy();
     expect(recognizeRequests).toBe(1);
-    await page.screenshot({ path: `${evidence}/scan-library.png`, fullPage: true });
     await row.getByRole('button', { name: /Delete scan/ }).click();
     await page.getByRole('button', { name: /Confirm scan deletion/ }).click();
     await expect(row).toHaveCount(0);
@@ -322,32 +286,13 @@ test('one new real scan reopens its original without rescanning and deletes only
     // Corrected/loaded XML remains usable in this page even though raw scan files were removed.
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
     await page.reload();
-    await page
-      .locator('.saved-document-list button, .recent-list button')
-      .filter({ hasText: '扫描校正版 · 保留' })
-      .click();
+    await page.locator('.saved-document-list button').filter({ hasText: '扫描校正版 · 保留' }).click();
     await expect(page.locator('.score-heading h2')).toHaveText('扫描校正版 · 保留');
     await expect(page.locator('.original-preview')).toHaveCount(0);
     await ensureReviewDetails(page);
     await ensureNoteCorrection(page);
     await page.locator('#note-select').selectOption({ index: 1 });
     await expect(page.locator('#correct-pitch')).toHaveValue(String(recognizedMidi + 1));
-    await writeFile(
-      `${evidence}/scan-library-summary.json`,
-      JSON.stringify(
-        {
-          testedAt: new Date().toISOString(),
-          newJobId: newId,
-          genuineRecognitionRequests: recognizeRequests,
-          reopenedOriginal: true,
-          originalAndResultReturn404AfterDelete: true,
-          preservedExistingJobs: existing.size,
-          retainedCorrectedXmlAfterReload: true,
-        },
-        null,
-        2,
-      ),
-    );
   } finally {
     if (newId && !existing.has(newId)) {
       const current = await request.get(`/api/jobs/${newId}`);

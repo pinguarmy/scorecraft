@@ -1,23 +1,19 @@
 import { test, expect } from './helpers/test';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ensureExportDetails, ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
 
-const out = 'evidence/v0.4';
 async function prepare(page: any) {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await page.goto('/');
   await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
 }
-test.beforeAll(async () => {
-  await mkdir(out, { recursive: true });
-});
 
 test('live playback and downloaded WAV use local stereo piano recordings, never triangle notes', async ({
   page,
   baseURL,
-}) => {
+}, testInfo) => {
   const remote: string[] = [];
   const sampleRequests: string[] = [];
   const appOrigin = new URL(baseURL ?? 'http://127.0.0.1:4381').origin;
@@ -37,10 +33,7 @@ test('live playback and downloaded WAV use local stereo piano recordings, never 
     )
     .toBeGreaterThan(0);
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
-  const live = await page.evaluate(() => ({
-    events: (window as any).__scorecraftAudio.events,
-    rms: (window as any).__scorecraftAudioRms(),
-  }));
+  const live = await page.evaluate(() => ({ events: (window as any).__scorecraftAudio.events }));
   expect(live.events.some((e: any) => e.type === 'triangle' || e.type === 'sine')).toBeFalsy();
   expect(
     live.events.filter((e: any) => e.type === 'sample').every((e: any) => e.channels === 2 && e.duration > 1),
@@ -54,8 +47,9 @@ test('live playback and downloaded WAV use local stereo piano recordings, never 
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: /^WAV/ }).click();
   const downloaded = await pending;
-  await downloaded.saveAs(`${out}/piano-excerpt.wav`);
-  const wav = await readFile(`${out}/piano-excerpt.wav`);
+  const saved = testInfo.outputPath('piano-excerpt.wav');
+  await downloaded.saveAs(saved);
+  const wav = await readFile(saved);
   expect(wav.subarray(0, 4).toString()).toBe('RIFF');
   const channels = wav.readUInt16LE(22);
   const rate = wav.readUInt32LE(24);
@@ -82,27 +76,6 @@ test('live playback and downloaded WAV use local stereo piano recordings, never 
   expect(offline.every((e: any) => e.type === 'sample')).toBeTruthy();
   expect(new Set(sampleRequests).size).toBe(30);
   expect(remote).toEqual([]);
-  await page.screenshot({
-    path: `${out}/piano-workspace.png`,
-    fullPage: true,
-    style: '.skip-link{visibility:hidden!important}',
-  });
-  await writeFile(
-    `${out}/piano-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        sampleFiles: new Set(sampleRequests).size,
-        remoteRequests: remote,
-        live,
-        wav: { channels, rate, seconds, rms, peak, stereoDifference, bytes: wav.length },
-        offlineSampleSources: offline.length,
-        physicalSpeakerListening: 'not measured; actual recorded sample provenance and digital output verified',
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('sample failure is visible and retry works, cancelling slow load never starts music', async ({ page }) => {
@@ -147,20 +120,6 @@ test('sample failure is visible and retry works, cancelling slow load never star
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20000 });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await writeFile(
-    `${out}/sample-errors-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        failedLoadVisible: true,
-        retryStartsRecordedPiano: true,
-        cancelledLoadHasNoLateStart: true,
-        noOscillatorFallback: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('count-in remains clicks only, followed by sample sources and correct notation cursor', async ({ page }) => {
@@ -195,19 +154,6 @@ test('count-in remains clicks only, followed by sample sources and correct notat
   expect(sampleDelay).toBeGreaterThanOrEqual(1 - 1e-7);
   expect(events.some((event) => event.type === 'triangle')).toBeFalsy();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await writeFile(
-    `${out}/sample-count-in-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        countClicks: clicks.length,
-        sampleDelay,
-        noTriangle: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 type CountInStall = { start: number; end: number; rms: number };

@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { ensurePlaybackOptions } from './helpers/workspace';
 
 test('legacy recent scores migrate without erasing source data and failed imports keep the current context', async ({
@@ -53,19 +53,4 @@ test('legacy recent scores migrate without erasing source data and failed import
   await expect(migratedBtn).toBeVisible();
   await migratedBtn.click();
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('68');
-  await mkdir('evidence/v0.2', { recursive: true });
-  await writeFile(
-    'evidence/v0.2/migration-summary.json',
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        validLegacyMigrated: 1,
-        malformedLegacyIgnored: 1,
-        originalV1Preserved: true,
-        invalidImageDoesNotReplaceCurrentScoreOrOriginal: true,
-      },
-      null,
-      2,
-    ),
-  );
 });

@@ -1,5 +1,4 @@
 import { test, expect, type Page } from './helpers/test';
-import { mkdir, writeFile } from 'node:fs/promises';
 import {
   ensureMeasureControls,
   ensurePlaybackOptions,
@@ -7,7 +6,6 @@ import {
   ensureScoreOptions,
   openTempoPresets,
 } from './helpers/workspace';
-const out = 'evidence/v0.6.2';
 async function demo(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: /Try a sample score/ }).click();
@@ -15,9 +13,6 @@ async function demo(page: Page) {
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
   await expect(page.locator('.job-status')).toHaveCount(0);
 }
-test.beforeAll(async () => {
-  await mkdir(out, { recursive: true });
-});
 
 test('active listening and loop settings stay visible with a safe silence recovery', async ({ page }) => {
   await demo(page);
@@ -47,7 +42,6 @@ test('active listening and loop settings stay visible with a safe silence recove
   await expect(exports).not.toContainText('will contain no notes');
   await expect(page.getByRole('button', { name: 'Unmute Piano · Right hand', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Unmute Piano · Left hand', exact: true })).toHaveCount(0);
-  await page.screenshot({ path: `${out}/desktop.png`, fullPage: false });
 });
 
 test('precise jump and relative speed controls preserve source position and listening choice', async ({ page }) => {
@@ -153,7 +147,6 @@ test('phone opens at the score, retains the single dock and can return to the li
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     .toBe(true);
-  await page.screenshot({ path: `${out}/mobile.png`, fullPage: false });
   const library = page.getByRole('button', { name: 'My scores and import', exact: true });
   await expect(library).toHaveAttribute('aria-expanded', 'false');
   await library.press('Enter');
@@ -167,21 +160,6 @@ test('phone opens at the score, retains the single dock and can return to the li
     await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
   });
   await expect(importButton).toBeInViewport({ ratio: 1 });
-  await writeFile(
-    `${out}/ux-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        phoneWidth: 390,
-        singlePlaybackDock: true,
-        scoreFirstAfterImport: true,
-        returnToLibrary: true,
-        noHorizontalOverflow: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('tablet score action expands the library and focuses Import', async ({ page }) => {

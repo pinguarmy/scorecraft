@@ -1,5 +1,4 @@
 import { test, expect } from './helpers/test';
-import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
 
@@ -56,18 +55,4 @@ test('solo, silence, metronome and loop boundaries affect real playback', async 
     .toBeGreaterThanOrEqual(2);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   expect(positions.every((value) => value >= 4 && value < 8.2)).toBeTruthy();
-  await writeFile(
-    'evidence/practice-audio-summary.json',
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        silentRms,
-        metronomeProducesDigitalOutput: true,
-        soloProducesDigitalOutput: true,
-        loop: { startBeat: 4, endBeat: 8, wraps, observedPositions: positions },
-      },
-      null,
-      2,
-    ),
-  );
 });

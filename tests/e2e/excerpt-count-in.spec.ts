@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './helpers/test';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readScore } from '../../src/music/index';
 import {
@@ -10,7 +10,6 @@ import {
   ensureSoundDetails,
 } from './helpers/workspace';
 
-const out = process.env.SCORECRAFT_EVIDENCE_DIR || 'evidence/v0.3';
 async function openDemo(page: Page, repeat = false) {
   await page.goto('/');
   await page.getByRole('button', { name: repeat ? /Try the repeat practice sample/ : /Try a sample score/ }).click();
@@ -111,13 +110,10 @@ async function saveDownload(page: Page, format: 'MIDI' | 'WAV' | 'MusicXML', nam
   await page.getByRole('button', { name: new RegExp(`^${format}`) }).click();
   const download = await pending;
   const filename = download.suggestedFilename();
-  await download.saveAs(`${out}/${name}`);
-  return { filename, bytes: await readFile(`${out}/${name}`) };
+  const destination = test.info().outputPath(name);
+  await download.saveAs(destination);
+  return { filename, bytes: await readFile(destination) };
 }
-
-test.beforeAll(async () => {
-  await mkdir(out, { recursive: true });
-});
 
 test('same-named parts keep distinct solo controls and practice downloads when reopened', async ({ page }) => {
   await page.goto('/');
@@ -334,25 +330,6 @@ test('selected measure exports rebase actual MIDI/WAV and preserve the whole XML
   expect(full.filename).not.toContain(' - mm 3-4');
   const fullSeconds = full.bytes.readUInt32LE(40) / 2 / full.bytes.readUInt16LE(22) / full.bytes.readUInt32LE(24);
   expect(fullSeconds).toBeCloseTo(16.5, 3);
-  await writeFile(
-    `${out}/excerpt-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        range: [3, 4],
-        manualLoopEnabled: false,
-        tempo: 120,
-        transpose: 1,
-        leftHandMuted: true,
-        midi,
-        wavSeconds: { excerpt: excerptSeconds, full: fullSeconds },
-        xmlMeasureCount: parsed.measures.length,
-        filenames: [midiFile.filename, excerpt.filename, xml.filename],
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('a 6/8 count-in and metronome share two dotted-quarter clicks per bar', async ({ page }, testInfo) => {
@@ -464,29 +441,6 @@ test('real one-bar count-in holds cursor, hands off to music and persists withou
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(page.locator('.count-in-status.is-counting')).toBeHidden();
-  await page.screenshot({
-    path: `${out}/practice.png`,
-    fullPage: true,
-    style: '.skip-link{visibility:hidden!important}',
-  });
-  await writeFile(
-    `${out}/count-in-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        expectedCountSeconds: 1,
-        clickCountIncludingTwoLoopWraps: clicks.length,
-        firstClickDelay: start - gridStart,
-        firstMusicDelay,
-        onlyClicksDuringInitialCount: true,
-        cursorHeldAtZero: true,
-        restoredTogglePaused: true,
-        events: all,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 async function openTwoEndings(page: Page) {
@@ -626,23 +580,6 @@ test('exporting a repeated source range during count-in neither expands it nor m
   const xml = await saveDownload(page, 'MusicXML', 'repeat-whole.musicxml');
   expect(xml.bytes.toString()).toContain('<repeat');
   expect((await readScore(xml.bytes)).measures).toHaveLength(4);
-  await writeFile(
-    `${out}/repeat-excerpt-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        range: [2, 3],
-        excerpt: clipped,
-        full,
-        exportedDuringCount: true,
-        countOrClickNotesInMidi: false,
-        writtenRepeatAndManualLoopStateUnchanged: true,
-        xmlStillWholeWithRepeatNotation: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('pause stop and a real tempo edit cancel pending music beyond the old count-in deadline', async ({ page }) => {
@@ -651,7 +588,6 @@ test('pause stop and a real tempo edit cancel pending music beyond the old count
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
   await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
-  const checks = [];
   for (const action of ['pause', 'stop', 'tempo']) {
     const before = (await events(page)).length;
     await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -674,10 +610,5 @@ test('pause stop and a real tempo edit cancel pending music beyond the old count
     );
     expect(canceledBeforeStart.length, `${action} stops an already queued click before it sounds`).toBeGreaterThan(0);
     await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('0');
-    checks.push({ action, scheduled: after, canceledBeforeStart: canceledBeforeStart.length, noLateMusic: true });
   }
-  await writeFile(
-    `${out}/count-cancel-summary.json`,
-    JSON.stringify({ testedAt: new Date().toISOString(), checks }, null, 2),
-  );
 });

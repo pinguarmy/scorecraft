@@ -1,12 +1,11 @@
 import { test, expect, type Page } from './helpers/test';
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import {
   ensureNoteCorrection,
   ensureExportDetails,
   ensureMeasureControls,
   ensureScoreOptions,
 } from './helpers/workspace';
-const out = 'evidence/v0.6.4';
 const stamp = `Original library ${Date.now()}`;
 function originalXml(title: string, large = false, tiedChord = false) {
   const padding = large ? `<!--${'Original authored spacing '.repeat(20000)}-->` : '';
@@ -32,13 +31,10 @@ async function saved(page: Page, title: string) {
     })
     .toBe(true);
 }
-test.beforeAll(async () => {
-  await mkdir(out, { recursive: true });
-});
 
 test('large corrected chord score and practice settings survive closing, reopening and recent-history eviction', async ({
   browser,
-}) => {
+}, testInfo) => {
   const context = await browser.newContext();
   let page = await context.newPage();
   try {
@@ -93,7 +89,7 @@ test('large corrected chord score and practice settings survive closing, reopeni
     const pending = page.waitForEvent('download');
     await page.getByRole('button', { name: /^MusicXML/ }).click();
     const file = await pending;
-    const destination = `${out}/corrected-original-chord.musicxml`;
+    const destination = testInfo.outputPath('corrected-original-chord.musicxml');
     await file.saveAs(destination);
     const exported = await readFile(destination, 'utf8');
     expect((exported.match(/<step>D<\/step>/g) || []).length).toBe(2);
@@ -132,23 +128,6 @@ test('large corrected chord score and practice settings survive closing, reopeni
     await page.reload();
     await page.getByRole('button', { name: `Open score: ${title}`, exact: true }).click();
     await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('72');
-    await writeFile(
-      `${out}/library-browser-summary.json`,
-      JSON.stringify(
-        {
-          testedAt: new Date().toISOString(),
-          authoredMusicOnly: true,
-          xmlBytes: meta.xmlBytes,
-          closedAndReopened: true,
-          correctedChordBothSegmentsRetained: true,
-          independentSavedDocuments: 6,
-          recentEvictionAndClearDoNotDeleteSavedScore: true,
-          tempoLoopFollowRestoredPaused: true,
-        },
-        null,
-        2,
-      ),
-    );
   } finally {
     await context.close();
   }

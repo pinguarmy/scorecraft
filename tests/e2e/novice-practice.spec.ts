@@ -1,19 +1,17 @@
 import { test, expect, type Page } from './helpers/test';
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ensureSoundDetails, ensureReviewDetails, ensureExportDetails } from './helpers/workspace';
 
-const out = process.env.SCORECRAFT_EVIDENCE_DIR || 'evidence/v0.5';
 async function demo(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
 }
-test.beforeAll(async () => {
-  await mkdir(out, { recursive: true });
-});
 
-test('beginner controls stay together with explicit voice actions and reversible metadata', async ({ page }) => {
+test('beginner controls stay together with explicit voice actions and reversible metadata', async ({
+  page,
+}, testInfo) => {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
   await demo(page);
   await expect(page.locator('section.transport')).toHaveCount(1);
@@ -41,38 +39,18 @@ test('beginner controls stay together with explicit voice actions and reversible
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: /^MusicXML/ }).click();
   const file = await pending;
-  await file.saveAs(`${out}/renamed-original-exercise.musicxml`);
-  const xml = await readFile(`${out}/renamed-original-exercise.musicxml`, 'utf8');
+  const exported = testInfo.outputPath('renamed-original-exercise.musicxml');
+  await file.saveAs(exported);
+  const xml = await readFile(exported, 'utf8');
   expect(xml).toContain('<part-name>练习钢琴</part-name>');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await page.locator('.inspector').evaluate((element) => (element.scrollTop = 0));
   await expect(page.locator('.score-render-message')).toBeHidden();
-  await page.screenshot({
-    path: `${out}/desktop.png`,
-    fullPage: true,
-    style: '.skip-link{visibility:hidden!important}',
-  });
-  await writeFile(
-    `${out}/novice-flow-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        transportNodes: 1,
-        advancedSectionsInitiallyClosed: true,
-        explicitSoloAndRestore: true,
-        renamedPartInExport: true,
-        actualSamplePlayback: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
-test('explicit meter correction retains source notes and renders six over two', async ({ page }) => {
+test('explicit meter correction retains source notes and renders six over two', async ({ page }, testInfo) => {
   await page.goto('/');
   const xml =
     '<score-partwise><work><work-title>Original meter check</work-title></work><part-list><score-part id="S"><part-name>Soprano</part-name></score-part><score-part id="B"><part-name>Bass</part-name></score-part></part-list><part id="S"><measure number="1"><attributes><divisions>1</divisions><time><beats>5</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note></measure></part><part id="B"><measure number="1"><attributes><divisions>1</divisions><time><beats>5</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes><note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>';
@@ -93,27 +71,12 @@ test('explicit meter correction retains source notes and renders six over two', 
   const wait = page.waitForEvent('download');
   await page.getByRole('button', { name: /^MusicXML/ }).click();
   const file = await wait;
-  await file.saveAs(`${out}/corrected-original-meter.musicxml`);
-  const corrected = await readFile(`${out}/corrected-original-meter.musicxml`, 'utf8');
+  const exported = testInfo.outputPath('corrected-original-meter.musicxml');
+  await file.saveAs(exported);
+  const corrected = await readFile(exported, 'utf8');
   expect(corrected.match(/<beats>6<\/beats>/g)).toHaveLength(2);
   expect(corrected.match(/<beat-type>2<\/beat-type>/g)).toHaveLength(2);
   expect(corrected.match(/<duration>4<\/duration>/g)).toHaveLength(2);
-  await writeFile(
-    `${out}/meter-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        correctedMeter: '6/2',
-        quarterBeats: 12,
-        sourceNoteDurationsUnchanged: true,
-        confirmationRequired: true,
-        sourceNamesPresent: true,
-        automaticRecognitionClaimed: false,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('whole score arrangement replaces repetitive per-part selection and keeps listening state', async ({ page }) => {
@@ -137,20 +100,6 @@ test('whole score arrangement replaces repetitive per-part selection and keeps l
     'aria-pressed',
     'true',
   );
-  await writeFile(
-    `${out}/arrangement-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        perPartChoiceInitiallyCollapsed: true,
-        onePresetAppliesBothParts: true,
-        uniformSelectionAppliesAll: true,
-        mutePreserved: true,
-      },
-      null,
-      2,
-    ),
-  );
 });
 
 test('mobile keeps a single compact dock reachable without horizontal overflow', async ({ page }) => {
@@ -166,23 +115,4 @@ test('mobile keeps a single compact dock reachable without horizontal overflow',
   expect(width.document).toBeLessThanOrEqual(width.viewport + 2);
   await expect(page.locator('.score-render-message')).toBeHidden();
   await expect(page.locator('.score-render-host svg').first()).toBeVisible();
-  await page.screenshot({
-    path: `${out}/mobile.png`,
-    fullPage: true,
-    style: '.skip-link{visibility:hidden!important}',
-  });
-  await writeFile(
-    `${out}/mobile-summary.json`,
-    JSON.stringify(
-      {
-        testedAt: new Date().toISOString(),
-        ...width,
-        transportNodes: await page.locator('section.transport').count(),
-        visibleAtMiddleScroll: true,
-        playBounds: center,
-      },
-      null,
-      2,
-    ),
-  );
 });
