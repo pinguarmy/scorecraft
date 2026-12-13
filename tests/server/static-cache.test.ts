@@ -45,7 +45,6 @@ async function fixture() {
     'dist/assets/unhashed.js': 'console.log("unhashed")',
     'dist/audio/piano/A0.mp3': 'not really an mp3',
     'dist/samples/first-light.musicxml': '<score-partwise/>',
-    'public/samples/dev-only.musicxml': '<score-partwise/>',
   };
   for (const [name, content] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(root, name)), { recursive: true });
@@ -108,7 +107,7 @@ test('the app document and the SPA fallback are revalidated on every load and ca
 test('samples with stable names get a modest max-age and then revalidate by ETag', async () => {
   const f = await fixture();
   try {
-    for (const file of ['/audio/piano/A0.mp3', '/samples/first-light.musicxml', '/samples/dev-only.musicxml']) {
+    for (const file of ['/audio/piano/A0.mp3', '/samples/first-light.musicxml']) {
       const response = await fetch(`${f.base}${file}`);
       assert.equal(response.status, 200, file);
       assert.equal(response.headers.get('cache-control'), UNHASHED, file);

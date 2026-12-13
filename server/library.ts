@@ -11,40 +11,32 @@ import {
   type PracticePreview,
   type RecentDocument,
 } from '../src/practice/session.js';
+import { HttpError } from './http-errors.js';
 import { assertPlainPath, prepareDataRoot } from './job-files.js';
 
 const MAX_XML_BYTES = 8 * 1024 * 1024;
 const MAX_JSON_BYTES = 10 * 1024 * 1024;
 type SavedDocument = RecentDocument & { updatedAt: number; xmlBytes: number };
-class InvalidDocument extends Error {}
-class LibraryStatusError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 function text(value: unknown, maximum: number, fallback = ''): string {
   if (value === undefined) return fallback;
   if (typeof value !== 'string' || value.length > maximum || /[\u0000-\u001f\u007f]/.test(value))
-    throw new InvalidDocument(message('invalidMetadata'));
+    throw new HttpError(400, message('invalidMetadata'));
   return value;
 }
 function sanitizeSaved(raw: unknown, id: string): RecentDocument {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new InvalidDocument(message('fullScore'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, message('fullScore'));
   const item = raw as Record<string, unknown>;
-  if (!isValidDocId(item.id) || item.id.trim().toLowerCase() !== id) throw new InvalidDocument(message('mismatchedId'));
-  if (typeof item.xml !== 'string' || !item.xml.trim()) throw new InvalidDocument(message('emptyXml'));
-  if (Buffer.byteLength(item.xml, 'utf8') > MAX_XML_BYTES) throw new InvalidDocument(message('xmlSize'));
-  if (/<!DOCTYPE|<!ENTITY/i.test(item.xml)) throw new InvalidDocument(message('xmlEntities'));
+  if (!isValidDocId(item.id) || item.id.trim().toLowerCase() !== id) throw new HttpError(400, message('mismatchedId'));
+  if (typeof item.xml !== 'string' || !item.xml.trim()) throw new HttpError(400, message('emptyXml'));
+  if (Buffer.byteLength(item.xml, 'utf8') > MAX_XML_BYTES) throw new HttpError(400, message('xmlSize'));
+  if (/<!DOCTYPE|<!ENTITY/i.test(item.xml)) throw new HttpError(400, message('xmlEntities'));
   if (typeof item.opened !== 'number' || !Number.isFinite(item.opened) || item.opened < 0 || item.opened > 8.64e15)
-    throw new InvalidDocument(message('invalidOpened'));
+    throw new HttpError(400, message('invalidOpened'));
   const session =
     item.session && typeof item.session === 'object' && !Array.isArray(item.session)
       ? (item.session as Record<string, unknown>)
       : {};
-  if (Buffer.byteLength(JSON.stringify(session), 'utf8') > 64 * 1024) throw new InvalidDocument(message('sessionSize'));
+  if (Buffer.byteLength(JSON.stringify(session), 'utf8') > 64 * 1024) throw new HttpError(400, message('sessionSize'));
   const ids = new Set<string>();
   const addId = (value: unknown) => {
     if (
@@ -72,7 +64,7 @@ function sanitizeSaved(raw: unknown, id: string): RecentDocument {
   const composer = text(item.composer, 200);
   const source = text(item.source, 1024);
   if (item.jobId !== undefined && (typeof item.jobId !== 'string' || !UUID_RE.test(item.jobId)))
-    throw new InvalidDocument(message('invalidScanId'));
+    throw new HttpError(400, message('invalidScanId'));
   return {
     id,
     title,
@@ -105,14 +97,14 @@ export async function createLibraryRouter(options: { root: string; dataDir?: str
     const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const info = await handle.stat();
-      if (!info.isFile() || info.size > MAX_JSON_BYTES) throw new InvalidDocument(message('localScoreFile'));
+      if (!info.isFile() || info.size > MAX_JSON_BYTES) throw new HttpError(400, message('localScoreFile'));
       const raw = JSON.parse(await handle.readFile('utf8')) as Record<string, unknown>;
-      if (!isValidDocId(raw.id)) throw new InvalidDocument(message('localScoreId'));
+      if (!isValidDocId(raw.id)) throw new HttpError(400, message('localScoreId'));
       const id = raw.id.trim().toLowerCase();
-      if (file !== filename(id)) throw new InvalidDocument(message('localScoreName'));
+      if (file !== filename(id)) throw new HttpError(400, message('localScoreName'));
       const clean = sanitizeSaved(raw, id);
       if (typeof raw.updatedAt !== 'number' || !Number.isFinite(raw.updatedAt))
-        throw new InvalidDocument(message('localScoreTime'));
+        throw new HttpError(400, message('localScoreTime'));
       return { ...clean, updatedAt: raw.updatedAt, xmlBytes: Buffer.byteLength(clean.xml, 'utf8') };
     } finally {
       await handle.close();
@@ -176,7 +168,7 @@ export async function createLibraryRouter(options: { root: string; dataDir?: str
           !Object.hasOwn(req.body, 'opened') ||
           Object.keys(req.body).some((key) => key !== 'session' && key !== 'opened'))
       )
-        throw new InvalidDocument(message('sessionFields'));
+        throw new HttpError(400, message('sessionFields'));
       const previous = writes.get(id) ?? Promise.resolve();
       const pending = previous
         .catch(() => {})
@@ -186,21 +178,21 @@ export async function createLibraryRouter(options: { root: string; dataDir?: str
           let exists = false;
           try {
             await assertPlainPath(root, target);
-            if (!(await lstat(target)).isFile()) throw new InvalidDocument(message('notScoreFile'));
+            if (!(await lstat(target)).isFile()) throw new HttpError(400, message('notScoreFile'));
             exists = true;
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
           }
-          if (patch && !exists) throw new LibraryStatusError(404, message('saveFullFirst'));
+          if (patch && !exists) throw new HttpError(404, message('saveFullFirst'));
           if (!patch && req.query.createOnly === '1' && exists)
-            throw new LibraryStatusError(409, message('existingScore'));
+            throw new HttpError(409, message('existingScore'));
           let existing: SavedDocument | undefined;
           if (exists) {
             existing = await readSaved(target);
             if (ifMatchHeader !== undefined) {
               const expected = ifMatchHeader.replace(/["\s]/g, '');
               if (expected && expected !== '*' && String(existing.updatedAt) !== expected) {
-                throw new LibraryStatusError(409, patch ? message('sessionConflict') : message('scoreConflict'));
+                throw new HttpError(409, patch ? message('sessionConflict') : message('scoreConflict'));
               }
             }
           }
@@ -248,29 +240,14 @@ export async function createLibraryRouter(options: { root: string; dataDir?: str
     }
   }
   const errors: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ message: localizeMessage(error.message, responseLocale(res)) });
+      return;
+    }
     const status = (error as { status?: number }).status;
-    res
-      .status(
-        error instanceof LibraryStatusError
-          ? error.status
-          : status === 413
-            ? 413
-            : error instanceof InvalidDocument || status === 400
-              ? 400
-              : 500,
-      )
-      .json({
-        message:
-          error instanceof LibraryStatusError
-            ? localizeMessage(error.message, responseLocale(res))
-            : status === 413
-              ? reply(res, 'saveLimit')
-              : error instanceof InvalidDocument
-                ? localizeMessage(error.message, responseLocale(res))
-                : status === 400
-                  ? reply(res, 'invalidJson')
-                  : reply(res, 'libraryFailure'),
-      });
+    if (status === 413) res.status(413).json({ message: reply(res, 'saveLimit') });
+    else if (status === 400) res.status(400).json({ message: reply(res, 'invalidJson') });
+    else res.status(500).json({ message: reply(res, 'libraryFailure') });
   };
   router.use(errors);
   return router;

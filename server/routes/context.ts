@@ -13,8 +13,6 @@ export type TestHooks = {
   onUpload?: () => Promise<void> | void;
   /** At the start of every job.json write. */
   onPersist?: (job: Job) => Promise<void> | void;
-  /** After a retry has taken its concurrency slot, before it looks for a reusable job. */
-  onRetryGate?: () => Promise<void> | void;
 };
 
 /** Everything the job routes share. */

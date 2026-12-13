@@ -1,6 +1,6 @@
 import { negotiateLocale, reply } from './messages.js';
 import express from 'express';
-import { chmod, mkdir } from 'node:fs/promises';
+import { chmod } from 'node:fs/promises';
 import path from 'node:path';
 import { createAudiverisEngine, type RecognitionEngine } from './engine.js';
 import { createErrorHandler } from './http-errors.js';
@@ -33,7 +33,6 @@ export type AppOptions = {
   maxUploadBytes?: number;
   maxPendingJobs?: number;
   maxStoredJobs?: number;
-  maxConcurrentRetries?: number;
   _testHooks?: TestHooks;
 };
 
@@ -50,29 +49,13 @@ export async function createApp(options: AppOptions) {
   const maxUploadBytes = options.maxUploadBytes ?? 20 * 1024 * 1024;
   const maxPending = options.maxPendingJobs ?? 4;
   const maxStored = options.maxStoredJobs ?? 100;
-  const maxConcurrentRetries = options.maxConcurrentRetries ?? 2;
-  // Look the hooks up at each use, so they behave exactly as when they were read from `options` inline.
-  const hooks: TestHooks = {
-    get onHealth() {
-      return options._testHooks?.onHealth;
-    },
-    get onUpload() {
-      return options._testHooks?.onUpload;
-    },
-    get onPersist() {
-      return options._testHooks?.onPersist;
-    },
-    get onRetryGate() {
-      return options._testHooks?.onRetryGate;
-    },
-  };
+  const hooks = options._testHooks ?? {};
   const engine = options.engine ?? createAudiverisEngine({ root });
-  await mkdir(data, { recursive: true, mode: 0o700 });
   await chmod(data, 0o700);
 
   const store = new JobStore({ root, canonicalRoot, data, maxUploadBytes, hooks });
   await store.load();
-  const queue = new RecognitionQueue({ store, engine, maxPending, maxStored, maxConcurrentRetries });
+  const queue = new RecognitionQueue({ store, engine, maxPending, maxStored });
   const jobs: JobRouteContext = { canonicalRoot, data, maxUploadBytes, maxStored, engine, store, queue, hooks };
 
   const app = express();
@@ -95,7 +78,7 @@ export async function createApp(options: AppOptions) {
   app.use('/api', (_req, res) => {
     res.status(404).json({ message: reply(res, 'noEndpoint') });
   });
-  app.use(createStaticRouter({ root, dist }));
+  app.use(createStaticRouter(dist));
   app.use(createErrorHandler({ maxUploadBytes }));
 
   return {

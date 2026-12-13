@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { inspectRecognitionArchive, RecognitionArchiveError } from '../engine.js';
 import { assertPlainPath, openOriginal, UnsafePathError } from '../job-files.js';
-import { RECOGNITION_REVISION, SHA256, type Job } from '../job-store.js';
+import { RECOGNITION_REVISION, type Job } from '../job-store.js';
 import { isPdfPageRange, pdfPageCount } from '../pdf-pages.js';
 import { lookupJob, type JobRouteContext } from './context.js';
 
@@ -49,10 +49,9 @@ export function createRetryRouter(context: JobRouteContext) {
     }
     let id: string | undefined;
     let releaseRetryReservation: (() => void) | undefined;
-    let acquiredGate = false;
     let reserved = false;
     let cleaned = false;
-    const retryKey = source.inputSha256 && SHA256.test(source.inputSha256) ? source.inputSha256 : source.id;
+    const retryKey = source.inputSha256 ?? source.id;
     store.pin(source.id);
 
     async function cleanupRetry() {
@@ -76,30 +75,12 @@ export function createRetryRouter(context: JobRouteContext) {
       releaseRetryReservation = await queue.retryReservations.reserve(retryKey);
       if (await abortIfClosed()) return;
 
-      if (queue.isFullForRetry()) {
+      if (queue.isFull()) {
         res.status(429).json({ message: reply(res, 'queueFull') });
         return;
       }
-      queue.activeRetries.add(retryKey);
       queue.uploading++;
-      acquiredGate = true;
       reserved = true;
-
-      if (hooks.onRetryGate) await hooks.onRetryGate();
-
-      const existing = cover ? await store.findExistingRetry(source, retryKey) : undefined;
-      if (existing) {
-        if (await abortIfClosed()) return;
-        res.status(202).json({
-          id: existing.id,
-          status: existing.status,
-          reused: true,
-          skippedPages: [1],
-          pageCount: existing.pageCount,
-          ...(existing.status === 'done' ? { resultUrl: `/api/jobs/${existing.id}/score` } : {}),
-        });
-        return;
-      }
 
       const directory = await store.directory(source.id);
       const original = await openOriginal(canonicalRoot, directory);
@@ -114,8 +95,6 @@ export function createRetryRouter(context: JobRouteContext) {
       } finally {
         await original.handle.close();
       }
-      // Answer only after the handle is closed: the gate below is then released in the same tick as the
-      // response, so a client that retries the moment it reads this 400 is not told the queue is full.
       if (!bytes) {
         res.status(400).json({ message: reply(res, cover ? 'retryPdf' : 'retryRangePdf') });
         return;
@@ -201,9 +180,6 @@ export function createRetryRouter(context: JobRouteContext) {
         next(error);
       }
     } finally {
-      if (acquiredGate) {
-        queue.activeRetries.delete(retryKey);
-      }
       releaseRetryReservation?.();
       if (reserved) queue.uploading--;
       store.unpin(source.id);

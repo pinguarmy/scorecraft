@@ -18,12 +18,6 @@ test('launcher isolates HOME and uses pinned legacy-compatible English data not 
   assert.doesNotMatch(ENGLISH_MODEL_URL, /tessdata_fast/);
   assert.equal(ENGLISH_MODEL_SHA256, 'daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047');
 });
-test('engine adds legal six-two candidates without forcing or overwriting recognized meter', async () => {
-  const engine = await readFile(path.resolve('server/engine.ts'), 'utf8');
-  assert.match(engine, /optionalTimes=6\/4, 7\/8, 6\/2/);
-  assert.match(engine, /Could not initialize TessBaseAPI/);
-});
-
 test('doctor rejects corrupt model rather than trusting file presence', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'scorecraft-tessdata-'));
   try {

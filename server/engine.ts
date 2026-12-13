@@ -7,7 +7,6 @@ import path from 'node:path';
 import { assertPlainPath } from './job-files.js';
 import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { isPdfPageRange, type PdfPageRange } from './pdf-pages.js';
-export { localizeEngineMessage } from './engine-messages.js';
 
 export type EngineHealth = { available: boolean; name: 'Audiveris'; version?: string; detail?: string };
 export type RecognitionSelection =

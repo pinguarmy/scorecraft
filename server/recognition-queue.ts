@@ -2,7 +2,7 @@ import { message } from './messages.js';
 import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { inspectRecognitionArchive, type RecognitionEngine, type RecognitionSelection } from './engine.js';
+import type { RecognitionEngine, RecognitionSelection } from './engine.js';
 import { safeMessage } from './http-errors.js';
 import { assertPlainPath, originalFile } from './job-files.js';
 import { MAX_RESULT_BYTES, RESULT_EXTENSION, skipsCover, type Job, type JobStore } from './job-store.js';
@@ -12,7 +12,7 @@ import { MAX_RESULT_BYTES, RESULT_EXTENSION, skipsCover, type Job, type JobStore
  * returns this holder's release function. Used so two requests for the same input cannot both miss the
  * dedup lookup and start duplicate recognitions.
  */
-export class KeyedReservations {
+class KeyedReservations {
   private readonly holders = new Map<string, Promise<void>>();
 
   async reserve(key: string): Promise<() => void> {
@@ -35,22 +35,19 @@ export type RecognitionQueueOptions = {
   engine: RecognitionEngine;
   maxPending: number;
   maxStored: number;
-  maxConcurrentRetries: number;
 };
 
 /**
  * Admission control and the single-worker recognition queue.
  *
  * `uploading` counts requests that hold a slot while their input is being received or prepared but not yet
- * queued; it counts against both limits so a burst cannot overshoot them. `activeRetries` holds the retry
- * keys currently being prepared, bounded by `maxConcurrentRetries`. Once `close()` is called no further job
- * is started, and the routes refuse new work.
+ * queued; it counts against both limits so a burst cannot overshoot them. Once `close()` is called no
+ * further job is started, and the routes refuse new work.
  */
 export class RecognitionQueue {
   readonly pending: string[] = [];
   readonly uploadReservations = new KeyedReservations();
   readonly retryReservations = new KeyedReservations();
-  readonly activeRetries = new Set<string>();
   uploading = 0;
   private running = false;
   private onWorkerStopped?: () => void;
@@ -94,11 +91,6 @@ export class RecognitionQueue {
     );
   }
 
-  /** No room for another retry: as `isFull`, or too many retries being prepared already. */
-  isFullForRetry(): boolean {
-    return this.activeRetries.size >= this.options.maxConcurrentRetries || this.isFull();
-  }
-
   /** Queue a job that is already persisted and in the store. Call `next()` to start the worker. */
   enqueue(id: string): void {
     this.pending.push(id);
@@ -124,10 +116,10 @@ export class RecognitionQueue {
       let selection: RecognitionSelection | undefined;
       if (skipsCover(job)) {
         selection = { skipFirstPage: true, pageCount: job.pageCount };
+        // The retry route copies the archive only when its remaining pages are complete.
         if (job.recoveryArchive === 'recovery.omr') {
-          const archive = path.join(directory, 'recovery.omr');
-          await assertPlainPath(canonicalRoot, archive);
-          if ((await inspectRecognitionArchive(archive)).remainingComplete) selection.archive = archive;
+          selection.archive = path.join(directory, 'recovery.omr');
+          await assertPlainPath(canonicalRoot, selection.archive);
         }
       } else if (job.pageRange) selection = { pageRange: job.pageRange };
       const result = await engine.recognize(input.file, path.join(directory, 'output'), selection);

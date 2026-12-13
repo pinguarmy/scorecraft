@@ -257,20 +257,6 @@ export class JobStore {
     return undefined;
   }
 
-  /** A live skip-cover retry of `source` (or of the same bytes) that can be reused instead of a new job. */
-  async findExistingRetry(source: Job, retryKey: string): Promise<Job | undefined> {
-    for (const job of this.jobs.values()) {
-      if (!ACTIVE_OR_DONE.includes(job.status) || this.deleting.has(job.id)) continue;
-      if (skipsCover(job)) {
-        if (job.sourceJobId === source.id || (job.inputSha256 === retryKey && SHA256.test(retryKey))) {
-          const reusable = await this.reusableJob(job.inputSha256 ?? retryKey, '.pdf', job.recognitionRevision);
-          if (reusable) return reusable;
-        }
-      }
-    }
-    return undefined;
-  }
-
   /** The client view of a job: no host paths, and an `originalUrl` while the original is still readable. */
   async describe(job: Job, locale: Locale = 'en') {
     const { root, canonicalRoot, maxUploadBytes } = this.options;

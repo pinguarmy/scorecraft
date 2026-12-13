@@ -233,131 +233,14 @@ test('retry: closing during persist returns 503, cleans up new directory and kee
   }
 });
 
-test('retry: global bounded gate throttles different tasks concurrently and allows subsequent retry', async () => {
-  const gate = deferred();
-  const id1 = 'aaaaaaaa-1111-4111-8111-111111111111';
-  const id2 = 'bbbbbbbb-2222-4222-8222-222222222222';
-  let task1EnteredGate = false;
-  const f = await createServerFixture(
-    {
-      maxConcurrentRetries: 1,
-      _testHooks: {
-        onRetryGate: async () => {
-          if (!task1EnteredGate) {
-            task1EnteredGate = true;
-            await gate.wait;
-          }
-        },
-      },
-    },
-    async (dataDir) => {
-      await writeJobSeed(dataDir, id1, {}, Buffer.from('%PDF-input-1'));
-      await writeJobSeed(dataDir, id2, {}, Buffer.from('%PDF-input-2'));
-    },
-  );
-  try {
-    const task1Promise = fetch(`${f.base}/api/jobs/${id1}/retry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skipFirstPage: true }),
-    });
-
-    for (let i = 0; i < 50 && !task1EnteredGate; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    assert.equal(task1EnteredGate, true);
-
-    const task2Response = await fetch(`${f.base}/api/jobs/${id2}/retry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skipFirstPage: true }),
-    });
-    assert.equal(task2Response.status, 429);
-    const task2Body = await task2Response.json();
-    assert.match(task2Body.message, /local job queue is full/);
-
-    gate.release();
-    const task1Response = await task1Promise;
-    assert.equal(task1Response.status, 202);
-    const task1Body = await task1Response.json();
-    await settle(f.base, task1Body.id);
-
-    const task2RetryAfter = await fetch(`${f.base}/api/jobs/${id2}/retry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skipFirstPage: true }),
-    });
-    assert.equal(task2RetryAfter.status, 202);
-    const task2BodySuccess = await task2RetryAfter.json();
-    await settle(f.base, task2BodySuccess.id);
-  } finally {
-    gate.release();
-    await f.close();
-  }
-});
-
-test('retry: same-task concurrent requests preserve deduplication under gate', async () => {
-  const gate = deferred();
-  const id = 'cccccccc-3333-4333-8333-333333333333';
-  let entered = 0;
-  const f = await createServerFixture(
-    {
-      maxConcurrentRetries: 1,
-      _testHooks: {
-        onRetryGate: async () => {
-          entered++;
-          await gate.wait;
-        },
-      },
-    },
-    async (dataDir) => {
-      await writeJobSeed(dataDir, id);
-    },
-  );
-  try {
-    const [p1, p2] = [
-      fetch(`${f.base}/api/jobs/${id}/retry`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ skipFirstPage: true }),
-      }),
-      fetch(`${f.base}/api/jobs/${id}/retry`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ skipFirstPage: true }),
-      }),
-    ];
-
-    for (let i = 0; i < 50 && entered === 0; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    assert.equal(entered, 1);
-    gate.release();
-
-    const [r1, r2] = await Promise.all([p1, p2]);
-    assert.equal(r1.status, 202);
-    assert.equal(r2.status, 202);
-    const b1 = await r1.json();
-    const b2 = await r2.json();
-    assert.equal(b1.id, b2.id);
-    await settle(f.base, b1.id);
-    while (!f.instance.idle()) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-  } finally {
-    gate.release();
-    await f.close();
-  }
-});
-
-test('retry: oversized PDF (> maxUploadBytes) returns 400 and releases gate in finally', async () => {
+test('retry: oversized PDF (> maxUploadBytes) returns 400 and releases its queue slot', async () => {
   const id = 'dddddddd-4444-4444-8444-444444444444';
   const validId = 'eeeeeeee-5555-4555-8555-555555555555';
   const bigPdf = Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(100)]);
   const f = await createServerFixture(
     {
       maxUploadBytes: 50,
-      maxConcurrentRetries: 1,
+      maxPendingJobs: 1,
     },
     async (dataDir) => {
       await writeJobSeed(dataDir, id, {}, bigPdf);
@@ -387,12 +270,12 @@ test('retry: oversized PDF (> maxUploadBytes) returns 400 and releases gate in f
   }
 });
 
-test('retry: corrupt/missing archive returns 400 and releases gate in finally', async () => {
+test('retry: corrupt/missing archive returns 400 and releases its queue slot', async () => {
   const corruptId = 'ffffffff-6666-4666-8666-666666666666';
   const validId = '00000000-7777-4777-8777-777777777777';
   const f = await createServerFixture(
     {
-      maxConcurrentRetries: 1,
+      maxPendingJobs: 1,
     },
     async (dataDir) => {
       await writeJobSeed(dataDir, corruptId, {}, Buffer.from('%PDF-test'), Buffer.from('corrupt not zip'));
@@ -417,92 +300,6 @@ test('retry: corrupt/missing archive returns 400 and releases gate in finally', 
     const bodyValid = await resValid.json();
     await settle(f.base, bodyValid.id);
   } finally {
-    await f.close();
-  }
-});
-
-test('retry: existing/reuse path is also bounded by concurrency limit before findExistingRetry reads', async () => {
-  const gate = deferred();
-  const idA = '12345678-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  const idC = '87654321-cccc-4ccc-8ccc-cccccccccccc';
-  let blockGate = false;
-  let taskCEnteredGate = false;
-  const f = await createServerFixture(
-    {
-      maxConcurrentRetries: 1,
-      _testHooks: {
-        onRetryGate: async () => {
-          if (blockGate) {
-            taskCEnteredGate = true;
-            await gate.wait;
-          }
-        },
-      },
-    },
-    async (dataDir) => {
-      await writeJobSeed(dataDir, idA, {}, Buffer.from('%PDF-input-A'));
-      await writeJobSeed(dataDir, idC, {}, Buffer.from('%PDF-input-C'));
-    },
-  );
-  try {
-    // 1. Retry A initially to produce an existing/reusable retry job
-    const initialRetryA = await fetch(`${f.base}/api/jobs/${idA}/retry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skipFirstPage: true }),
-    });
-    assert.equal(initialRetryA.status, 202);
-    const initialBodyA = await initialRetryA.json();
-    assert.equal(initialBodyA.reused, undefined);
-    await settle(f.base, initialBodyA.id);
-
-    // 2. Start retry for task C, which holds the gate
-    blockGate = true;
-    const taskCPromise = fetch(`${f.base}/api/jobs/${idC}/retry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skipFirstPage: true }),
-    });
-
-    for (let i = 0; i < 50 && !taskCEnteredGate; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    assert.equal(taskCEnteredGate, true);
-
-    // 3. Task A retries. Even though it has a reusable existing retry job,
-    // the global retry gate check comes BEFORE findExistingRetry, so it must return 429!
-    const taskARetryWhileBlocked = await fetch(`${f.base}/api/jobs/${idA}/retry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skipFirstPage: true }),
-    });
-    assert.equal(taskARetryWhileBlocked.status, 429);
-    const body429 = await taskARetryWhileBlocked.json();
-    assert.match(body429.message, /local job queue is full/);
-
-    // 4. Release task C's gate
-    gate.release();
-    const taskCResponse = await taskCPromise;
-    assert.equal(taskCResponse.status, 202);
-    const taskCBody = await taskCResponse.json();
-    await settle(f.base, taskCBody.id);
-
-    // 5. With gate free, retry A again. It enters the gate, runs findExistingRetry, and returns 202 with reused: true!
-    const taskARetryAfter = await fetch(`${f.base}/api/jobs/${idA}/retry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skipFirstPage: true }),
-    });
-    assert.equal(taskARetryAfter.status, 202);
-    const bodyReused = await taskARetryAfter.json();
-    assert.equal(bodyReused.id, initialBodyA.id);
-    assert.equal(bodyReused.reused, true);
-    await settle(f.base, bodyReused.id);
-    while (!f.instance.idle()) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-  } finally {
-    gate.release();
     await f.close();
   }
 });
