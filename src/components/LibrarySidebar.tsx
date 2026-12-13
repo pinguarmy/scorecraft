@@ -1,6 +1,5 @@
 import { t } from '../i18n/messages';
 import { useLibraryDiscovery } from '../app/useLibraryDiscovery';
-import '../styles/library-discovery.css';
 import type { RefObject } from 'react';
 import type { Health, PdfPageRange, ScanJob } from '../api/scorecraft';
 import type { RetryablePdf } from '../app/types';

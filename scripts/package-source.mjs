@@ -1,38 +1,28 @@
-// Builds the ScoreCraft source ZIP.
+// Builds the ScoreCraft source ZIP from the files tracked by Git.
 //   node scripts/package-source.mjs [destination] [--allow-dirty]
-// In a git checkout the file list comes from `git ls-files`, and uncommitted changes to tracked
-// files stop the build unless --allow-dirty is given. The list is written into the archive as
-// scorecraft/source-files.txt, so an unpacked archive can build the same archive again.
-import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+// Uncommitted changes to tracked files stop the build unless --allow-dirty is given,
+// so an archive always matches a commit.
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
-import { listSourceFiles, MANIFEST_HEADER, MANIFEST_NAME } from './source-files.mjs';
 
 const args = process.argv.slice(2);
 const allowDirty = args.includes('--allow-dirty');
-const positional = args.filter((arg) => arg !== '--allow-dirty');
-const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
-const { files: paths } = await listSourceFiles(root, { requireClean: !allowDirty });
-const files = Object.create(null);
+const root = fileURLToPath(new URL('../', import.meta.url));
+const git = (...options) => execFileSync('git', options, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
-for (const name of paths) {
-  if (
-    name.includes('\\') ||
-    name.includes(':') ||
-    name.split('/').some((part) => !part || part === '.' || part === '..')
-  ) {
-    throw new Error(`Invalid source archive path: ${name}`);
-  }
-  const file = path.join(root, name);
-  if ((await realpath(file)) !== file) throw new Error(`Source archive cannot include symlinks: ${name}`);
-  files[`scorecraft/${name}`] = new Uint8Array(await readFile(file));
+if (!allowDirty && git('status', '--porcelain', '--untracked-files=no').trim()) {
+  throw new Error('Tracked files have uncommitted changes. Commit or stash them, or pass --allow-dirty.');
 }
-files[`scorecraft/${MANIFEST_NAME}`] = new TextEncoder().encode([MANIFEST_HEADER, ...paths].join('\n') + '\n');
-
-// ZIP stores local time; a fixed local date keeps archives reproducible.
+const files = {};
+for (const name of git('ls-files', '-z').split('\0').filter(Boolean).sort()) {
+  if (existsSync(path.join(root, name))) files[`scorecraft/${name}`] = readFileSync(path.join(root, name));
+}
+// ZIP stores local time; a fixed date keeps archives reproducible.
 const bytes = zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) });
-const destination = path.resolve(root, positional[0] ?? '.data/source.zip');
-await mkdir(path.dirname(destination), { recursive: true });
-await writeFile(destination, bytes);
+const destination = path.resolve(root, args.find((arg) => arg !== '--allow-dirty') ?? '.data/source.zip');
+mkdirSync(path.dirname(destination), { recursive: true });
+writeFileSync(destination, bytes);
 console.log(`Source archive: ${destination} (${Object.keys(files).length} files, ${bytes.length} bytes)`);

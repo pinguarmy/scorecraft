@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { browserLaunchOptions } from './tests/browser';
 
 // SCORECRAFT_URL points the suite at a server you started yourself. Without it, Playwright
 // starts `npm start` on SCORECRAFT_E2E_PORT (default 4382) and stops it afterwards. That server
@@ -7,8 +8,6 @@ import { defineConfig, devices } from '@playwright/test';
 const externalUrl = process.env.SCORECRAFT_URL;
 const port = Number(process.env.SCORECRAFT_E2E_PORT ?? 4382);
 const baseURL = externalUrl || `http://127.0.0.1:${port}`;
-// SCORECRAFT_BROWSER_PATH selects a Chromium/Chrome executable instead of the Chrome channel.
-const executablePath = process.env.SCORECRAFT_BROWSER_PATH?.trim();
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -19,7 +18,7 @@ export default defineConfig({
   // Retry for diagnostics, but keep any first-attempt failure red in CI.
   retries: process.env.CI ? 1 : 0,
   failOnFlakyTests: Boolean(process.env.CI),
-  reporter: [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'playwright-report/results.json' }]],
+  reporter: [['list'], ['html', { open: 'never' }]],
   ...(externalUrl
     ? {}
     : {
@@ -37,7 +36,6 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     ...devices['Desktop Chrome'],
     locale: 'en-US',
-    ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }),
-    headless: true,
+    launchOptions: browserLaunchOptions(),
   },
 });

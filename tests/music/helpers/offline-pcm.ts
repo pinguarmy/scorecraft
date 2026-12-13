@@ -55,7 +55,7 @@ class Oscillator extends Node {
     this.until = until;
   }
 }
-export class TestBuffer {
+class TestBuffer {
   readonly channels: Float32Array[];
   constructor(
     public numberOfChannels: number,

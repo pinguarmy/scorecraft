@@ -184,8 +184,7 @@ export async function createLibraryRouter(options: { root: string; dataDir?: str
             if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
           }
           if (patch && !exists) throw new HttpError(404, message('saveFullFirst'));
-          if (!patch && req.query.createOnly === '1' && exists)
-            throw new HttpError(409, message('existingScore'));
+          if (!patch && req.query.createOnly === '1' && exists) throw new HttpError(409, message('existingScore'));
           let existing: SavedDocument | undefined;
           if (exists) {
             existing = await readSaved(target);

@@ -1,6 +1,5 @@
 node_modules/
 dist/
-desktop-build/
 desktop-release/
 .desktop-stage/
 .data/
@@ -10,8 +9,6 @@ test-results/
 public/
 package-lock.json
 LICENSE
-UPSTREAM-*
-*.musicxml
 # Preserve the reviewed upstream license bytes and their hashes.
 desktop/notices/
 # Prose is kept as written.

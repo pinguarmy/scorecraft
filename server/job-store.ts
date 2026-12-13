@@ -29,7 +29,7 @@ export type Job = {
 // Bump whenever the engine, OCR model or recognition profile changes. Never reuse
 // older recognition settings merely because the upload bytes happen to match.
 export const RECOGNITION_REVISION = 'v063-auto-cover';
-export const SHA256 = /^[0-9a-f]{64}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
 export const RETENTION_DAYS = 7;
 export const MAX_RESULT_BYTES = 32 * 1024 * 1024;
 export const RESULT_EXTENSION = /\.(mxl|musicxml|xml)$/i;
@@ -195,6 +195,19 @@ export class JobStore {
     }
   }
 
+  /** The recognised score of a finished job: a plain, nonempty MusicXML or MXL file inside its directory. */
+  async resultFile(job: Job): Promise<string> {
+    if (typeof job.result !== 'string' || !job.result) throw new Error(message('outputPath'));
+    const directory = await this.directory(job.id);
+    const requested = path.resolve(directory, job.result);
+    await assertPlainPath(this.canonicalRoot, requested);
+    const file = await realpath(requested);
+    if (!file.startsWith(directory + path.sep) || !RESULT_EXTENSION.test(file)) throw new Error(message('outputPath'));
+    const info = await stat(file);
+    if (!info.isFile() || info.size <= 0 || info.size > MAX_RESULT_BYTES) throw new Error(message('outputFile'));
+    return file;
+  }
+
   /**
    * A live job whose stored original still hashes to `digest` (and, when done, whose result is still a
    * plain bounded MusicXML file), recognised with `revision`. Anything stale or unsafe is a cache miss.
@@ -230,21 +243,7 @@ export class JobStore {
         } finally {
           await original.handle.close();
         }
-        if (job.status === 'done') {
-          if (typeof job.result !== 'string' || !job.result) continue;
-          const requested = path.resolve(directory, job.result);
-          await assertPlainPath(canonicalRoot, requested);
-          const actual = await realpath(requested);
-          const info = await stat(actual);
-          if (
-            !actual.startsWith(directory + path.sep) ||
-            !RESULT_EXTENSION.test(actual) ||
-            !info.isFile() ||
-            info.size <= 0 ||
-            info.size > MAX_RESULT_BYTES
-          )
-            continue;
-        }
+        if (job.status === 'done') await this.resultFile(job);
         if (!this.deleting.has(job.id) && this.jobs.get(job.id) === job && ACTIVE_OR_DONE.includes(job.status)) {
           return job;
         }

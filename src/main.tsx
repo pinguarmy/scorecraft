@@ -4,8 +4,7 @@ import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { getLocale, subscribeLocale } from './i18n/runtime';
 import { t } from './i18n/messages';
-import './styles/index.css';
-import './styles/language-setting.css';
+import './styles/app.css';
 
 function syncDocumentLanguage() {
   document.documentElement.lang = getLocale();

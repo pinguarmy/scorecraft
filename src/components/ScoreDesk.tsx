@@ -15,8 +15,6 @@ import { Icon } from './Icon';
 import { FirstScoreActions } from './LibrarySidebar';
 import { PdfRangeRetry } from './PdfRangeRetry';
 import { ResumePractice } from './ResumePractice';
-import '../styles/library-size.css';
-import '../styles/score-first.css';
 
 const ScoreView = lazy(() => import('./ScoreView'));
 

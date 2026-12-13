@@ -1,7 +1,6 @@
 import { useId } from 'react';
 import { libraryItemDetail, type LibraryItem, type ResumeTarget } from '../app/library-items';
 import { t } from '../i18n/messages';
-import '../styles/resume-practice.css';
 
 export function ResumePractice({
   target,

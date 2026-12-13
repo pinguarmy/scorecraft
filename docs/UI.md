@@ -32,10 +32,6 @@ These are the homes for states that had duplicates. "Remove" lists duplicates st
 | Compare with original | The button in `ReviewPanel`. | — | — |
 | Keyboard shortcuts | The **?** button in `Masthead`. | — | — |
 
-## Target layout
-
-To be decided. The overall layout after these removals — whether practice, review and export become separate views or dialogs, where settings live, and where the transport sits at each width — waits on a decision by the maintainer. Until it is written here, put new controls in the homes above.
-
 ## Text
 
 - Beside a control, show at most one line of help. Longer explanations go in a help dialog.
@@ -44,9 +40,9 @@ To be decided. The overall layout after these removals — whether practice, rev
 
 ## Styles
 
-- Use the custom properties defined in `src/styles/01-base-and-components.css` (such as `--ink`, `--paper` and `--line`) instead of literal colors and fonts.
+- All styles live in `src/styles/app.css`, in cascade order. Put a rule in the section for the component it styles.
+- Use the custom properties defined at the top of that file (such as `--ink`, `--paper` and `--line`) instead of literal colors and fonts.
 - Don't add `!important`.
-- Don't add numbered stylesheet files. Put rules with the component or feature they style.
 
 ## Remove before adding
 

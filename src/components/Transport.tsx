@@ -8,7 +8,6 @@ import type { PracticePlayer } from '../app/usePracticePlayer';
 import { useNumberField } from '../app/useNumberField';
 import { tempoPresets } from '../app/score-helpers';
 import { Icon } from './Icon';
-import '../styles/simple-practice.css';
 
 type Props = {
   /** Disable the transport while the narrow-screen tools dialog is open. */

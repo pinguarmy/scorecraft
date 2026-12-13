@@ -17,7 +17,6 @@ import {
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const stageRoot = path.join(root, '.desktop-stage');
-const desktopBuild = path.join(root, 'desktop-build');
 const { name, version, description, license, devDependencies } = JSON.parse(
   await readFile(path.join(root, 'package.json'), 'utf8'),
 );
@@ -245,7 +244,6 @@ async function packageDesktop(target, platform, arch, stage) {
 
 async function main() {
   const [action, targetName, archArg, ...extra] = process.argv.slice(2);
-  if (action === 'build' && !targetName) return buildMain(desktopBuild);
   const target = Object.hasOwn(targets, targetName) ? targets[targetName] : undefined;
   if (
     !target ||
@@ -253,7 +251,7 @@ async function main() {
     !['stage', 'package'].includes(action) ||
     (action === 'stage' && targetName === 'win-installer')
   ) {
-    throw new Error('Usage: package.mjs build | (stage|package) (mac|win|win-installer|linux) [architecture]');
+    throw new Error('Usage: package.mjs (stage|package) (mac|win|win-installer|linux) [architecture]');
   }
   const arch = archArg?.replace(/^--arch=/, '') || target.arches[0];
   if (!target.arches.includes(arch)) throw new Error(`Unsupported ${targetName} architecture: ${arch}`);

@@ -3,7 +3,6 @@ import type { Score } from '../music';
 import type { MeasureJump } from '../app/useMeasureJump';
 import { useNumberField } from '../app/useNumberField';
 import type { PracticeSettings } from '../app/usePracticeSettings';
-import '../styles/simple-practice.css';
 
 type Props = {
   score: Score | null;
