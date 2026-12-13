@@ -135,13 +135,13 @@ test('an outdated failure cannot end a newer refresh or show its error', async (
   await openArchive(page, archive.url);
   const older = await holdNextList(
     page,
-    async (route) => () => route.fulfill({ status: 503, json: { error: 'Outdated failure' } }),
+    async (route) => () => route.fulfill({ status: 503, json: { message: 'Outdated failure' } }),
   );
   await refresh(page).click();
   await older.requested;
   const newer = await holdNextList(
     page,
-    async (route) => () => route.fulfill({ status: 503, json: { error: 'Current failure' } }),
+    async (route) => () => route.fulfill({ status: 503, json: { message: 'Current failure' } }),
   );
   await showArchiveAgain(page);
   await newer.requested;
