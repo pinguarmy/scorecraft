@@ -1,7 +1,6 @@
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { readScore } from '../music';
-import type { Score } from '../music';
 import { documentId, sanitizeSession } from '../practice/session';
 import type { RecentDocument } from '../practice/session';
 import { getSavedDocument } from '../practice/library';
@@ -22,18 +21,8 @@ import { isDesktopApp, recognitionErrorMessage, recognitionUnavailableMessage } 
 import type { DocumentLibrary } from './useDocumentLibrary';
 import type { ScanJobsState } from './useScanJobs';
 import type { ToolsSection } from './useMobileTools';
-import type { ActiveDocument, Original, RetryablePdf, SetNotice } from './types';
+import type { Activate, ActiveDocument, Original, RetryablePdf, SetNotice } from './types';
 import { displaySource, scanDisplayName } from './library-items';
-
-export type ActivateDocument = (
-  next: Score,
-  from: string,
-  id: string,
-  jobId?: string,
-  preserve?: boolean,
-  restoredSession?: unknown,
-  openedAt?: number,
-) => void;
 
 type Options = {
   /** Starting a new request aborts the previous one. */
@@ -41,14 +30,13 @@ type Options = {
   /** Ignore stale async results once a newer request has incremented the generation. */
   generation: RefObject<number>;
   activeRef: RefObject<ActiveDocument | null>;
-  reviewRef: RefObject<HTMLDetailsElement | null>;
   library: DocumentLibrary;
   scans: ScanJobsState;
   health: Health | null;
   saveCurrent: () => void;
   /** False while the open score holds edits that exist nowhere else (an edited protected preview). */
   canReplaceActive: () => boolean;
-  activate: ActivateDocument;
+  activate: Activate;
   openTools: (section?: ToolsSection) => void;
   setBusy: (busy: string | (() => string)) => void;
   setNotice: SetNotice;
@@ -67,7 +55,6 @@ export function useScoreOpening({
   request,
   generation,
   activeRef,
-  reviewRef,
   library,
   scans,
   health,
@@ -133,7 +120,6 @@ export function useScoreOpening({
    */
   async function openXml(
     input: string | ArrayBuffer,
-    filename: string,
     from: string,
     { controller, token }: ReturnType<typeof beginRequest>,
     explicitId?: string,
@@ -142,7 +128,7 @@ export function useScoreOpening({
     if (generation.current !== token) return;
     await ensureDocuments();
     if (generation.current !== token) return;
-    const parsed = await readScore(input, filename);
+    const parsed = await readScore(input);
     const id = await documentId(parsed.xml, explicitId);
     if (generation.current !== token) return;
     let remote: RemoteSavedDocument | null = null;
@@ -181,7 +167,7 @@ export function useScoreOpening({
     }
     if (!stillCurrent()) return;
     const saved = pending?.document ?? remote ?? recentRef.current.find((item) => item.id === id);
-    const next = saved && saved.xml !== parsed.xml ? await readScore(saved.xml, 'saved.musicxml') : parsed;
+    const next = saved && saved.xml !== parsed.xml ? await readScore(saved.xml) : parsed;
     if (!stillCurrent()) return;
     if (keepActiveScore()) return;
     if (pending?.knownUpdatedAt !== undefined) librarySaver.current?.setKnownVersion(id, pending.knownUpdatedAt);
@@ -214,7 +200,7 @@ export function useScoreOpening({
       const filename = repeatStudy ? 'repeat-study.musicxml' : 'first-light.musicxml';
       const res = await fetch(`/samples/${filename}`, { signal: controller.signal });
       if (!res.ok) throw new Error(t('Sample unavailable (HTTP {status}).', { status: res.status }));
-      await openXml(await res.text(), filename, repeatStudy ? 'Repeat study sample · CC0' : 'Original sample · CC0', {
+      await openXml(await res.text(), repeatStudy ? 'Repeat study sample · CC0' : 'Original sample · CC0', {
         controller,
         token,
       });
@@ -265,23 +251,14 @@ export function useScoreOpening({
     throw new DOMException('Aborted', 'AbortError');
   }
 
-  async function loadRecognizedJob(
-    id: string,
-    job: ScanResult,
-    name: string,
-    controller: AbortController,
-    token: number,
-  ) {
-    const { data, contentType } = await fetchJobScore(id, controller.signal);
-    const filename =
-      /mxl/i.test(contentType) || /\.mxl(?:$|\?)/i.test(job.resultUrl || '') ? 'recognized.mxl' : 'recognized.musicxml';
-    return openXml(data, filename, `Local scan · ${name}`, { controller, token }, `job:${id}`, id);
+  async function loadRecognizedJob(id: string, name: string, controller: AbortController, token: number) {
+    const data = await fetchJobScore(id, controller.signal);
+    return openXml(data, `Local scan · ${name}`, { controller, token }, `job:${id}`, id);
   }
 
   /** Show the original and open the review panel once the scan is ready. */
   function showRecognitionResult(original: Original, warnings: string[] | undefined, text: string) {
     setOriginal(original);
-    if (reviewRef.current) reviewRef.current.open = true;
     openTools('review');
     setRecognitionWarnings(warnings ?? []);
     setNotice({ kind: 'info', text });
@@ -296,7 +273,7 @@ export function useScoreOpening({
       if (/\.(musicxml|xml|mxl)$/i.test(file.name)) {
         if (file.size > 20 * 1024 * 1024)
           throw new Error(t('MusicXML files must be 20 MB or smaller. Split the score and try again.'));
-        await openXml(await file.arrayBuffer(), file.name, file.name, { controller, token });
+        await openXml(await file.arrayBuffer(), file.name, { controller, token });
         return;
       }
       if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) throw new Error(t('Choose a MusicXML, MXL, PDF, PNG or JPEG file.'));
@@ -318,7 +295,7 @@ export function useScoreOpening({
       const job = await waitForJob(queued.id, controller, token, () => {
         if (/\.pdf$/i.test(file.name)) failedPdf = { id: queued.id, originalName: file.name };
       });
-      const opened = await loadRecognizedJob(queued.id, job, file.name, controller, token);
+      const opened = await loadRecognizedJob(queued.id, file.name, controller, token);
       void refreshScans();
       if (opened && generation.current === token) {
         showRecognitionResult(
@@ -366,7 +343,6 @@ export function useScoreOpening({
       });
       const opened = await loadRecognizedJob(
         queued.id,
-        completed,
         range ? job.originalName || 'Scanned PDF' : `${job.originalName || 'Scanned PDF'} · Page 1 skipped`,
         controller,
         token,
@@ -430,7 +406,7 @@ export function useScoreOpening({
         if (!remote) throw new Error(t('This score is no longer in the local library.'));
         saved = remote;
       }
-      const parsed = await readScore(saved.xml, 'saved.musicxml');
+      const parsed = await readScore(saved.xml);
       if (!stillCurrent()) return;
       if (keepActiveScore()) return;
       if (pending?.knownUpdatedAt !== undefined) librarySaver.current?.setKnownVersion(id, pending.knownUpdatedAt);
@@ -477,14 +453,7 @@ export function useScoreOpening({
     setNotice(null);
     setBusy(() => t('Restoring the local score…'));
     try {
-      const opened = await openXml(
-        item.xml,
-        'recent.musicxml',
-        item.source,
-        { controller, token },
-        item.id,
-        item.jobId,
-      );
+      const opened = await openXml(item.xml, item.source, { controller, token }, item.id, item.jobId);
       if (opened && item.jobId)
         await restoreOriginal(item.jobId, () => displaySource(item.source, item.jobId), token, controller.signal);
       return opened && generation.current === token;
@@ -566,10 +535,9 @@ export function useScoreOpening({
     setBusy(() => t('Opening the archived scan…'));
     setNotice(null);
     try {
-      const { data } = await fetchJobScore(job.id, controller.signal);
+      const data = await fetchJobScore(job.id, controller.signal);
       const opened = await openXml(
         data,
-        'scan.musicxml',
         `Local scan · ${job.originalName || 'Archived scan'}`,
         { controller, token },
         `job:${job.id}`,
@@ -594,5 +562,3 @@ export function useScoreOpening({
 
   return { loadDemo, importFile, retryPdf, openSavedDocument, openRecent, openScan, cancelWaiting };
 }
-
-export type ScoreOpening = ReturnType<typeof useScoreOpening>;

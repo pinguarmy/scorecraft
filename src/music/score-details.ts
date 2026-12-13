@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';
 
 const children = (element: Element, tag?: string): Element[] =>

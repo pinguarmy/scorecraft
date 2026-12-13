@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 
 export type NumberRange = { min: number; max: number };
 

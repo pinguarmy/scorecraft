@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import { useLocale } from '../i18n/react';
 import { useMemo, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';

@@ -1,7 +1,6 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Score } from './types';
 import { PIANO_MASTER_GAIN } from './piano';
-import { playbackMidi } from './sounding-pitch';
 import { createTempoClock } from './tempo';
 import {
   loadInstrumentBank,
@@ -9,6 +8,7 @@ import {
   DEFAULT_INSTRUMENT,
   type InstrumentId,
   type InstrumentVoice,
+  playbackMidi,
 } from './instruments';
 
 const SAMPLE_RATE = 44100;

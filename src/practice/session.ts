@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import { clampTempo } from '../music/tempo';
 export type PracticeSession = {
   tempo: number;

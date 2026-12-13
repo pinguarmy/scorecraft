@@ -18,20 +18,19 @@ Practice is the everyday screen. Import, review and export support it. A new fea
 
 ## Slot table
 
-These are the homes for the states that already have duplicates. "Remove" lists duplicates still in the code. Delete them when you work nearby; don't add new ones.
+These are the homes for states that had duplicates. "Remove" lists duplicates still in the code. Delete them when you work nearby; don't add new ones.
 
 | State | Control home | Echo | Remove |
 | --- | --- | --- | --- |
 | Tempo | The number field, slider and preset menu in `Transport`. | — | — |
-| Loop | `PassageBar`, rendered by `ScoreView`. It holds **Select passage**, **Practice {count} measures from here** (the quick-loop button now in `CurrentPracticePanel`), **Edit range** and **× End loop**. | The practice summary in `Transport`, built by `score-helpers.ts`. | **End loop** in `Transport` and the loop toggle in `CurrentPracticePanel`. |
-| Loop range by number | **Edit range** in `PassageBar` opens the start and end fields now in the `measure-group` disclosure of `CurrentPracticePanel`. This is the only keyboard path to set a loop. Move it; don't delete it. | Practice summary in `Transport`. | The `measure-group` disclosure once its contents have moved. |
+| Loop | `PassageBar`, rendered by `ScoreView`: **Select passage** and **× End loop**. | The practice summary in `Transport`, built by `score-helpers.ts`. | The loop toggle and the quick-loop button in `CurrentPracticePanel`. |
+| Loop range by number | The start and end fields in the `measure-group` disclosure of `CurrentPracticePanel`. This is the only keyboard path to set a loop. Move it into `PassageBar`; don't delete it. | Practice summary in `Transport`. | The `measure-group` disclosure once its contents have moved. |
 | Follow written repeats, Jump to measure | **Playback options** in `CurrentPracticePanel`. Both move there from `measure-group`. | — | — |
-| Current measure | **Jump to measure** in **Playback options**. | "Measure 02 / 08" in `Transport`. | The `paper-footer` in `ScoreDesk`. |
-| Transposition | The stepper in **Playback options**. | Practice summary in `Transport`. | The key in `paper-meta` (removed with the tempo row). |
-| Review | **Review and original** in the `review-notice` of `ScoreDesk`. | — | The second **Review and original** button in **Score options** (`ScoreDesk`). **Compare with original ↗** in `review-notice`; keep the one in `ReviewPanel`. |
-| Keyboard shortcuts | The **?** button in `Masthead`. | — | **Keyboard shortcuts ↗** in `SoundSettings`. |
-
-Delete outright: the **Local workspace** badge in `Masthead`, and "Matches the local library copy" in `ScoreDesk` when the score is saved normally.
+| Current measure | **Jump to measure**. | "Measure 02 / 08" in `Transport`. | — |
+| Transposition | The stepper in **Playback options**. | Practice summary in `Transport`. | — |
+| Review | The **Review score** disclosure in the inspector. | **Review and original** in the `review-notice` of `ScoreDesk`, shown only when there is an original or a warning. | — |
+| Compare with original | The button in `ReviewPanel`. | — | — |
+| Keyboard shortcuts | The **?** button in `Masthead`. | — | — |
 
 ## Target layout
 

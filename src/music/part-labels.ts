@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import { getLocale } from '../i18n/runtime';
 import type { ScorePart } from './types';
 import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';

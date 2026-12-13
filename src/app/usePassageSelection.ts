@@ -81,6 +81,7 @@ export function usePassageSelection({ score, player, practice }: Options) {
     begin,
     cancel,
     pick,
+    endLoop: () => setLoop(false),
     highlights,
     loop,
     loopStart,

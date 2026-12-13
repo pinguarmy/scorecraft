@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/practice-ui';
+import { t } from '../i18n/messages';
 import type { CSSProperties, RefObject } from 'react';
 import type { Score } from '../music';
 import { TEMPO_MIN, TEMPO_MAX } from '../music/tempo';
@@ -19,8 +19,6 @@ type Props = {
   tempo: number;
   onTempoChange: (tempo: number) => void;
   practiceSummary: string;
-  loop: boolean;
-  onEndLoop: () => void;
   allPartsMuted: boolean;
   onHearAllParts: () => void;
   practiceTriggerRef: RefObject<HTMLButtonElement | null>;
@@ -224,11 +222,6 @@ export function Transport(props: Props) {
           aria-label={t('Practice status')}
         >
           <span>{score ? props.practiceSummary : t('Load a score to start practicing')}</span>
-          {props.loop && (
-            <button className="text-button" onClick={props.onEndLoop}>
-              {t('End loop')}
-            </button>
-          )}
           {props.allPartsMuted && (
             <div className="practice-silent-warning">
               <span>{t('All parts are muted. You won’t hear any notes during playback.')}</span>

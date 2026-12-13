@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/practice-ui';
+import { t } from '../i18n/messages';
 import { useLayoutEffect, useRef } from 'react';
 import { Icon } from './Icon';
 

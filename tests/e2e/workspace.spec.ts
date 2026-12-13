@@ -97,7 +97,7 @@ test('real notation, digital audio, practice controls, correction, exports and l
   }
   await page.getByRole('button', { name: 'Loop these measures' }).click();
   await page.getByRole('button', { name: 'Next measure', exact: true }).click();
-  await expect(page.locator('.paper-footer')).toContainText('Measure 2 of 8');
+  await expect(page.locator('.timeline-labels')).toContainText('Measure 02 / 08');
   await page.screenshot({ path: 'evidence/desktop.png', fullPage: true });
   await page.reload();
   const demoBtn = page.locator(`.saved-document-list li[data-document-id="${demoId}"] button`);

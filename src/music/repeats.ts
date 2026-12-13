@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Element } from '@xmldom/xmldom';
 import type { ScoreMeasure, ScorePlayback } from './types';
 

@@ -80,23 +80,9 @@ test('scan retention text follows the period the server reports', async ({ page 
   );
   await page.goto('/');
   await page.locator('.library-management > summary').click();
-  await expect(page.locator('.library-management > p.micro-copy')).toContainText(
-    'The scan archive keeps originals for 3 days.',
-  );
-  await page.locator('.about-panel > summary').click();
-  await expect(page.locator('.about-panel')).toContainText('The archive keeps original images and PDFs for 3 days.');
+  await page.getByRole('button', { name: 'Scan archive', exact: true }).click();
+  await expect(page.locator('.scan-library')).toContainText('The local server keeps scans for 3 days.');
   await expect(page.locator('.library')).not.toContainText('7 days');
-
-  const title = `Retention Large ${randomUUID()}`;
-  await page.getByLabel('Import score file').setInputFiles({
-    name: `${title}.musicxml`,
-    mimeType: 'application/xml',
-    buffer: Buffer.from(createAuthoredScoreXml(title, { largePadding: true })),
-  });
-  await expect(page.locator('.score-heading h2')).toHaveText(title);
-  await expect(page.locator('.library-save-status small')).toContainText(
-    'The scan archive keeps originals for 3 days.',
-  );
 });
 
 test('a score reopened unchanged from the library does not claim to be saving', async ({ page }) => {

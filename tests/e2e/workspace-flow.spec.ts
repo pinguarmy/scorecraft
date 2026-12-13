@@ -8,7 +8,6 @@ import {
   ensureMeasureControls,
   ensurePlaybackOptions,
   ensureSampleScores,
-  ensureScoreOptions,
   openTempoPresets,
   openMobileSheet,
   closeMobileSheet,
@@ -135,11 +134,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(exportDetails).toBeVisible();
     await expect(exportDetails).not.toHaveAttribute('open', '');
 
-    // Score header 'Review and original' entrance opens review-settings
-    await ensureScoreOptions(page);
-    const reviewHeaderBtn = page.getByRole('button', { name: /Review and original/ });
-    await expect(reviewHeaderBtn).toBeVisible();
-    await reviewHeaderBtn.click();
+    await reviewDetails.locator('summary').first().click();
     await expect(reviewDetails).toHaveAttribute('open', '');
     await expect(reviewDetails.locator('#note-select')).toBeVisible();
 
@@ -420,9 +415,7 @@ test.describe('Workspace Flow - Task-oriented reorganization (2026-11-03)', () =
     await expect(reviewDetails).toHaveAttribute('open', '');
 
     // Verify original sheet comparison entrance
-    const originalEntrance = page
-      .locator('.review-intro button, .review-notice button')
-      .filter({ hasText: /Compare with original/ });
+    const originalEntrance = page.locator('.review-intro button').filter({ hasText: /Compare with original/ });
     await expect(originalEntrance.first()).toBeVisible();
 
     // Recognition warnings remain available in the consolidated review section.

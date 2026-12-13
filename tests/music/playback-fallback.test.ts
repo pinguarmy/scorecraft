@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readScore, getPlaybackScore, exportMidi } from '../../src/music/index';
+import { readScore, exportMidi } from '../../src/music/index';
+import { getPlaybackScore } from '../../src/music/playback';
 
 const scoreXml = (barline: string, direction = '') =>
   `<score-partwise><part-list><score-part id="P1"><part-name>Test</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>${direction}<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note>${barline}</measure></part></score-partwise>`;

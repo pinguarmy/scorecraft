@@ -1,8 +1,6 @@
-import { t } from '../i18n/catalogs/library-ui';
-import { t as desktopText } from '../i18n/catalogs/desktop-downloads';
+import { t } from '../i18n/messages';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { t as sizeText } from '../i18n/catalogs/library-size';
 import type { Score } from '../music';
 import type { LibrarySaveState } from '../practice/library';
 import { formatMiB } from '../practice/library-size';
@@ -35,7 +33,6 @@ type Props = {
   renderXml: string;
   position: number;
   playing: boolean;
-  currentMeasureIndex: number;
   followMode: FollowMode;
   onFollowModeChange: (mode: FollowMode) => void;
   followEnabled: boolean;
@@ -45,8 +42,6 @@ type Props = {
   onRetrySave: (force: boolean) => void;
   /** Called with the XML of each MusicXML backup the user downloads. */
   onBackedUp: (xml: string) => void;
-  /** Scan retention period reported by the local server, in days. */
-  scanRetention: number;
   onShowLibrary: () => void;
   notice: Notice;
   onDismissNotice: () => void;
@@ -55,7 +50,6 @@ type Props = {
   onCancelWaiting: () => void;
   original: Original | null;
   originalRef: RefObject<HTMLDetailsElement | null>;
-  onShowOriginal: () => void;
   onOpenReview: () => void;
   reviewWarningCount: number;
   noteLocation: { focusScore: boolean } | null;
@@ -96,7 +90,6 @@ export function ScoreDesk(props: Props) {
           saveState={props.saveState}
           onRetrySave={props.onRetrySave}
           onBackedUp={props.onBackedUp}
-          scanRetention={props.scanRetention}
         />
       )}
       {props.notice && (
@@ -140,11 +133,6 @@ export function ScoreDesk(props: Props) {
                   ? t('Review and original · {count} to review', { count: reviewWarningCount })
                   : t('Review and original')}
               </button>
-              {original && (
-                <button className="text-button" onClick={props.onShowOriginal}>
-                  {t('Compare with original ↗')}
-                </button>
-              )}
             </div>
           )}
           <details className="score-options">
@@ -184,11 +172,6 @@ export function ScoreDesk(props: Props) {
                 <button className="text-button" onClick={() => window.print()}>
                   {t('Print current score')}
                 </button>
-                {!showReview && (
-                  <button className="text-button" onClick={props.onOpenReview}>
-                    {t('Review and original')}
-                  </button>
-                )}
               </div>
               {props.metadata.editing && <MetadataForm metadata={props.metadata} />}
             </div>
@@ -220,15 +203,6 @@ export function ScoreDesk(props: Props) {
               passage={props.passage}
             />
           </Suspense>
-          <div className="paper-footer">
-            <span>{t('ScoreCraft')}</span>
-            <span>
-              {t('Measure {current} of {total}', {
-                current: props.currentMeasureIndex + 1,
-                total: score.measures.length,
-              })}
-            </span>
-          </div>
         </div>
       ) : props.resumeTarget ? (
         <div className="score-paper">
@@ -261,14 +235,13 @@ type SaveStatusProps = {
   saveState: LibrarySaveState | undefined;
   onRetrySave: (force: boolean) => void;
   onBackedUp: (xml: string) => void;
-  scanRetention: number;
 };
 
 /**
  * A freshly opened library copy has no save state until its content or settings change,
  * or the saver finishes clearing the IndexedDB outbox. Other imports start in the saving state.
  */
-function SaveStatus({ score, saveState, onRetrySave, onBackedUp, scanRetention }: SaveStatusProps) {
+function SaveStatus({ score, saveState, onRetrySave, onBackedUp }: SaveStatusProps) {
   // Name of the file just downloaded for this exact XML. It confirms a file copy, never a library save.
   const [downloaded, setDownloaded] = useState<{ xml: string; name: string } | null>(null);
   const status = saveState?.status;
@@ -285,18 +258,18 @@ function SaveStatus({ score, saveState, onRetrySave, onBackedUp, scanRetention }
       className={practiceOnly ? 'button ink save-backup-button' : 'text-button save-backup-button'}
       onClick={downloadBackup}
     >
-      {sizeText('Download MusicXML backup')}
+      {t('Download MusicXML backup')}
     </button>
   );
   const downloadNote = canBackup && downloaded?.xml === score.xml && (
     <small className="save-backup-note" role="status">
-      {sizeText('Downloaded {name}. This is a file copy; it does not change the library.', { name: downloaded.name })}
+      {t('Downloaded {name}. This is a file copy; it does not change the library.', { name: downloaded.name })}
     </small>
   );
   const practiceBackup = (
     <div className="save-backup-actions">
       {backupButton}
-      <small>{sizeText('Includes your corrections. Practice transposition is not applied.')}</small>
+      <small>{t('Includes your corrections. Practice transposition is not applied.')}</small>
     </div>
   );
   if (status === 'preview') {
@@ -311,22 +284,22 @@ function SaveStatus({ score, saveState, onRetrySave, onBackedUp, scanRetention }
   if (status === 'too-large' && tooLarge) {
     return (
       <div className="library-save-status too-large" role="status" aria-live="polite">
-        <strong className="practice-only-flag">{sizeText('Practice only. Not saved to your library.')}</strong>
+        <strong className="practice-only-flag">{t('Practice only. Not saved to your library.')}</strong>
         <span>
-          {sizeText(
-            'This score is {size} MiB of MusicXML. The library saves up to {limit} MiB, so it cannot be kept there.',
-            { size: formatMiB(tooLarge.bytes), limit: formatMiB(tooLarge.limit) },
-          )}
+          {t('This score is {size} MiB of MusicXML. The library saves up to {limit} MiB, so it cannot be kept there.', {
+            size: formatMiB(tooLarge.bytes),
+            limit: formatMiB(tooLarge.limit),
+          })}
         </span>
         {tooLarge.earlierSaved && (
           <span>
-            {sizeText(
+            {t(
               'The library still holds an earlier, smaller version of this score. It does not include your latest changes.',
             )}
           </span>
         )}
         <span>
-          {sizeText(
+          {t(
             'You can keep practicing and editing here. Download the MusicXML now to keep this score and your corrections.',
           )}
         </span>
@@ -347,7 +320,7 @@ function SaveStatus({ score, saveState, onRetrySave, onBackedUp, scanRetention }
               ? t('Save failed: {detail}', { detail: saveState.error || t('Check the local service.') })
               : saveState?.status === 'saving'
                 ? t('Saving…')
-                : t('Matches the local library copy')}
+                : ''}
       </span>
       {backupButton}
       {(saveState?.status === 'error' || saveState?.status === 'conflict') && (
@@ -357,14 +330,6 @@ function SaveStatus({ score, saveState, onRetrySave, onBackedUp, scanRetention }
       )}
       {downloadNote}
       {saveState?.outboxError && <small className="outbox-warning">{saveState.outboxError}</small>}
-      {score.xml.length > 350_000 && (
-        <small>
-          {t(
-            'This score is too large for recent history. Check the local library status above to see if it was saved. The scan archive keeps originals for {days} days.',
-            { days: scanRetention },
-          )}
-        </small>
-      )}
     </div>
   );
 }
@@ -431,7 +396,7 @@ function OriginalPreview({ original, originalRef }: OriginalPreviewProps) {
         </span>
         {desktop ? (
           <a href={original.url} download={original.name.replace(/[\\/:*?"<>|]/g, '_')}>
-            {desktopText('Save a copy of the original')}
+            {t('Save a copy of the original')}
           </a>
         ) : (
           <a href={original.url} target="_blank" rel="noreferrer">
@@ -447,7 +412,7 @@ function OriginalPreview({ original, originalRef }: OriginalPreviewProps) {
         >
           <p>
             {desktop
-              ? desktopText('If the PDF preview is unavailable, save a copy and open it in your PDF viewer.')
+              ? t('If the PDF preview is unavailable, save a copy and open it in your PDF viewer.')
               : t('This browser cannot display the PDF here. Use the link above to open the original.')}
           </p>
         </object>

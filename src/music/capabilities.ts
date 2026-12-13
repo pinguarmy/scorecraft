@@ -1,19 +1,6 @@
-import { t } from '../i18n/catalogs/music';
-import { subscribeLocale } from '../i18n/runtime';
 import type { Element, Node } from '@xmldom/xmldom';
 
-const capabilitySummary = () => t('Basic pitch and rhythm; some performance markings are not played');
-// Keep the existing string export live for callers that import it before a language switch.
-export let PLAYBACK_CAPABILITY_SUMMARY = capabilitySummary();
-subscribeLocale(() => {
-  PLAYBACK_CAPABILITY_SUMMARY = capabilitySummary();
-});
-
-/** Disclose unsupported performance details without changing the source notation. */
-export function scoreDetailWarnings(root: Element, tempoSeen: boolean): string[] {
-  return scoreDetailWarningKeys(root, tempoSeen).map((key) => t(key));
-}
-
+/** English keys of warnings about markings that display but don't affect playback. */
 export function scoreDetailWarningKeys(root: Element, tempoSeen: boolean): string[] {
   const all = (tag: string) => Array.from(root.getElementsByTagName(tag));
   const warnings: string[] = [];

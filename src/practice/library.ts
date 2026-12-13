@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import { apiFetch } from '../api/scorecraft';
 import { isValidDocId, type PracticePreview, type PracticeSession, type RecentDocument } from './session';
 import { libraryXmlFit, type LibraryXmlFit } from './library-size';

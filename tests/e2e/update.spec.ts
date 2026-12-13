@@ -1,7 +1,8 @@
 import { test, expect, type Page } from './helpers/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { readScore, getPlaybackScore } from '../../src/music/index';
+import { readScore } from '../../src/music/index';
+import { getPlaybackScore } from '../../src/music/playback';
 import {
   ensureExportDetails,
   ensureReviewDetails,

@@ -5,7 +5,7 @@ import type { Score } from '../music';
 import type { PracticeSession } from '../practice/session';
 import type { createLibrarySaver } from '../practice/library';
 import type { SetNotice } from './types';
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import { getLocale, type Locale } from '../i18n/runtime';
 
 type Options = {

@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import { useState } from 'react';
 import { exportMidi, scoreToWav, transposeXml } from '../music';
 import type { Score } from '../music';
@@ -8,7 +8,7 @@ import { describePracticeExport, musicXmlFilename } from './practice-export';
 import { effectiveMutedParts } from './score-helpers';
 
 /** Trigger a browser download with a temporary link. */
-export function download(data: string | Uint8Array, mime: string, name: string) {
+function download(data: string | Uint8Array, mime: string, name: string) {
   const content = typeof data === 'string' ? data : new Uint8Array(data).buffer;
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
   const anchor = document.createElement('a');

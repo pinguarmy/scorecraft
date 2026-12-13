@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/practice-ui';
+import { t } from '../i18n/messages';
 import type { Score } from '../music/types';
 import { effectiveTempo } from '../music/tempo';
 

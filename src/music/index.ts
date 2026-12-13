@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element, type Node } from '@xmldom/xmldom';
 import { unzipSync } from 'fflate';
 import type { Score, ScoreNote, ScoreMeasure, ScoreMeter } from './types';
@@ -6,24 +6,10 @@ import { buildRepeatPlayback } from './repeats';
 import { displayPartName, distinguishPartNames } from './part-labels';
 import { scoreDetailWarningKeys } from './capabilities';
 import { clampTempo, TEMPO_MIN, TEMPO_MAX } from './tempo';
-import { transposeFifths } from './key-signature';
-export { displayPartName, translatePartName, updatePartNameXml } from './part-labels';
-export { PLAYBACK_CAPABILITY_SUMMARY } from './capabilities';
-export {
-  INSTRUMENTS,
-  DEFAULT_INSTRUMENT,
-  isInstrumentId,
-  loadInstrumentBank,
-  scheduleInstrumentNote,
-  getInstrumentWarnings,
-} from './instruments';
-export type { InstrumentId, InstrumentBank, InstrumentVoice } from './instruments';
+import { transposeFifths } from './export';
 export { inspectOpenOctaveShifts, removeOpenOctaveShiftsXml, updateTimeSignatureXml } from './score-details';
-export type { Score, ScoreNote, ScorePart, ScoreMeasure, ScorePlayback, PlaybackSegment } from './types';
-export { getPlaybackScore } from './playback';
-export { excerptScore } from './excerpt';
+export type { Score, ScoreNote } from './types';
 export { exportMidi, scoreToWav } from './export';
-export type { ExportOptions } from './export';
 export { ScorePlayer } from './player';
 
 type XmlDocument = Document;
@@ -291,7 +277,7 @@ function instrumentIntervals(part: XmlElement) {
   return changes;
 }
 
-export async function readScore(input: string | ArrayBuffer | Uint8Array, _filename?: string): Promise<Score> {
+export async function readScore(input: string | ArrayBuffer | Uint8Array): Promise<Score> {
   const doc = parseXml(inputXml(input));
   const root = doc.documentElement!;
   if (root.tagName !== 'score-partwise')

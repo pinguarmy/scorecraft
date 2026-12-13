@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 import { getScanJobIfAvailable, validJobId } from './api/scorecraft';
 import type { PdfPageRange, ScanJob } from './api/scorecraft';
-import { t } from './i18n/catalogs/shell';
+import { t } from './i18n/messages';
 import { useLocale } from './i18n/react';
 import { transposeXml } from './music';
 import type { Score, ScoreNote } from './music';
@@ -242,7 +242,6 @@ export default function App() {
 
   const corrections = useScoreCorrections({
     score,
-    source,
     scoreRef,
     activeRef,
     activate,
@@ -278,7 +277,6 @@ export default function App() {
     request,
     generation,
     activeRef,
-    reviewRef,
     library,
     scans,
     health,
@@ -478,7 +476,6 @@ export default function App() {
           renderXml={renderXml}
           position={playback.position}
           playing={playback.playing}
-          currentMeasureIndex={currentMeasureIndex}
           followMode={practice.followMode}
           onFollowModeChange={practice.setFollowMode}
           followEnabled={practice.followEnabled}
@@ -487,7 +484,6 @@ export default function App() {
           saveState={currentSaveState}
           onRetrySave={retryLibrarySave}
           onBackedUp={leaveGuard.noteBackup}
-          scanRetention={scans.scanRetention}
           onShowLibrary={showLibrary}
           notice={notice}
           onDismissNotice={() => setNotice(null)}
@@ -496,7 +492,6 @@ export default function App() {
           onCancelWaiting={opening.cancelWaiting}
           original={original}
           originalRef={originalRef}
-          onShowOriginal={showOriginal}
           onOpenReview={() => openTools('review')}
           reviewWarningCount={reviewWarnings.length}
           noteLocation={noteLocation}
@@ -515,8 +510,6 @@ export default function App() {
               tempo={tempo}
               onTempoChange={practice.setTempo}
               practiceSummary={summary.text}
-              loop={loop}
-              onEndLoop={() => practice.setLoop(false)}
               allPartsMuted={summary.allPartsMuted}
               onHearAllParts={practice.hearAllParts}
               practiceTriggerRef={tools.practiceTriggerRef}
@@ -555,7 +548,6 @@ export default function App() {
                 partInstruments={practice.partInstruments}
                 instruments={instruments}
                 audioReady={playback.audioState === 'ready'}
-                onToggleShortcuts={shortcuts.toggleKeys}
               />
               <ReviewPanel
                 reviewRef={reviewRef}

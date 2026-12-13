@@ -1,5 +1,4 @@
-import { t } from '../i18n/catalogs/practice-ui';
-import { t as desktopText } from '../i18n/catalogs/desktop-downloads';
+import { t } from '../i18n/messages';
 import { isDesktopApp } from '../app/engine-guidance';
 import type { Score } from '../music';
 import { DEFAULT_INSTRUMENT, INSTRUMENTS } from '../music/instruments';
@@ -22,10 +21,9 @@ type Props = {
   partInstruments: Record<string, InstrumentId>;
   instruments: InstrumentArrangement;
   audioReady: boolean;
-  onToggleShortcuts: () => void;
 };
 
-export function SoundSettings({ score, partInstruments, instruments, audioReady, onToggleShortcuts }: Props) {
+export function SoundSettings({ score, partInstruments, instruments, audioReady }: Props) {
   const { showInstrumentDetails, instrumentWarnings } = instruments;
   return (
     <details id="sound-settings" className="practice-disclosure sound-settings">
@@ -118,27 +116,17 @@ export function SoundSettings({ score, partInstruments, instruments, audioReady,
             ))}
           </div>
         )}
-        <p className="micro-copy">
-          {t(
-            'Piano, guitar, bass and violin use local recordings. The synth pad and electronic drums use synthesized sounds.',
-          )}
-        </p>
         <div className="transport-note">
           <span className={`status-dot ${audioReady ? 'ready' : ''}`} />
           {isDesktopApp() ? (
             <a href="/audio/piano/README.md" download="piano-recording-credits.md">
-              {desktopText('Download piano recording credits')}
+              {t('Download piano recording credits')}
             </a>
           ) : (
             <a href="/audio/piano/README.md" target="_blank" rel="noreferrer">
               {t('Piano samples: Salamander / Yamaha C5')}
             </a>
           )}
-          <span className="keyboard-link">
-            <button className="text-button" onClick={onToggleShortcuts}>
-              {t('Keyboard shortcuts ↗')}
-            </button>
-          </span>
         </div>
       </section>
     </details>

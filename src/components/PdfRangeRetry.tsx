@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { jobOriginalUrl, type PdfPageRange } from '../api/scorecraft';
 import type { RetryablePdf } from '../app/types';
-import { t } from '../i18n/catalogs/library-ui';
+import { t } from '../i18n/messages';
 
 /** Use the PDF viewer's physical page numbers, not the publication's printed numbering. */
 export function PdfRangeRetry({

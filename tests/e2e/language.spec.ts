@@ -149,10 +149,10 @@ test.describe('Simplified Chinese system language', () => {
     await expect(page.locator('.score-heading h2')).toHaveText(title);
     await expect(page.getByLabel('乐谱排版兼容提示')).toContainText('有 1 处八度移位线缺少结束标记');
     await page.getByRole('button', { name: '下一小节', exact: true }).click();
-    await expect(page.locator('.paper-footer')).toContainText('第 2 / 4 小节');
+    await expect(page.locator('.timeline-labels')).toContainText('小节 02 / 04');
     await selector.selectOption('en');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.locator('.paper-footer')).toContainText('Measure 2 of 4');
+    await expect(page.locator('.timeline-labels')).toContainText('Measure 02 / 04');
     await expect(page.locator('.score-heading h2')).toHaveText(title);
     await expect(page.locator('.score-heading p')).toHaveText('Tempo');
     await expect(page.getByLabel('Score layout warnings')).toContainText('Octave shifts without an end marker: 1.');

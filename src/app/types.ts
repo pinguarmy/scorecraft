@@ -1,4 +1,5 @@
 import type { ScanJob } from '../api/scorecraft';
+import type { Score } from '../music';
 
 export type RetryablePdf = Pick<ScanJob, 'id' | 'originalName' | 'pageRange' | 'pageCount'>;
 
@@ -12,3 +13,14 @@ export type Original = { url: string; name: string; pdf: boolean; jobId?: string
 export type ActiveDocument = { id: string; source: string; jobId?: string; opened?: number };
 
 export type SetNotice = (notice: Notice) => void;
+
+/** App's activate. Edits pass preserve=true to keep the document and practice session. */
+export type Activate = (
+  next: Score,
+  from: string,
+  id: string,
+  jobId?: string,
+  preserve?: boolean,
+  restoredSession?: unknown,
+  openedAt?: number,
+) => void;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import type { Score } from '../music';
 
 type Options = {

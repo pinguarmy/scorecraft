@@ -1,6 +1,6 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Locale } from '../i18n/runtime';
-import type { Score } from './types';
+import type { Score, ScoreNote } from './types';
 import { loadPianoBank, schedulePianoNote, type PianoBank } from './piano';
 
 export type InstrumentId =
@@ -353,4 +353,10 @@ export function getInstrumentWarnings(
       );
   }
   return warnings;
+}
+
+/** Apply practice transposition after the MusicXML instrument interval, at the audio boundary. */
+export function playbackMidi(note: ScoreNote, practiceTranspose: number): number {
+  const base = note.percussion === undefined ? (note.soundingMidi ?? note.midi) : note.midi;
+  return Math.max(0, Math.min(127, Math.round(base + practiceTranspose)));
 }

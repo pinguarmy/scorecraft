@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 import { useCallback, useRef, useState } from 'react';
 import { isValidDocId, loadDocuments, saveDocuments, upsertDocument } from '../practice/session';
 import type { RecentDocument } from '../practice/session';

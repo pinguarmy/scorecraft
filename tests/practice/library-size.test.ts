@@ -9,7 +9,7 @@ import {
 } from '../../src/practice/library-size';
 import { createLibrarySaver, saveSavedDocument, type LibrarySaveState } from '../../src/practice/library';
 import { sanitizeSession, type RecentDocument } from '../../src/practice/session';
-import { t } from '../../src/i18n/catalogs/library-size';
+import { t } from '../../src/i18n/messages';
 
 const id = `sha256:${'c'.repeat(64)}`;
 const doc = (xml: string, overrides: Partial<RecentDocument> = {}): RecentDocument => ({

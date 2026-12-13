@@ -1,5 +1,5 @@
 import type { Health } from '../api/scorecraft';
-import { t } from '../i18n/catalogs/app';
+import { t } from '../i18n/messages';
 
 /** The desktop app uses its own protocol; source builds use HTTP. */
 export function isDesktopApp(protocol = window.location.protocol) {

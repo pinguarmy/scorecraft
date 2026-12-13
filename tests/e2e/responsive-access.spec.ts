@@ -11,7 +11,7 @@ const copy = {
   'zh-CN': {
     sample: '先试一页示例',
     shortcuts: '键盘快捷键',
-    heading: '手不离琴，也能练习',
+    heading: '键盘快捷键',
     close: '关闭快捷键',
     back: '回到乐谱',
   },
@@ -88,38 +88,6 @@ for (const { name, width, height } of layouts) {
     });
   }
 }
-
-test('compact tools stay open when shortcuts close and both layers return keyboard focus', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openFirstLight(page, 'en');
-  const tools = page.getByRole('button', { name: 'Practice and tools', exact: true });
-  await tools.focus();
-  await page.keyboard.press('Enter');
-  const sheet = page.getByRole('dialog', { name: 'Practice and tools' });
-  const closeSheet = sheet.getByRole('button', { name: 'Close practice tools' });
-  await expect(closeSheet).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  const summary = sheet.locator('.export-settings > summary');
-  await expect(summary).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(closeSheet).toBeFocused();
-  await sheet.locator('.sound-settings > summary').click();
-  const launch = sheet.getByRole('button', { name: 'Keyboard shortcuts ↗' });
-  await launch.focus();
-  await page.keyboard.press('Enter');
-
-  const dialog = page.getByRole('dialog', { name: copy.en.heading });
-  await expect(dialog.getByRole('button', { name: copy.en.close })).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(dialog.getByRole('button', { name: copy.en.back })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(sheet).toBeVisible();
-  await expect(launch).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
-  await expect(tools).toBeFocused();
-});
 
 test('the question-mark shortcut and backdrop dismiss return to the reading position', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

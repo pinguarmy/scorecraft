@@ -10,7 +10,6 @@ import {
 } from '../../src/app/engine-guidance';
 
 const unavailableHealth: Health = {
-  ok: true,
   engine: {
     available: false,
     name: 'Audiveris',

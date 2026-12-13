@@ -1,10 +1,7 @@
-import { t } from '../i18n/catalogs/practice-ui';
+import { t } from '../i18n/messages';
 import type { PassageSelection } from '../app/usePassageSelection';
 
-/**
- * The visible way into passage selection. It stays at the top of the notation while the score scrolls.
- * Ending a loop stays in the transport, and the numeric fields in Current practice remain the keyboard route.
- */
+/** Select or end the practice loop. It stays at the top of the notation while the score scrolls. */
 export function PassageBar({ passage }: { passage: PassageSelection }) {
   const { step, anchor, loop, loopStart, loopEnd } = passage;
   return (
@@ -27,9 +24,16 @@ export function PassageBar({ passage }: { passage: PassageSelection }) {
           {t('Cancel selection')}
         </button>
       ) : (
-        <button className="button quiet" onClick={passage.begin}>
-          {t('Select passage')}
-        </button>
+        <>
+          <button className="button quiet" onClick={passage.begin}>
+            {t('Select passage')}
+          </button>
+          {loop && (
+            <button className="text-button" onClick={passage.endLoop}>
+              <span aria-hidden="true">×</span> {t('End loop')}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

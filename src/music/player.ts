@@ -1,8 +1,7 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Score, ScoreNote, ScoreMeasure } from './types';
 import { getPlaybackScore, playbackToSource, sourceToPlayback } from './playback';
 import { PIANO_MASTER_GAIN } from './piano';
-import { playbackMidi } from './sounding-pitch';
 import { clampTempo, createTempoClock, pulseQuarterBeats } from './tempo';
 import {
   loadInstrumentBank,
@@ -12,6 +11,7 @@ import {
   type InstrumentId,
   type InstrumentBank,
   type InstrumentVoice,
+  playbackMidi,
 } from './instruments';
 
 type Callbacks = {

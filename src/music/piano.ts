@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 /** Local Salamander Yamaha C5 recordings. Asset attribution lives in /audio/piano/README.md. */
 export type PianoBank = { samples: Array<{ midi: number; buffer: AudioBuffer }> };
 export const PIANO_RELEASE_SECONDS = 0.35;

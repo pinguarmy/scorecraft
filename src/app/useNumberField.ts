@@ -96,5 +96,3 @@ export function useNumberField({ value, min, max, onCommit, resetKey }: Options)
     },
   };
 }
-
-export type NumberField = ReturnType<typeof useNumberField>;

@@ -1,5 +1,4 @@
-import { t } from '../i18n/catalogs/app';
-import { t as scanT } from '../i18n/catalogs/scan-review';
+import { t } from '../i18n/messages';
 import { useCallback, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import {
@@ -13,14 +12,10 @@ import type { Score, ScoreNote } from '../music';
 import { updatePartNameXml } from '../music/part-labels';
 import { isPercussionNote, writtenNoteName } from './score-helpers';
 import { editScoreMetadata, readInitialMeter, sourcePartName } from './score-xml';
-import type { ActiveDocument, SetNotice } from './types';
-
-/** App implements activate. Corrections pass preserve=true to keep the document and practice session. */
-export type Activate = (next: Score, from: string, id: string, jobId?: string, preserve?: boolean) => void;
+import type { Activate, ActiveDocument, SetNotice } from './types';
 
 type Options = {
   score: Score | null;
-  source: string;
   scoreRef: RefObject<Score | null>;
   activeRef: RefObject<ActiveDocument | null>;
   activate: Activate;
@@ -36,21 +31,8 @@ function correctedNoteName(score: Score, previous: ScoreNote, midi: number) {
   return writtenNoteName(next ?? { midi });
 }
 
-/**
- * Edit the title, composer, part names, open octave lines, time signatures and individual pitches.
- *
- * Build each edit from the MusicXML in scoreRef. Discard the result if another score replaced it during parsing.
- * Pass preserve=true to keep the document ID, practice settings and playback position.
- */
-export function useScoreCorrections({
-  score,
-  source,
-  scoreRef,
-  activeRef,
-  activate,
-  setNotice,
-  currentMeasureIndex,
-}: Options) {
+/** Edit the title, composer, part names, open octave lines, time signatures and individual pitches. */
+export function useScoreCorrections({ score, scoreRef, activeRef, activate, setNotice, currentMeasureIndex }: Options) {
   const [editingMetadata, setEditingMetadata] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [composerDraft, setComposerDraft] = useState('');
@@ -104,29 +86,39 @@ export function useScoreCorrections({
     setEditingMetadata((v) => !v);
   }
 
-  async function saveMetadata() {
+  /**
+   * Re-parse an edited copy of the open score, keeping its document ID, practice settings and position.
+   * Discard the result if another score replaced this one while it was parsing.
+   */
+  async function applyEdit(
+    edit: (xml: string) => string,
+    done: (next: Score) => string,
+    failed: (error: string) => string,
+  ) {
     const current = scoreRef.current;
     const active = activeRef.current;
     if (!current || !active) return;
     try {
-      const xml = editScoreMetadata(current.xml, { title: titleDraft, composer: composerDraft });
-      const next = await readScore(xml, 'metadata.musicxml');
+      const xml = edit(current.xml);
+      const next = await readScore(xml);
       if (scoreRef.current !== current) return;
       if (xml !== current.xml) setUndo((items) => pushUndo(items, current.xml));
       activate(next, active.source, active.id, active.jobId, true);
-      setNotice({
-        kind: 'info',
-        text: t(
-          'Title and composer updated. MusicXML and MIDI exports will use the new title. Your document ID and practice settings are unchanged.',
-        ),
-      });
+      setNotice({ kind: 'info', text: done(next) });
     } catch (e) {
-      setNotice({
-        kind: 'error',
-        text: t('Could not save changes: {error}', { error: e instanceof Error ? e.message : String(e) }),
-      });
+      setNotice({ kind: 'error', text: failed(e instanceof Error ? e.message : String(e)) });
     }
   }
+
+  const saveMetadata = () =>
+    applyEdit(
+      (xml) => editScoreMetadata(xml, { title: titleDraft, composer: composerDraft }),
+      () =>
+        t(
+          'Title and composer updated. MusicXML and MIDI exports will use the new title. Your document ID and practice settings are unchanged.',
+        ),
+      (error) => t('Could not save changes: {error}', { error }),
+    );
 
   function requestMeterCorrection() {
     if (
@@ -158,55 +150,26 @@ export function useScoreCorrections({
     setConfirmMeter(false);
   }
 
-  async function correctMeter() {
-    const current = scoreRef.current;
-    const active = activeRef.current;
-    if (!current || !active) return;
-    try {
-      const edited = await readScore(
-        updateTimeSignatureXml(current.xml, meterBeats, meterBeatType, { measure: meterMeasure }),
-        'meter-corrected.musicxml',
-      );
-      if (scoreRef.current !== current) return;
-      setUndo((items) => pushUndo(items, current.xml));
-      activate(edited, active.source, active.id, active.jobId, true);
-      setNotice({
-        kind: 'info',
-        text: t(
+  const correctMeter = () =>
+    applyEdit(
+      (xml) => updateTimeSignatureXml(xml, meterBeats, meterBeatType, { measure: meterMeasure }),
+      () =>
+        t(
           'Time signature changed to {beats}/{beatType} starting at measure {measure}. Later time signature changes are unchanged. Check note lengths against the original. You can undo this in note corrections.',
           { measure: meterMeasure, beats: meterBeats, beatType: meterBeatType },
         ),
-      });
-    } catch (e) {
-      setNotice({
-        kind: 'error',
-        text: t('Could not change the time signature: {error}', { error: e instanceof Error ? e.message : String(e) }),
-      });
-    }
-  }
+      (error) => t('Could not change the time signature: {error}', { error }),
+    );
 
-  async function removeOpenOctaves() {
-    const current = scoreRef.current;
-    const active = activeRef.current;
-    if (!current || !active) return;
-    try {
-      const edited = await readScore(removeOpenOctaveShiftsXml(current.xml), 'corrected.musicxml');
-      if (scoreRef.current !== current) return;
-      setUndo((items) => pushUndo(items, current.xml));
-      activate(edited, active.source, active.id, active.jobId, true);
-      setNotice({
-        kind: 'info',
-        text: t(
+  const removeOpenOctaves = () =>
+    applyEdit(
+      removeOpenOctaveShiftsXml,
+      () =>
+        t(
           'Removed the open octave lines from the browser copy. The pitches and original scan are unchanged. You can undo this in note corrections.',
         ),
-      });
-    } catch (e) {
-      setNotice({
-        kind: 'error',
-        text: t('Could not remove the octave lines: {error}', { error: e instanceof Error ? e.message : String(e) }),
-      });
-    }
-  }
+      (error) => t('Could not remove the octave lines: {error}', { error }),
+    );
 
   /** Start with the original source part name. Clicking Rename again on the same part closes the editor. */
   function beginPartRename(partId: string) {
@@ -222,30 +185,16 @@ export function useScoreCorrections({
   }
 
   async function renamePart() {
-    const current = scoreRef.current;
-    const active = activeRef.current;
-    const part = current?.parts.find((item) => item.id === renamingPartId);
-    if (!current || !active || !part?.sourcePartId) return;
-    try {
-      const edited = await readScore(
-        updatePartNameXml(current.xml, part.sourcePartId, partNameDraft),
-        'renamed.musicxml',
-      );
-      if (scoreRef.current !== current) return;
-      setUndo((items) => pushUndo(items, current.xml));
-      activate(edited, active.source, active.id, active.jobId, true);
-      setNotice({
-        kind: 'info',
-        text: t(
+    const sourcePartId = scoreRef.current?.parts.find((item) => item.id === renamingPartId)?.sourcePartId;
+    if (!sourcePartId) return;
+    await applyEdit(
+      (xml) => updatePartNameXml(xml, sourcePartId, partNameDraft),
+      () =>
+        t(
           'Source part name saved. All staves from this part now use the new name, including in MusicXML exports. Notes and practice settings are unchanged.',
         ),
-      });
-    } catch (e) {
-      setNotice({
-        kind: 'error',
-        text: t('Could not rename the part: {error}', { error: e instanceof Error ? e.message : String(e) }),
-      });
-    }
+      (error) => t('Could not rename the part: {error}', { error }),
+    );
   }
 
   /** The dropdown and scan review share this callback. Start each edit at the note’s written pitch. */
@@ -256,56 +205,34 @@ export function useScoreCorrections({
   }, []);
 
   async function correctNote() {
-    if (!score || !selectedNote || isPercussionNote(selectedNote)) return;
+    if (!selectedNote || isPercussionNote(selectedNote)) return;
     if (!Number.isInteger(editPitch) || editPitch < 0 || editPitch > 127) return;
-    try {
-      const previous = score.xml;
-      const corrected = await readScore(updateNoteXml(score.xml, selectedNote.id, editPitch), 'corrected.musicxml');
-      if (scoreRef.current !== score) return;
-      setUndo((items) => pushUndo(items, previous));
-      const active = activeRef.current;
-      if (active) activate(corrected, source, active.id, active.jobId, true);
-      setNotice({
-        kind: 'info',
-        text: t('Changed {oldPitch} to {newPitch} in measure {measure}. Playback paused at your practice position.', {
+    await applyEdit(
+      (xml) => updateNoteXml(xml, selectedNote.id, editPitch),
+      (next) =>
+        t('Changed {oldPitch} to {newPitch} in measure {measure}. Playback paused at your practice position.', {
           measure: selectedNote.measure,
           oldPitch: writtenNoteName(selectedNote),
-          newPitch: correctedNoteName(corrected, selectedNote, editPitch),
+          newPitch: correctedNoteName(next, selectedNote, editPitch),
         }),
-      });
-    } catch (e) {
-      setNotice({
-        kind: 'error',
-        text: t('Could not correct the note: {error}', { error: e instanceof Error ? e.message : String(e) }),
-      });
-    }
+      (error) => t('Could not correct the note: {error}', { error }),
+    );
   }
 
   /** Put a note back to the pitch in the archived scan result. Undo works as for any pitch correction. */
   async function restoreScanPitch(noteId: string, scanMidi: number) {
-    const current = scoreRef.current;
-    const active = activeRef.current;
-    const note = current?.parts.flatMap((part) => part.notes).find((item) => item.id === noteId);
-    if (!current || !active || !note) return;
-    try {
-      const restored = await readScore(updateNoteXml(current.xml, noteId, scanMidi), 'restored.musicxml');
-      if (scoreRef.current !== current) return;
-      setUndo((items) => pushUndo(items, current.xml));
-      activate(restored, source, active.id, active.jobId, true);
-      setNotice({
-        kind: 'info',
-        text: scanT('Restored the scan pitch {newPitch} (was {oldPitch}) in measure {measure}. You can undo this.', {
+    const note = scoreRef.current?.parts.flatMap((part) => part.notes).find((item) => item.id === noteId);
+    if (!note) return;
+    await applyEdit(
+      (xml) => updateNoteXml(xml, noteId, scanMidi),
+      (next) =>
+        t('Restored the scan pitch {newPitch} (was {oldPitch}) in measure {measure}. You can undo this.', {
           measure: note.measure,
           oldPitch: writtenNoteName(note),
-          newPitch: correctedNoteName(restored, note, scanMidi),
+          newPitch: correctedNoteName(next, note, scanMidi),
         }),
-      });
-    } catch (e) {
-      setNotice({
-        kind: 'error',
-        text: t('Could not correct the note: {error}', { error: e instanceof Error ? e.message : String(e) }),
-      });
-    }
+      (error) => t('Could not correct the note: {error}', { error }),
+    );
   }
 
   async function undoCorrection() {
@@ -313,10 +240,10 @@ export function useScoreCorrections({
     if (!xml) return;
     const current = scoreRef.current;
     try {
-      const restored = await readScore(xml, 'undo.musicxml');
+      const restored = await readScore(xml);
       if (scoreRef.current !== current) return;
       const active = activeRef.current;
-      if (active) activate(restored, source, active.id, active.jobId, true);
+      if (active) activate(restored, active.source, active.id, active.jobId, true);
       setUndo((items) => items.slice(0, -1));
       setSelectedNoteId(null);
       setNotice({ kind: 'info', text: t('Undid the last score edit.') });

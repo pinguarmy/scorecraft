@@ -96,12 +96,10 @@ export function createAuthoredScoreXml(
   options: {
     measures?: number;
     composer?: string;
-    largePadding?: boolean;
     parts?: { id: string; name: string }[];
   } = {},
 ): string {
   const composer = options.composer ?? 'ScoreCraft Authored Test';
-  const padding = options.largePadding ? `<!--${'Authored large spacing padding '.repeat(20000)}-->` : '';
   const parts = options.parts ?? [{ id: 'P1', name: 'Piano' }];
 
   const partListXml = parts
@@ -136,7 +134,6 @@ export function createAuthoredScoreXml(
   <identification>
     <creator type="composer">${composer}</creator>
   </identification>
-  ${padding}
   <part-list>
     ${partListXml}
   </part-list>

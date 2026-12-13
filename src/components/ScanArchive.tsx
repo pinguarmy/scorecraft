@@ -1,4 +1,4 @@
-import { t } from '../i18n/catalogs/library-ui';
+import { t } from '../i18n/messages';
 import { getLocale } from '../i18n/runtime';
 import { useState } from 'react';
 import type { PdfPageRange, ScanJob } from '../api/scorecraft';

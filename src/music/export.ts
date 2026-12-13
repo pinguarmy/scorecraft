@@ -1,12 +1,10 @@
-import { t } from '../i18n/catalogs/music';
+import { t } from '../i18n/messages';
 import type { Score, ScoreMeasure } from './types';
 import { getPlaybackScore } from './playback';
 import { excerptScore } from './excerpt';
 import { renderPianoWav } from './piano-wav';
-import { playbackMidi } from './sounding-pitch';
-import { transposeFifths } from './key-signature';
 import { createTempoClock, pulseQuarterBeats } from './tempo';
-import { INSTRUMENTS, DEFAULT_INSTRUMENT, SUPPORTED_DRUM_NOTES, type InstrumentId } from './instruments';
+import { INSTRUMENTS, DEFAULT_INSTRUMENT, SUPPORTED_DRUM_NOTES, playbackMidi, type InstrumentId } from './instruments';
 
 export type ExportOptions = {
   tempo?: number;
@@ -299,4 +297,13 @@ export async function scoreToWav(score: Score, options?: ExportOptions): Promise
   if (options?.measureRange !== undefined) score = excerptScore(score, options.measureRange);
   else if (options?.followRepeats !== false) score = getPlaybackScore(score);
   return renderPianoWav(score, options);
+}
+
+/** Practice transpose specifies semitones, not a diatonic interval. Use the same
+ * enharmonic spelling in MIDI and MusicXML exports. Moving by one semitone
+ * advances seven steps around the circle of fifths, modulo twelve. */
+export function transposeFifths(fifths: number, semitones: number): number {
+  if (semitones % 12 === 0) return fifths;
+  const fifthsFromDFlat = fifths + (semitones % 12) * 7 + 5;
+  return (((fifthsFromDFlat % 12) + 12) % 12) - 5;
 }

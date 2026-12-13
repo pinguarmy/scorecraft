@@ -30,8 +30,8 @@ export function useScanComparison(jobId: string | undefined, reviewing: boolean,
     const controller = new AbortController();
     void (async () => {
       try {
-        const { data } = await fetchJobScore(jobId, controller.signal);
-        const scan = await readScore(data, 'scan-result.musicxml');
+        const data = await fetchJobScore(jobId, controller.signal);
+        const scan = await readScore(data);
         if (!controller.signal.aborted) setLoaded({ jobId, scan });
       } catch (error) {
         if (!controller.signal.aborted)

@@ -57,8 +57,8 @@ test('holding M or L toggles once per press, while holding an arrow still moves 
     await expect(control).toHaveAttribute('aria-pressed', 'false');
   }
   await page.keyboard.down('ArrowRight');
-  await expect(page.locator('.paper-footer')).toContainText('Measure 2 of 8');
+  await expect(page.locator('.timeline-labels')).toContainText('Measure 02 / 08');
   await page.keyboard.down('ArrowRight');
   await page.keyboard.up('ArrowRight');
-  await expect(page.locator('.paper-footer')).toContainText('Measure 3 of 8');
+  await expect(page.locator('.timeline-labels')).toContainText('Measure 03 / 08');
 });

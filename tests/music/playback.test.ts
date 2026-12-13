@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { readScore, getPlaybackScore, exportMidi, scoreToWav } from '../../src/music/index';
+import { readScore, exportMidi, scoreToWav } from '../../src/music/index';
+import { getPlaybackScore } from '../../src/music/playback';
 import { playbackToSource, sourceToPlayback } from '../../src/music/playback';
 import type { Score } from '../../src/music/types';
 import { after } from 'node:test';
