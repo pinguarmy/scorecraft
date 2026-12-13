@@ -13,7 +13,6 @@ function part(id: string, pitches: number[], extra: Partial<ScoreNote> = {}): Sc
   return {
     id,
     name: 'Voice',
-    instrument: 0,
     notes: pitches.map((midi, index) => ({
       id: `${id}-${index}`,
       partId: id,
@@ -30,7 +29,6 @@ const score: Score = {
   title: 'Original exercise',
   composer: 'Test',
   tempo: 100,
-  beatsPerMeasure: 4,
   parts: [part('low', [48, 50, 52]), part('high', [60, 64, 67]), part('drums', [60, 60], { percussion: 38 })],
   measures: [{ number: 1, startBeat: 0, duration: 4 }],
   totalBeats: 4,
@@ -58,10 +56,8 @@ test('all five explicit presets cover every part and preserve actual percussion'
 test('range presets use a sorted MIDI median, not labels or first note', () => {
   const low = part('L', [100, 30, 40]);
   low.name = 'Violin';
-  low.instrument = 40;
   const high = part('H', [20, 100, 90]);
   high.name = 'Bass Electric';
-  high.instrument = 33;
   assert.deepEqual(getArrangementMap({ parts: [low, high] }, 'acoustic'), { L: 'bass-electric', H: 'guitar-acoustic' });
   assert.deepEqual(
     getArrangementMap(

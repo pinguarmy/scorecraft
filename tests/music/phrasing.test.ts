@@ -111,7 +111,6 @@ test('same-pitch written ties merge once while slurs never merge repeated attack
   );
   assert.equal(result.parts[0].notes.length, 5);
   assert.equal(result.parts[0].notes[0].duration, 2);
-  assert.equal(result.parts[0].notes[0].tie, 'merged');
   assert.equal(result.parts[0].notes[0].legato, true);
   assert.ok(result.parts[0].notes.slice(2).every((note) => !note.legato));
   const repeated = await readScore(wrap(n('C', slur('start')) + n('C', slur('stop'))));

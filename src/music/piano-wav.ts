@@ -1,5 +1,6 @@
 import { t } from '../i18n/messages';
 import type { Score } from './types';
+import type { ExportOptions } from './export';
 import { PIANO_MASTER_GAIN } from './piano';
 import { createTempoClock } from './tempo';
 import {
@@ -7,7 +8,6 @@ import {
   scheduleInstrumentNote,
   DEFAULT_INSTRUMENT,
   type InstrumentId,
-  type InstrumentVoice,
   playbackMidi,
 } from './instruments';
 
@@ -15,15 +15,8 @@ const SAMPLE_RATE = 44100;
 const CHANNELS = 2;
 const MAX_SECONDS = 20 * 60;
 const MAX_BYTES = 256 * 1024 * 1024;
-type PianoWavOptions = {
-  tempo?: number;
-  transpose?: number;
-  mutedParts?: string[];
-  partInstruments?: Record<string, InstrumentId>;
-};
-
-/** Shared selected instruments offline. Synthesis occurs only for explicitly selected synthetic presets. */
-export async function renderPianoWav(score: Score, options: PianoWavOptions = {}): Promise<Uint8Array> {
+/** Render the selected instruments offline into a 16-bit stereo WAV. */
+export async function renderPianoWav(score: Score, options: ExportOptions = {}): Promise<Uint8Array> {
   const clock = createTempoClock(score, options.tempo);
   const transpose = Number.isFinite(options.transpose) ? Math.round(options.transpose!) : 0;
   const muted = new Set(options.mutedParts ?? []);
@@ -45,10 +38,7 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
     throw new Error(
       t('Piano WAV export would exceed the 256 MiB memory limit. Shorten the score or choose a measure range.'),
     );
-  const Constructor =
-    globalThis.OfflineAudioContext ||
-    (globalThis as typeof globalThis & { webkitOfflineAudioContext?: typeof OfflineAudioContext })
-      .webkitOfflineAudioContext;
+  const Constructor = globalThis.OfflineAudioContext;
   if (!Constructor)
     throw new Error(
       t('Offline audio rendering is unavailable. Use a browser with Web Audio support to export a piano WAV.'),
@@ -61,8 +51,6 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
       t('Could not allocate memory for offline piano audio. Shorten the score or choose a measure range.'),
     );
   }
-  if (typeof context.decodeAudioData !== 'function')
-    throw new Error(t('This browser lacks an audio decoder and cannot export a sampled piano WAV.'));
   const needed = [
     ...new Set(
       score.parts
@@ -76,7 +64,6 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
   const master = context.createGain();
   master.gain.value = PIANO_MASTER_GAIN;
   master.connect(context.destination);
-  const sources: InstrumentVoice[] = [];
   try {
     for (const part of score.parts) {
       if (muted.has(part.id)) continue;
@@ -95,7 +82,7 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
         const end = note.beat + note.duration;
         if (end <= start) continue;
         const at = clock.beatToSeconds(start);
-        const voice = scheduleInstrumentNote(
+        scheduleInstrumentNote(
           context,
           master,
           bank,
@@ -108,7 +95,6 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
           at,
           clock.beatToSeconds(end) - at,
         );
-        if (voice) sources.push(voice);
       }
     }
     const rendered = await context.startRendering();
@@ -118,15 +104,6 @@ export async function renderPianoWav(score: Score, options: PianoWavOptions = {}
       t('Piano WAV rendering failed: {detail}', { detail: error instanceof Error ? error.message : String(error) }),
       { cause: error },
     );
-  } finally {
-    for (const source of sources) {
-      try {
-        source.disconnect();
-      } catch {
-        /* Already disconnected. */
-      }
-    }
-    master.disconnect();
   }
 }
 function encodeStereoWav(buffer: AudioBuffer, frames: number): Uint8Array {

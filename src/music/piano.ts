@@ -38,54 +38,60 @@ const KEYS = [
 ] as const;
 const banks = new Map<number, Promise<PianoBank>>();
 
+/** Fetch and decode recordings four at a time. The first failure stops the rest and names the file. */
+export async function loadSamples(
+  context: BaseAudioContext,
+  files: readonly { url: string; midi: number }[],
+  failure: (index: number, detail: string) => string,
+): Promise<PianoBank['samples']> {
+  const samples: PianoBank['samples'] = new Array(files.length);
+  let next = 0;
+  let failed = false;
+  await Promise.all(
+    Array.from({ length: Math.min(4, files.length) }, async () => {
+      while (!failed && next < files.length) {
+        const index = next++;
+        try {
+          const response = await fetch(files[index].url, {
+            credentials: 'same-origin',
+            redirect: 'error',
+            signal: AbortSignal.timeout(30_000),
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const bytes = await response.arrayBuffer();
+          if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error(t('Invalid sample file size'));
+          const buffer = await context.decodeAudioData(bytes);
+          if (
+            !buffer.length ||
+            !Number.isFinite(buffer.duration) ||
+            buffer.duration <= 0 ||
+            buffer.numberOfChannels < 1 ||
+            buffer.numberOfChannels > 2
+          )
+            throw new Error(t('Could not decode the sample'));
+          samples[index] = { midi: files[index].midi, buffer };
+        } catch (error) {
+          failed = true;
+          throw new Error(failure(index, error instanceof Error ? error.message : ''), { cause: error });
+        }
+      }
+    }),
+  );
+  return samples;
+}
+
 /** AudioBuffers may be shared between live/offline contexts of the same sample rate. */
 export function loadPianoBank(context: BaseAudioContext): Promise<PianoBank> {
   const rate = context.sampleRate;
   const cached = banks.get(rate);
   if (cached) return cached;
-  const pending = (async () => {
-    const samples: PianoBank['samples'] = new Array(KEYS.length);
-    let next = 0;
-    let failed = false;
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        while (!failed && next < KEYS.length) {
-          const index = next++;
-          const url = `/audio/piano/${KEYS[index]}.mp3`;
-          try {
-            const response = await fetch(url, {
-              credentials: 'same-origin',
-              redirect: 'error',
-              signal: AbortSignal.timeout(30_000),
-            });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const bytes = await response.arrayBuffer();
-            if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error(t('Invalid sample file size'));
-            const buffer = await context.decodeAudioData(bytes);
-            if (
-              !buffer.length ||
-              !Number.isFinite(buffer.duration) ||
-              buffer.duration <= 0 ||
-              buffer.numberOfChannels < 1 ||
-              buffer.numberOfChannels > 2
-            )
-              throw new Error(t('Could not decode a valid piano sample'));
-            samples[index] = { midi: 21 + index * 3, buffer };
-          } catch (error) {
-            failed = true;
-            throw new Error(
-              t('Could not load piano sample {key}. Check the sample files and try playing again. {detail}', {
-                key: KEYS[index],
-                detail: error instanceof Error ? error.message : '',
-              }),
-              { cause: error },
-            );
-          }
-        }
-      }),
-    );
-    return { samples };
-  })();
+  const files = KEYS.map((key, index) => ({ url: `/audio/piano/${key}.mp3`, midi: 21 + index * 3 }));
+  const pending = loadSamples(context, files, (index, detail) =>
+    t('Could not load piano sample {key}. Check the sample files and try playing again. {detail}', {
+      key: KEYS[index],
+      detail,
+    }),
+  ).then((samples) => ({ samples }));
   banks.set(rate, pending);
   void pending.catch(() => {
     if (banks.get(rate) === pending) banks.delete(rate);

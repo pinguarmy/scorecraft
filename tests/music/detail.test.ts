@@ -36,7 +36,6 @@ test('authored dot/triplet/chord/tie/backup fixture has exact quarter-beat sourc
   assert.ok(notes.slice(2, 5).every((n) => Math.abs(n.duration - 1 / 3) < 1e-10));
   assert.equal(notes[5].beat, 2.5);
   assert.equal(notes[5].duration, 2.5);
-  assert.equal(notes[5].tie, 'merged');
   assert.deepEqual([notes[6].beat, notes[6].duration], [0, 4]);
   assert.equal(result.totalBeats, 8);
   assert.equal(result.tempo, 56);

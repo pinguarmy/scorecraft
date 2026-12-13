@@ -1,12 +1,12 @@
 import { t } from '../i18n/messages';
 import { getLocale } from '../i18n/runtime';
 import type { ScorePart } from './types';
-import { DOMParser, XMLSerializer, onWarningStopParsing, type Document, type Element } from '@xmldom/xmldom';
+import { XMLSerializer, type Element } from '@xmldom/xmldom';
+import { parseXml } from './xml';
 
 const MUSICXML_NAMESPACE = 'http://www.musicxml.org/ns/musicxml';
 const XML_NAMESPACE = 'http://www.w3.org/XML/1998/namespace';
 const XMLNS_NAMESPACE = 'http://www.w3.org/2000/xmlns/';
-const MAX_XML_LENGTH = 20 * 1024 * 1024;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
 const GENERIC_NAME = /^(?:voice|part|instrument)(?:\s*[-_#.:]?\s*\d+)?$/i;
 const VOICE_NAMES: Record<string, string> = {
@@ -72,16 +72,7 @@ export function updatePartNameXml(xml: string, sourcePartId: string, newName: st
     throw new Error(t('Part names must contain 1 to 80 characters.'));
   if (typeof sourcePartId !== 'string' || !sourcePartId.trim() || CONTROL_CHARACTERS.test(sourcePartId))
     throw new Error(t('Invalid source part ID.'));
-  if (typeof xml !== 'string' || !xml.trim() || xml.length > MAX_XML_LENGTH)
-    throw new Error(t('The score is empty or exceeds the 20 MB limit.'));
-  if (/<!ENTITY\b/i.test(xml) || /<!DOCTYPE[^>]*\[/i.test(xml))
-    throw new Error(t('XML with custom entities is not supported.'));
-  let doc: Document;
-  try {
-    doc = new DOMParser({ onError: onWarningStopParsing }).parseFromString(xml, 'application/xml');
-  } catch {
-    throw new Error(t('Invalid MusicXML. Check that the file is complete.'));
-  }
+  const doc = parseXml(xml);
   const root = doc.documentElement;
   if (!root || root.localName !== 'score-partwise')
     throw new Error(t('Only complete, valid score-partwise MusicXML is supported.'));

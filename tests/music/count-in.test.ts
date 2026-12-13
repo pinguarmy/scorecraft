@@ -92,7 +92,6 @@ const score: Score = {
   title: 'count-in test',
   composer: '',
   tempo: 120,
-  beatsPerMeasure: 4,
   totalBeats: 8,
   warnings: [],
   xml: '',
@@ -104,7 +103,6 @@ const score: Score = {
     {
       id: 'piano',
       name: 'piano',
-      instrument: 0,
       notes: [
         { id: 'n1', partId: 'piano', measure: 1, beat: 0, duration: 4, midi: 60, velocity: 80 },
         { id: 'n2', partId: 'piano', measure: 2, beat: 4, duration: 4, midi: 64, velocity: 80 },

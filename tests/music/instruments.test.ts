@@ -21,7 +21,6 @@ function fixture(): Score {
     title: 'Color study',
     composer: 'ScoreCraft',
     tempo: 120,
-    beatsPerMeasure: 4,
     totalBeats: 4,
     measures: [{ number: 1, startBeat: 0, duration: 4 }],
     xml: '',
@@ -30,19 +29,16 @@ function fixture(): Score {
       {
         id: 'melody',
         name: 'Melody',
-        instrument: 0,
         notes: [{ id: 'a', partId: 'melody', midi: 60, velocity: 80, beat: 0, duration: 1, measure: 1 }],
       },
       {
         id: 'bass',
         name: 'Bass',
-        instrument: 0,
         notes: [{ id: 'b', partId: 'bass', midi: 40, velocity: 80, beat: 0, duration: 2, measure: 1 }],
       },
       {
         id: 'drum',
         name: 'Drum',
-        instrument: 0,
         notes: [
           { id: 'c', partId: 'drum', midi: 36, percussion: 36, velocity: 90, beat: 1, duration: 0.25, measure: 1 },
         ],

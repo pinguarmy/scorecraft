@@ -106,7 +106,6 @@ const score: Score = {
   title: 'test',
   composer: '',
   tempo: 120,
-  beatsPerMeasure: 4,
   totalBeats: 8,
   warnings: [],
   xml: '',
@@ -118,13 +117,11 @@ const score: Score = {
     {
       id: 'right',
       name: 'Right hand',
-      instrument: 0,
       notes: [{ id: 'a', partId: 'right', measure: 1, beat: 0, duration: 4, midi: 69, velocity: 80 }],
     },
     {
       id: 'left',
       name: 'Left hand',
-      instrument: 0,
       notes: [{ id: 'b', partId: 'left', measure: 1, beat: 0, duration: 4, midi: 57, velocity: 80 }],
     },
   ],
@@ -679,14 +676,13 @@ test('note scheduling correctly covers seek, loop, tempo, transpose, mute, repea
     title: 'complex score',
     composer: '',
     tempo: 120,
-    beatsPerMeasure: 4,
     totalBeats: measureCount * 4,
     warnings: [],
     xml: '',
     measures: Array.from({ length: measureCount }, (_, i) => ({ number: i + 1, startBeat: i * 4, duration: 4 })),
     parts: [
-      { id: 'p1', name: 'Part 1', instrument: 0, notes: notesP1 },
-      { id: 'p2', name: 'Part 2', instrument: 0, notes: notesP2 },
+      { id: 'p1', name: 'Part 1', notes: notesP1 },
+      { id: 'p2', name: 'Part 2', notes: notesP2 },
     ],
   };
 

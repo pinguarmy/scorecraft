@@ -15,7 +15,6 @@ function createMockScore(overrides?: Partial<Score>): Score {
     title: 'Test Piece',
     composer: 'Test Composer',
     tempo: 120,
-    beatsPerMeasure: 4,
     measures: [
       { number: 1, startBeat: 0, duration: 4 },
       { number: 2, startBeat: 4, duration: 4 },
@@ -27,7 +26,6 @@ function createMockScore(overrides?: Partial<Score>): Score {
       {
         id: 'P1-staff1',
         name: 'Piano Treble',
-        instrument: 0,
         notes: [
           { id: 'p0-m0-n0', partId: 'P1-staff1', measure: 1, beat: 0, duration: 1, midi: 60, velocity: 80 },
           { id: 'p0-m0-n1', partId: 'P1-staff1', measure: 1, beat: 1, duration: 1, midi: 62, velocity: 80 },
@@ -37,7 +35,6 @@ function createMockScore(overrides?: Partial<Score>): Score {
       {
         id: 'P1-staff2',
         name: 'Piano Bass',
-        instrument: 0,
         notes: [{ id: 'p0-m0-n3', partId: 'P1-staff2', measure: 1, beat: 0, duration: 4, midi: 48, velocity: 70 }],
       },
     ],
@@ -142,7 +139,6 @@ describe('exportMidi', () => {
         {
           id: 'P1',
           name: 'High Note Part',
-          instrument: 0,
           notes: [
             { id: 'n1', partId: 'P1', measure: 1, beat: 0, duration: 1, midi: 125, velocity: 90 },
             { id: 'n2', partId: 'P1', measure: 1, beat: 1, duration: 1, midi: 2, velocity: 90 },
@@ -639,7 +635,6 @@ test('large MIDI tracks avoid function argument limits and retain exact note tim
       {
         id: 'big',
         name: 'big',
-        instrument: 0,
         notes: Array.from({ length: 20000 }, (_, i) => ({
           id: `n${i}`,
           partId: 'big',
@@ -779,7 +774,6 @@ describe('scoreToWav', () => {
         {
           id: 'P1',
           name: 'Long part',
-          instrument: 0,
           notes: [{ id: 'n1', partId: 'P1', measure: 1, beat: 0, duration: 2500, midi: 60, velocity: 80 }],
         },
       ],
@@ -803,17 +797,9 @@ describe('scoreToWav', () => {
     assert.equal(TestOfflineContext.created, before);
   });
 
-  test('missing decoder and failed rendering surface errors without silent substitution, retry can succeed', async () => {
+  test('failed rendering surfaces an error without silent substitution, retry can succeed', async () => {
     const old = globalThis.OfflineAudioContext;
     try {
-      class MissingDecoder extends TestOfflineContext {
-        constructor(channels: number, length: number, rate: number) {
-          super(channels, length, rate);
-          Object.defineProperty(this, 'decodeAudioData', { value: undefined });
-        }
-      }
-      globalThis.OfflineAudioContext = MissingDecoder as unknown as typeof OfflineAudioContext;
-      await assert.rejects(scoreToWav(createMockScore()), /lacks an audio decoder/);
       class FailedRenderer extends TestOfflineContext {
         async startRendering(): Promise<never> {
           throw new Error('test render failure');
@@ -916,7 +902,6 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
     const parts = Array.from({ length: 16 }, (_, i) => ({
       id: `p${i}`,
       name: `Part ${i}`,
-      instrument: 0,
       notes: [{ id: `n${i}`, partId: `p${i}`, measure: 1, beat: 0, duration: 1, midi: 60, velocity: 80 }],
     }));
     const score = createMockScore({ parts });
@@ -932,7 +917,6 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
     const parts = Array.from({ length: 16 }, (_, i) => ({
       id: `p${i}`,
       name: `Part ${i}`,
-      instrument: 0,
       notes: [{ id: `n${i}`, partId: `p${i}`, measure: 1, beat: 0, duration: 1, midi: 60, velocity: 80 }],
     }));
     const score = createMockScore({ parts });
@@ -946,7 +930,6 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
     const parts = Array.from({ length: 18 }, (_, i) => ({
       id: `p${i}`,
       name: `Part ${i}`,
-      instrument: 0,
       notes: [{ id: `n${i}`, partId: `p${i}`, measure: 1, beat: 0, duration: 1, midi: 50 + i, velocity: 80 }],
     }));
     const tracks = parseMidiTrackEvents(
@@ -977,7 +960,6 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
         return {
           id: 'drum-part',
           name: 'Drums',
-          instrument: 0,
           notes: [
             { id: 'dn', partId: 'drum-part', measure: 1, beat: 0, duration: 1, midi: 36, percussion: 36, velocity: 80 },
           ],
@@ -986,7 +968,6 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
       return {
         id: `p${i}`,
         name: `Part ${i}`,
-        instrument: 0,
         notes: [{ id: `n${i}`, partId: `p${i}`, measure: 1, beat: 0, duration: 1, midi: 60, velocity: 80 }],
       };
     });
@@ -1027,7 +1008,6 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
         {
           id: 'P1',
           name: 'Polyphonic Part',
-          instrument: 0,
           notes: [
             // Voice 1: long note from beat 0 to beat 4 (ticks 0..1920)
             { id: 'v1', partId: 'P1', measure: 1, beat: 0, duration: 4, midi: 60, velocity: 80 },
@@ -1071,7 +1051,6 @@ describe('MIDI channel allocation, overlapping voices, and percussion semantics'
         {
           id: 'P1',
           name: 'Piano with percussion field',
-          instrument: 0,
           notes: [{ id: 'n1', partId: 'P1', measure: 1, beat: 0, duration: 1, midi: 60, percussion: 36, velocity: 80 }],
         },
       ],

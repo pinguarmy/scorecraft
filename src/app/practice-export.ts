@@ -100,3 +100,17 @@ export function describePracticeExport(
     allPartsMuted: !audible.length,
   };
 }
+
+/**
+ * The backup file is the score exactly as ScoreCraft holds it: corrections included, practice
+ * transposition not applied. The in-memory string may still declare the source file's encoding
+ * (UTF-16, ISO-8859-1), but a download is always written as UTF-8, so the declaration must say so.
+ */
+export function musicXmlBackup(xml: string): string {
+  return xml.replace(
+    /^(\s*<\?xml\b[^?]*?\bencoding\s*=\s*)(["'])[^"']*\2/i,
+    (_match, head: string, quote: string) => `${head}${quote}UTF-8${quote}`,
+  );
+}
+
+export const MUSICXML_MIME = 'application/vnd.recordare.musicxml+xml';

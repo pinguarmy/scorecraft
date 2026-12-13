@@ -326,7 +326,6 @@ export const t = createTranslator({
   'Invalid sample file size': '采样文件大小无效',
   'Could not decode the sample': '采样解码失败',
   'Could not load samples for {instrument}. Try again. {detail}': '{instrument}采样加载失败，请重试。{detail}',
-  'Could not decode a valid piano sample': '无法解码有效钢琴采样',
   'Could not load piano sample {key}. Check the sample files and try playing again. {detail}':
     '本机钢琴采样加载失败（{key}）。请检查采样资源后重新播放。{detail}',
   'The piano sample bank is empty. Playback cannot start.': '钢琴采样库为空，无法播放。',
@@ -336,7 +335,6 @@ export const t = createTranslator({
   'Loading local instruments…': '正在加载本机音色…',
   'Selected instruments are ready.': '所选本机音色已就绪。',
   'Could not load local instruments. Try again.': '本机音色加载失败，请重试。',
-  'Instrument playback requires recorded piano samples.': '乐器播放必须使用真实钢琴采样。',
   'The selected instrument is not ready. Try playing again.': '所选本机音色尚未就绪，请重新播放。',
   'Instrument loading was canceled. Press play to try again.': '音色加载已取消，可重新播放。',
   'No tempo marking found. Playback starts at 100 BPM. You can set the tempo to match the original.':
@@ -456,8 +454,6 @@ export const t = createTranslator({
     '此环境不支持离线音频解码与渲染，请使用支持 Web Audio 的浏览器导出钢琴 WAV。',
   'Could not allocate memory for offline piano audio. Shorten the score or choose a measure range.':
     '无法分配离线钢琴音频内存，请缩短乐谱或选择小节片段。',
-  'This browser lacks an audio decoder and cannot export a sampled piano WAV.':
-    '此浏览器缺少音频解码器，无法导出钢琴采样 WAV。',
   'Piano WAV rendering failed: {detail}': '钢琴 WAV 渲染失败：{detail}',
   'Invalid offline audio output. Expected stereo at 44100 Hz.': '离线音频输出格式无效，预期双声道 44100 Hz。',
   'Offline audio contains an invalid sample value.': '离线音频包含无效采样值。',
@@ -466,7 +462,6 @@ export const t = createTranslator({
     '乐谱版本冲突：已被其他窗口更新，未覆盖较新版本。',
   'Local library request failed (HTTP {status}).': '本机谱库请求失败（HTTP {status}）。',
   'The score is empty or exceeds the local library limit of 8 MiB.': '乐谱内容为空或超过本机谱库 8 MiB 上限。',
-  'IndexedDB is unavailable outside the browser': 'IndexedDB 在非浏览器环境中未提供',
   'IndexedDB is disabled or unsupported in this browser': '浏览器未启用或不支持 IndexedDB',
   'Could not open offline storage': '打开本地离线存储失败',
   'Could not write the offline snapshot': '写入本地离线快照失败',

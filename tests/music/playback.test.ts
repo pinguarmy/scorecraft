@@ -172,7 +172,6 @@ test('notes crossing a repeat jump clip there, while contiguous measure sustains
     title: '',
     composer: '',
     tempo: 120,
-    beatsPerMeasure: 4,
     totalBeats: 12,
     xml: '',
     warnings: [],
@@ -181,7 +180,6 @@ test('notes crossing a repeat jump clip there, while contiguous measure sustains
       {
         id: 'p',
         name: '',
-        instrument: 0,
         notes: [{ id: 'held', partId: 'p', measure: 1, beat: 2, duration: 8, midi: 60, velocity: 80 }],
       },
     ],

@@ -36,13 +36,7 @@ const endpoint = (id: string) => {
   return `/api/library/${encodeURIComponent(id)}`;
 };
 
-export class LibraryConflictError extends Error {
-  status = 409;
-  constructor(message = t('Another window updated this score. The newer version was not overwritten.')) {
-    super(message);
-    this.name = 'LibraryConflictError';
-  }
-}
+export class LibraryConflictError extends Error {}
 
 async function failure(response: Response): Promise<Error> {
   let message = t('Local library request failed (HTTP {status}).', { status: response.status });
@@ -64,7 +58,7 @@ function checkXml(xml: unknown): asserts xml is string {
     throw new Error(t('The score is empty or exceeds the local library limit of 8 MiB.'));
 }
 
-// Native IndexedDB Outbox Persistence for pending changes
+/** Unsaved changes wait in an IndexedDB outbox, so they survive a reload or a closed tab. */
 export type OutboxEntry = {
   id: string;
   document: RecentDocument;
@@ -75,23 +69,16 @@ export type OutboxEntry = {
 const OUTBOX_DB_NAME = 'scorecraft-library-outbox';
 const OUTBOX_STORE_NAME = 'pending-documents';
 
-function getIndexedDB(): IDBFactory | undefined {
-  if (typeof indexedDB !== 'undefined') return indexedDB;
-  if (typeof window !== 'undefined' && window.indexedDB) return window.indexedDB;
-  return undefined;
-}
+/** Outside a browser (unit tests without a fake IndexedDB) the outbox does nothing. */
+const noOutbox = () => typeof indexedDB === 'undefined' && typeof window === 'undefined';
 
 function openOutboxDB(): Promise<IDBDatabase> {
-  const idb = getIndexedDB();
-  if (!idb) {
-    if (typeof window === 'undefined') {
-      return Promise.reject(new Error(t('IndexedDB is unavailable outside the browser')));
-    }
+  if (typeof indexedDB === 'undefined') {
     return Promise.reject(new Error(t('IndexedDB is disabled or unsupported in this browser')));
   }
   return new Promise((resolve, reject) => {
     try {
-      const request = idb.open(OUTBOX_DB_NAME, 1);
+      const request = indexedDB.open(OUTBOX_DB_NAME, 1);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(OUTBOX_STORE_NAME)) {
@@ -119,9 +106,8 @@ function queueOutboxOp<T>(id: string, op: () => Promise<T>): Promise<T> {
   return current;
 }
 
-export async function putOutboxEntry(entry: OutboxEntry): Promise<void> {
-  const idb = getIndexedDB();
-  if (!idb && typeof window === 'undefined') return;
+async function putOutboxEntry(entry: OutboxEntry): Promise<void> {
+  if (noOutbox()) return;
   return queueOutboxOp(entry.id, async () => {
     const db = await openOutboxDB();
     try {
@@ -139,40 +125,28 @@ export async function putOutboxEntry(entry: OutboxEntry): Promise<void> {
 }
 
 /** Revisions are local to a window. Compare snapshots before clearing another window's edits. */
-export async function deleteOutboxEntry(
-  id: string,
-  revision?: number,
-  expectedDocument?: RecentDocument,
-): Promise<boolean> {
-  const idb = getIndexedDB();
-  if (!idb && typeof window === 'undefined') return false;
+async function deleteOutboxEntry(id: string, revision: number, expectedDocument: RecentDocument): Promise<void> {
+  if (noOutbox()) return;
   return queueOutboxOp(id, async () => {
     const db = await openOutboxDB();
     try {
-      return await new Promise<boolean>((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(OUTBOX_STORE_NAME, 'readwrite');
         const store = tx.objectStore(OUTBOX_STORE_NAME);
-        let deleted = false;
-        if (revision !== undefined) {
-          const getReq = store.get(id);
-          getReq.onsuccess = () => {
-            const current = getReq.result as OutboxEntry | undefined;
-            if (
-              current &&
-              current.revision <= revision &&
-              (!expectedDocument ||
-                (sameContent(current.document, expectedDocument) && sameSession(current.document, expectedDocument)))
-            ) {
-              store.delete(id);
-              deleted = true;
-            }
-          };
-          getReq.onerror = () => reject(getReq.error || new Error(t('Could not read the local snapshot')));
-        } else {
-          store.delete(id);
-          deleted = true;
-        }
-        tx.oncomplete = () => resolve(deleted);
+        const getReq = store.get(id);
+        getReq.onsuccess = () => {
+          const current = getReq.result as OutboxEntry | undefined;
+          if (
+            current &&
+            current.revision <= revision &&
+            sameContent(current.document, expectedDocument) &&
+            sameSession(current.document, expectedDocument)
+          ) {
+            store.delete(id);
+          }
+        };
+        getReq.onerror = () => reject(getReq.error || new Error(t('Could not read the local snapshot')));
+        tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error(t('Could not remove the local snapshot')));
         tx.onabort = () => reject(tx.error || new Error(t('Removing the local snapshot was interrupted')));
       });
@@ -183,8 +157,7 @@ export async function deleteOutboxEntry(
 }
 
 export async function getOutboxEntry(id: string): Promise<OutboxEntry | null> {
-  const idb = getIndexedDB();
-  if (!idb && typeof window === 'undefined') return null;
+  if (noOutbox()) return null;
   return queueOutboxOp(id, async () => {
     const db = await openOutboxDB();
     try {
@@ -201,8 +174,7 @@ export async function getOutboxEntry(id: string): Promise<OutboxEntry | null> {
 }
 
 export async function listOutboxEntries(): Promise<OutboxEntry[]> {
-  const idb = getIndexedDB();
-  if (!idb && typeof window === 'undefined') return [];
+  if (noOutbox()) return [];
   const db = await openOutboxDB();
   try {
     return await new Promise<OutboxEntry[]>((resolve, reject) => {
@@ -216,27 +188,8 @@ export async function listOutboxEntries(): Promise<OutboxEntry[]> {
   }
 }
 
-// Backward compatibility wrappers for callers expecting documents
-export async function putOutboxDocument(doc: RecentDocument, revision = 1, knownUpdatedAt?: number): Promise<void> {
-  return putOutboxEntry({ id: doc.id, document: doc, revision, knownUpdatedAt });
-}
-
-export async function deleteOutboxDocument(id: string): Promise<void> {
-  await deleteOutboxEntry(id);
-}
-
-export async function getOutboxDocument(id: string): Promise<RecentDocument | null> {
-  const entry = await getOutboxEntry(id);
-  return entry?.document || null;
-}
-
-export async function listOutboxDocuments(): Promise<RecentDocument[]> {
-  const entries = await listOutboxEntries();
-  return entries.map((e) => e.document);
-}
-
-export async function listSavedDocuments(signal?: AbortSignal): Promise<SavedDocumentMetadata[]> {
-  const data = await checked(await apiFetch('/api/library', { signal }));
+export async function listSavedDocuments(): Promise<SavedDocumentMetadata[]> {
+  const data = await checked(await apiFetch('/api/library'));
   if (!Array.isArray(data.documents)) throw new Error(t('Invalid local library list.'));
   return data.documents.map((item: SavedDocumentMetadata) => {
     if (!item || !isValidDocId(item.id) || typeof item.title !== 'string' || !Number.isFinite(item.updatedAt))
@@ -262,7 +215,6 @@ export async function getSavedDocument(id: string, signal?: AbortSignal): Promis
 }
 export async function saveSavedDocument(
   document: RecentDocument,
-  signal?: AbortSignal,
   createOnly = false,
   ifMatch?: number,
 ): Promise<SaveReceipt | null> {
@@ -273,7 +225,6 @@ export async function saveSavedDocument(
     method: 'PUT',
     headers,
     body: JSON.stringify(document),
-    signal,
   });
   if (createOnly && response.status === 409) return null;
   return checked(response);
@@ -282,7 +233,6 @@ export async function patchSavedSession(
   id: string,
   session: PracticeSession,
   opened: number,
-  signal?: AbortSignal,
   ifMatch?: number,
 ): Promise<SaveReceipt> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -292,16 +242,14 @@ export async function patchSavedSession(
       method: 'PATCH',
       headers,
       body: JSON.stringify({ session, opened }),
-      signal,
     }),
   );
 }
 export async function migrateBrowserDocuments(
   documents: readonly RecentDocument[],
-  existingIds: ReadonlySet<string> = new Set(),
-  signal?: AbortSignal,
+  existingIds: ReadonlySet<string>,
 ): Promise<void> {
-  for (const document of documents) if (!existingIds.has(document.id)) await saveSavedDocument(document, signal, true);
+  for (const document of documents) if (!existingIds.has(document.id)) await saveSavedDocument(document, true);
 }
 function snapshot(document: RecentDocument): RecentDocument {
   return {
@@ -323,10 +271,7 @@ function sameSession(a: RecentDocument, b: RecentDocument) {
 }
 /** Per-document ordering keeps a slow old request from overwriting newer work.
  * An in-flight write is followed only by the latest queued snapshot. */
-export function createLibrarySaver(
-  onState: (state: LibrarySaveState) => void,
-  onOutboxError?: (id: string, error: Error) => void,
-) {
+export function createLibrarySaver(onState: (state: LibrarySaveState) => void) {
   type Entry = {
     pending?: RecentDocument;
     saved?: RecentDocument;
@@ -349,21 +294,18 @@ export function createLibrarySaver(
 
   async function persistOutbox(id: string, entry: Entry): Promise<void> {
     if (!entry.pending) return;
-    const docToPersist = entry.pending;
-    const revToPersist = entry.revision;
-    const versionToPersist = entry.knownUpdatedAt;
     try {
       await putOutboxEntry({
         id,
-        document: docToPersist,
-        revision: revToPersist,
-        knownUpdatedAt: versionToPersist,
+        document: entry.pending,
+        revision: entry.revision,
+        knownUpdatedAt: entry.knownUpdatedAt,
       });
       entry.outboxError = undefined;
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
-      entry.outboxError = t('Offline backup failed ({detail}). Export a MusicXML copy now.', { detail: error.message });
-      onOutboxError?.(id, error);
+    } catch (error) {
+      entry.outboxError = t('Offline backup failed ({detail}). Export a MusicXML copy now.', {
+        detail: error instanceof Error ? error.message : String(error),
+      });
       // This asynchronous error may arrive after the practice-only status was shown.
       if (entry.tooLarge) blockIfTooLarge(id, entry);
       else if (entry.failed || entry.conflict) {
@@ -390,14 +332,7 @@ export function createLibrarySaver(
 
         if (entry.saved && sameContent(entry.saved, document) && sameSession(entry.saved, document)) {
           entry.savedRevision = currentRevision;
-          if (entry.revision === currentRevision && !entry.pending) {
-            try {
-              await deleteOutboxEntry(id, currentRevision, document);
-            } catch {
-              // The library copy is saved even if its offline snapshot cannot be removed.
-            }
-          }
-          if (!entry.pending) onState({ id, status: 'saved', receipt: entry.receipt, outboxError: entry.outboxError });
+          await settleSaved(id, entry, currentRevision, document);
           continue;
         }
 
@@ -405,26 +340,14 @@ export function createLibrarySaver(
         try {
           const receipt =
             entry.saved && sameContent(entry.saved, document)
-              ? await patchSavedSession(id, document.session, document.opened, undefined, entry.knownUpdatedAt)
-              : await saveSavedDocument(document, undefined, false, entry.knownUpdatedAt);
+              ? await patchSavedSession(id, document.session, document.opened, entry.knownUpdatedAt)
+              : await saveSavedDocument(document, false, entry.knownUpdatedAt);
 
           entry.saved = document;
           entry.savedRevision = currentRevision;
           entry.receipt = receipt ?? undefined;
-          if (receipt?.updatedAt !== undefined) {
-            entry.knownUpdatedAt = receipt.updatedAt;
-          }
-
-          // Only delete outbox if no newer pending snapshot was queued during in-flight save
-          if (entry.revision === currentRevision && !entry.pending) {
-            try {
-              await deleteOutboxEntry(id, currentRevision, document);
-            } catch {
-              // The library copy is saved even if its offline snapshot cannot be removed.
-            }
-          }
-
-          if (!entry.pending) onState({ id, status: 'saved', receipt: entry.receipt, outboxError: entry.outboxError });
+          if (receipt?.updatedAt !== undefined) entry.knownUpdatedAt = receipt.updatedAt;
+          await settleSaved(id, entry, currentRevision, document);
         } catch (error) {
           entry.pending ??= document;
           if (error instanceof LibraryConflictError) {
@@ -447,6 +370,18 @@ export function createLibrarySaver(
     });
   }
 
+  /** Clear the outbox copy unless a newer snapshot was queued meanwhile, then report the save. */
+  async function settleSaved(id: string, entry: Entry, revision: number, document: RecentDocument) {
+    if (entry.revision === revision && !entry.pending) {
+      try {
+        await deleteOutboxEntry(id, revision, document);
+      } catch {
+        // The library copy is saved even if its offline snapshot cannot be removed.
+      }
+    }
+    if (!entry.pending) onState({ id, status: 'saved', receipt: entry.receipt, outboxError: entry.outboxError });
+  }
+
   /** A request the server must reject is never sent, and no "saving" or retry state is shown for it. */
   function blockIfTooLarge(id: string, entry: Entry): boolean {
     const fit = entry.pending ? libraryXmlFit(entry.pending.xml) : undefined;
@@ -462,35 +397,29 @@ export function createLibrarySaver(
   }
 
   return {
-    enqueue(document: RecentDocument, knownVersion?: number): void {
+    enqueue(document: RecentDocument): void {
       endpoint(document.id);
       const entry = entries.get(document.id) ?? { revision: 0 };
       // The outbox is shared across tabs. An unchanged score must not replace another tab's draft.
       if (entry.saved && isIdle(entry) && sameContent(entry.saved, document) && sameSession(entry.saved, document))
         return;
       entries.set(document.id, entry);
-      entry.revision = (entry.revision || 0) + 1;
+      entry.revision += 1;
       entry.pending = snapshot(document);
       entry.tooLarge = false;
       entry.failed = false;
       entry.conflict = false;
-      if (knownVersion !== undefined && entry.knownUpdatedAt === undefined) {
-        entry.knownUpdatedAt = knownVersion;
-      }
       void persistOutbox(document.id, entry);
       launch(document.id, entry);
     },
 
-    stage(document: RecentDocument, knownVersion?: number): Promise<void> {
+    stage(document: RecentDocument): Promise<void> {
       endpoint(document.id);
       const entry = entries.get(document.id) ?? { revision: 0 };
       entries.set(document.id, entry);
-      entry.revision = (entry.revision || 0) + 1;
+      entry.revision += 1;
       entry.pending = snapshot(document);
       entry.tooLarge = false;
-      if (knownVersion !== undefined && entry.knownUpdatedAt === undefined) {
-        entry.knownUpdatedAt = knownVersion;
-      }
       // A staged edit that no longer fits would only fail again on retry; say so now.
       if (!entry.running) blockIfTooLarge(document.id, entry);
       return persistOutbox(document.id, entry);
@@ -512,10 +441,6 @@ export function createLibrarySaver(
       }
       // Reading a saved copy confirms its status but does not produce a write receipt.
       if (isIdle(entry)) onState({ id: document.id, status: 'saved', outboxError: entry.outboxError });
-    },
-
-    getKnownVersion(id: string): number | undefined {
-      return entries.get(id)?.knownUpdatedAt;
     },
 
     async flush(): Promise<void> {

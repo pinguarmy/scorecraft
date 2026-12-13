@@ -3,8 +3,7 @@ import { useState } from 'react';
 import { exportMidi, scoreToWav, transposeXml } from '../music';
 import type { Score } from '../music';
 import type { InstrumentId } from '../music/instruments';
-import { musicXmlBackup, MUSICXML_MIME } from '../practice/library-size';
-import { describePracticeExport, musicXmlFilename } from './practice-export';
+import { describePracticeExport, musicXmlBackup, musicXmlFilename, MUSICXML_MIME } from './practice-export';
 import { effectiveMutedParts } from './score-helpers';
 
 /** Trigger a browser download with a temporary link. */
@@ -85,7 +84,7 @@ export function useScoreExport(score: Score | null, settings: ExportSettings) {
       // Let the progress message render before synthesis starts.
       await new Promise((resolve) => window.setTimeout(resolve, 0));
       if (format === 'xml') {
-        download(musicXmlBackup(transposeXml(score.xml, transpose)), 'application/vnd.recordare.musicxml+xml', name);
+        download(musicXmlBackup(transposeXml(score.xml, transpose)), MUSICXML_MIME, name);
       } else {
         if (format === 'midi') download(exportMidi(score, options), 'audio/midi', name);
         else download(await scoreToWav(score, options), 'audio/wav', name);

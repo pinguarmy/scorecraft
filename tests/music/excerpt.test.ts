@@ -24,7 +24,6 @@ function fixture(): Score {
     title: 'Boundary study',
     composer: 'ScoreCraft',
     tempo: 120,
-    beatsPerMeasure: 4,
     totalBeats: 16,
     xml: '<source-notation/>',
     warnings: [],
@@ -33,17 +32,16 @@ function fixture(): Score {
       {
         id: 'right',
         name: 'Right',
-        instrument: 4,
         notes: [
           makeNote('before', 0, 4, 59),
-          { ...makeNote('left-crossing-tie', 2, 4, 60), tie: 'merged' },
+          { ...makeNote('left-crossing-tie', 2, 4, 60) },
           makeNote('inside', 4, 1, 62),
           makeNote('right-crossing', 10, 4, 64),
           makeNote('at-end', 12, 1, 65),
         ],
       },
-      { id: 'left', name: 'Left', instrument: 0, notes: [makeNote('bass', 4, 8, 48, 'left')] },
-      { id: 'empty', name: 'Rest', instrument: 0, notes: [] },
+      { id: 'left', name: 'Left', notes: [makeNote('bass', 4, 8, 48, 'left')] },
+      { id: 'empty', name: 'Rest', notes: [] },
     ],
     playback: {
       segments: [
@@ -119,10 +117,9 @@ test('inclusive source range clips sustained boundaries, rebases indexes and nev
       ['right-crossing', 6, 2, 2],
     ],
   );
-  assert.equal(excerpt.parts[0].notes[0].tie, 'merged');
   assert.deepEqual(
-    excerpt.parts.map((p) => [p.id, p.instrument]),
-    source.parts.map((p) => [p.id, p.instrument]),
+    excerpt.parts.map((p) => p.id),
+    source.parts.map((p) => p.id),
   );
   assert.equal(excerpt.parts[2].notes.length, 0);
   assert.notEqual(excerpt.parts[0], source.parts[0]);
@@ -147,7 +144,7 @@ test('unordered notes keep their order and use half-open measure bounds', () => 
   const score = fixture();
   score.parts[0].notes = [
     makeNote('right-crossing', 11, 4, 60),
-    { ...makeNote('left-crossing', 3, 2, 61), tie: 'merged' },
+    { ...makeNote('left-crossing', 3, 2, 61) },
     { ...makeNote('boundary', 8, 1, 62), measure: 10 },
     makeNote('same-onset', 8, 1, 63),
     makeNote('ends-at-start', 3, 1, 64),
@@ -160,13 +157,13 @@ test('unordered notes keep their order and use half-open measure bounds', () => 
   ];
   const excerpt = excerptScore(score, { start: 2, end: 3 });
   assert.deepEqual(
-    excerpt.parts[0].notes.map((n) => [n.id, n.beat, n.duration, n.measure, n.tie]),
+    excerpt.parts[0].notes.map((n) => [n.id, n.beat, n.duration, n.measure]),
     [
-      ['right-crossing', 7, 1, 2, undefined],
-      ['left-crossing', 0, 1, 1, 'merged'],
-      ['boundary', 4, 1, 2, undefined],
-      ['same-onset', 4, 1, 2, undefined],
-      ['infinite-duration', 5, 3, 2, undefined],
+      ['right-crossing', 7, 1, 2],
+      ['left-crossing', 0, 1, 1],
+      ['boundary', 4, 1, 2],
+      ['same-onset', 4, 1, 2],
+      ['infinite-duration', 5, 3, 2],
     ],
   );
 });
@@ -288,7 +285,7 @@ test('actual MIDI note-on/off deltas reflect clipping, mute/transpose/tempo and 
 });
 
 test('rest-only and empty-part excerpts keep silent MIDI and WAV duration including trailing bars', async () => {
-  for (const parts of [[{ id: 'empty', name: '', instrument: 0, notes: [] }], []]) {
+  for (const parts of [[{ id: 'empty', name: '', notes: [] }], []]) {
     const score = { ...fixture(), parts };
     const options = { measureRange: { start: 2, end: 3 } };
     const events = midiEvents(exportMidi(score, options));
@@ -311,7 +308,6 @@ test('WAV test-PCM bytes match an independent clipped performance with settings 
       {
         id: 'right',
         name: 'Right',
-        instrument: 4,
         notes: [makeNote('a', 0, 2, 60), makeNote('b', 0, 1, 62), makeNote('c', 6, 2, 64)],
       },
     ],

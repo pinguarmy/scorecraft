@@ -105,10 +105,9 @@ test('configurePlayer loads the score and applies the whole session before seeki
     title: 't',
     composer: '',
     tempo: 90,
-    beatsPerMeasure: 4,
     parts: [
-      { id: 'p1', name: 'A', instrument: 0, notes: [] },
-      { id: 'p2', name: 'B', instrument: 0, notes: [] },
+      { id: 'p1', name: 'A', notes: [] },
+      { id: 'p2', name: 'B', notes: [] },
     ],
     measures: [
       { number: 1, startBeat: 0, duration: 4 },

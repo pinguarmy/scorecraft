@@ -89,7 +89,6 @@ const score: Score = {
   title: '',
   composer: '',
   tempo: 120,
-  beatsPerMeasure: 4,
   totalBeats: 4,
   measures: [{ number: 1, startBeat: 0, duration: 4 }],
   warnings: [],
@@ -98,7 +97,6 @@ const score: Score = {
     {
       id: 'p',
       name: 'p',
-      instrument: 0,
       notes: [{ id: 'n', partId: 'p', measure: 1, beat: 0, duration: 4, midi: 60, velocity: 80 }],
     },
   ],
@@ -150,7 +148,7 @@ test('failed bank is evicted for retry and invalid decoded buffers are rejected'
     const bad = new Context();
     bad.sampleRate = 22050;
     bad.decodeAudioData = async () => ({ ...pcm, length: 0 }) as AudioBuffer;
-    await assert.rejects(loadPianoBank(asContext(bad)), /Could not decode a valid piano sample/);
+    await assert.rejects(loadPianoBank(asContext(bad)), /Could not decode the sample/);
   } finally {
     globalThis.fetch = native;
   }

@@ -1,15 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  LIBRARY_MAX_XML_BYTES,
-  formatMiB,
-  libraryXmlFit,
-  musicXmlBackup,
-  utf8ByteLength,
-} from '../../src/practice/library-size';
+import { LIBRARY_MAX_XML_BYTES, formatMiB, libraryXmlFit } from '../../src/practice/library-size';
 import { createLibrarySaver, saveSavedDocument, type LibrarySaveState } from '../../src/practice/library';
 import { sanitizeSession, type RecentDocument } from '../../src/practice/session';
-import { t } from '../../src/i18n/messages';
+import { musicXmlBackup } from '../../src/app/practice-export';
 
 const id = `sha256:${'c'.repeat(64)}`;
 const doc = (xml: string, overrides: Partial<RecentDocument> = {}): RecentDocument => ({
@@ -23,11 +17,6 @@ const doc = (xml: string, overrides: Partial<RecentDocument> = {}): RecentDocume
   ...overrides,
 });
 const bytesOf = (xml: string) => Buffer.byteLength(xml, 'utf8');
-
-test('utf8ByteLength matches Buffer.byteLength for ASCII, CJK, astral and lone surrogates', () => {
-  for (const sample of ['', 'abc', 'é', '谱面', '𝄞 clef', 'a\ud800b', '\udc00', 'x\ud834'])
-    assert.equal(utf8ByteLength(sample), bytesOf(sample), JSON.stringify(sample));
-});
 
 test('the limit counts UTF-8 bytes, so a CJK score under 8M characters can still be too large', () => {
   const cjk = '谱'.repeat(3_000_000); // 3.0M characters, 9.0M bytes
@@ -63,11 +52,6 @@ test('a backup keeps the exact corrected XML and only fixes a non-UTF-8 declarat
   assert.equal(musicXmlBackup(`${body}`), body);
   const utf8 = `<?xml version="1.0" encoding="UTF-8"?>\n${body}`;
   assert.equal(musicXmlBackup(utf8), utf8);
-});
-
-test('every English message has a Chinese translation with the same fields', () => {
-  assert.equal(t('Download MusicXML backup', undefined, 'zh-CN'), '下载 MusicXML 备份');
-  assert.match(t('Practice only. Not saved to your library.', undefined, 'zh-CN'), /仅限练习/);
 });
 
 test('saveSavedDocument refuses an over-limit score before any network request', async () => {
