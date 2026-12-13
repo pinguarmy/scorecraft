@@ -5,8 +5,8 @@ import { FlateErrorCode, unzipSync, strFromU8, type UnzipFileFilter } from 'ffla
 import { DOMParser, ParseError, type Document, type Element } from '@xmldom/xmldom';
 import path from 'node:path';
 import { assertPlainPath } from './job-files.js';
-import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { isPdfPageRange, type PdfPageRange } from './pdf-pages.js';
+import { isSkipWarning, message } from './messages.js';
 
 export type EngineHealth = { available: boolean; name: 'Audiveris'; version?: string; detail?: string };
 export type RecognitionSelection =
@@ -33,16 +33,13 @@ export class RecognitionArchiveError extends Error {
   }
 }
 
-/** fflate reports a file that is not a ZIP archive with this error code (and the message "invalid zip data"). */
-function isInvalidZipData(error: unknown): boolean {
-  return error instanceof Error && (error as Error & { code?: unknown }).code === FlateErrorCode.InvalidZipData;
-}
-
 function unzipArchive(bytes: Uint8Array, filter: UnzipFileFilter) {
   try {
     return unzipSync(bytes, { filter });
   } catch (error) {
-    if (isInvalidZipData(error)) throw new RecognitionArchiveError((error as Error).message);
+    // fflate reports a file that is not a ZIP archive with this code.
+    if ((error as { code?: unknown }).code === FlateErrorCode.InvalidZipData)
+      throw new RecognitionArchiveError(message('invalidArchive'));
     throw error;
   }
 }
@@ -53,23 +50,23 @@ export async function inspectRecognitionArchive(
 ): Promise<{ pageCount: number; remainingComplete: boolean; firstInvalidWithoutPage?: boolean }> {
   const info = await lstat(file);
   if (!info.isFile() || info.isSymbolicLink() || info.size > 128 * 1024 * 1024)
-    throw new RecognitionArchiveError(engineMessage('invalidArchive'));
+    throw new RecognitionArchiveError(message('invalidArchive'));
   const zip = unzipArchive(
     new Uint8Array(await readFile(file)),
     (entry) => entry.name === 'book.xml' && entry.originalSize <= 2 * 1024 * 1024,
   );
-  if (!zip['book.xml']) throw new RecognitionArchiveError(engineMessage('missingPageCount'));
+  if (!zip['book.xml']) throw new RecognitionArchiveError(message('missingPageCount'));
   const xml = strFromU8(zip['book.xml']);
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new RecognitionArchiveError(engineMessage('unsafeXml'));
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new RecognitionArchiveError(message('unsafeXml'));
   let document: Document;
   try {
     document = new DOMParser().parseFromString(xml, 'text/xml');
   } catch (error) {
     if (!(error instanceof ParseError)) throw error;
-    throw new RecognitionArchiveError(engineMessage('invalidXml'));
+    throw new RecognitionArchiveError(message('invalidXml'));
   }
   const root = document.documentElement;
-  if (!root) throw new RecognitionArchiveError(engineMessage('invalidXml'));
+  if (!root) throw new RecognitionArchiveError(message('invalidXml'));
   const sheets = Array.from(root.childNodes).filter(
     (node): node is Element => node.nodeType === 1 && node.nodeName === 'sheet',
   );
@@ -78,7 +75,7 @@ export async function inspectRecognitionArchive(
     sheets.length > 500 ||
     sheets.some((sheet, index) => Number(sheet.getAttribute('number')) !== index + 1)
   )
-    throw new RecognitionArchiveError(engineMessage('invalidPageCount'));
+    throw new RecognitionArchiveError(message('invalidPageCount'));
   return {
     pageCount: sheets.length,
     remainingComplete: sheets
@@ -110,7 +107,7 @@ export type EngineOptions = {
   probeTimeoutMs?: number;
 };
 
-const PROCESS_CANCELLED = engineMessage('cancelled');
+const PROCESS_CANCELLED = message('cancelled');
 
 /** Arguments are never passed through a shell. Kill the whole JVM process group on timeout. */
 export function runProcess(
@@ -154,7 +151,7 @@ export function runProcess(
       }
     }
     const timer = setTimeout(
-      () => terminate(engineMessage('timeout', Math.round(options.timeoutMs / 1000))),
+      () => terminate(message('timeout', Math.round(options.timeoutMs / 1000))),
       options.timeoutMs,
     );
     const abort = () => terminate(PROCESS_CANCELLED);
@@ -165,7 +162,7 @@ export function runProcess(
     options.signal?.addEventListener('abort', abort, { once: true });
     child.once('error', (error) => {
       cleanup();
-      reject(new Error(termination ?? engineMessage('spawn', error.message)));
+      reject(new Error(termination ?? message('spawn', error.message)));
     });
     child.once('close', (code) => {
       cleanup();
@@ -182,7 +179,7 @@ export async function findResult(output: string): Promise<string | undefined> {
   async function visit(directory: string, depth: number): Promise<void> {
     if (depth > 4) return;
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (++visited > 1000) throw new Error(engineMessage('tooManyFiles'));
+      if (++visited > 1000) throw new Error(message('tooManyFiles'));
       const candidate = path.join(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) await visit(candidate, depth + 1);
@@ -207,14 +204,12 @@ export function describeAudiverisFailure(output: string, code: number): string {
     if (page && !pages.includes(Number(page))) pages.push(Number(page));
   }
   if (/No regularly spaced lines found/.test(output)) {
-    if (!pages.length) return engineMessage('noStaff');
-    return pages.length === 1
-      ? engineMessage('noStaffPage', pages[0])
-      : engineMessage('noStaffPages', pages.join(', '));
+    if (!pages.length) return message('noStaff');
+    return pages.length === 1 ? message('noStaffPage', pages[0]) : message('noStaffPages', pages.join(', '));
   }
-  if (/OutOfMemoryError|Java heap space|GC overhead limit/.test(output)) return engineMessage('memory');
+  if (/OutOfMemoryError|Java heap space|GC overhead limit/.test(output)) return message('memory');
   if (/Could not initialize TessBaseAPI|Failed loading language|Missing support for/.test(output))
-    return engineMessage('ocrFailure');
+    return message('ocrFailure');
   const root =
     lines.find((line) => /Caused by:/.test(line) && !/ExecutionException/.test(line)) ??
     lines.find((line) => /Error processing stub|Exception occurred/.test(line));
@@ -224,8 +219,8 @@ export function describeAudiverisFailure(output: string, code: number): string {
       output,
     )
   )
-    return page ? engineMessage('analysisPage', page) : engineMessage('analysis');
-  return engineMessage('recognitionFailed', code);
+    return page ? message('analysisPage', page) : message('analysis');
+  return message('engineExit', code);
 }
 
 async function failureLog(outputDirectory: string, fallback: string): Promise<string> {
@@ -272,13 +267,12 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       // A bare AUDIVERIS_BIN may resolve through PATH; absolute paths must be executable.
       if (path.isAbsolute(bin)) await access(bin, constants.X_OK);
       const result = await runProbe('-help');
-      if (result.code !== 0 || !/Audiveris/i.test(result.output))
-        throw new Error(engineMessage('helpFailed', result.code));
+      if (result.code !== 0 || !/Audiveris/i.test(result.output)) throw new Error(message('helpFailed', result.code));
       const languages = await runProbe('-batch');
       if (languages.code !== 0 || !/Installed OCR languages:[^\r\n]*\beng\b/.test(languages.output))
-        throw new Error(engineMessage('missingModel'));
+        throw new Error(message('missingModel'));
       const versionResult = await runProbe('-version');
-      if (prefix.length && versionResult.code !== 0) throw new Error(engineMessage('missingVersion'));
+      if (prefix.length && versionResult.code !== 0) throw new Error(message('missingVersion'));
       const version =
         versionResult.output.match(/Version:\s*v?(\d+\.\d+(?:\.\d+)?)/i)?.[1] ??
         versionResult.output.match(/Audiveris\s+(?:version\s+)?v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
@@ -286,7 +280,7 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         available: true,
         name: 'Audiveris',
         ...(version ? { version } : {}),
-        detail: engineMessage(prefix.length ? 'bundledReady' : 'localReady'),
+        detail: message(prefix.length ? 'bundledReady' : 'localReady'),
       };
     } catch (error) {
       if (options.onProbeFailure && !signal?.aborted) {
@@ -324,8 +318,8 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         available: false,
         name: 'Audiveris',
         detail: prefix.length
-          ? engineMessage('bundledUnavailable')
-          : [engineMessage('unavailable'), error instanceof Error ? error.message : ''].filter(Boolean).join(' '),
+          ? message('bundledUnavailable')
+          : [message('unavailable'), error instanceof Error ? error.message : ''].filter(Boolean).join(' '),
       };
     }
   }
@@ -350,10 +344,10 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
       const range = selection && 'pageRange' in selection ? selection.pageRange : undefined;
       if (cover) {
         if (!Number.isInteger(cover.pageCount) || cover.pageCount! < 2 || cover.pageCount! > 500)
-          throw new Error(engineMessage('skipUnsafe'));
+          throw new Error(message('skipUnsafe'));
         args.push('-sheets', `2-${cover.pageCount}`);
       } else if (range) {
-        if (!isPdfPageRange(range)) throw new Error(engineMessage('rangeUnsafe'));
+        if (!isPdfPageRange(range)) throw new Error(message('rangeUnsafe'));
         args.push('-sheets', range.start === range.end ? String(range.start) : `${range.start}-${range.end}`);
       }
       let archiveInput: string | undefined;
@@ -399,10 +393,10 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
               pageCount: archiveState.pageCount,
               archive,
             });
-            const warning = engineMessage('autoSkip', archiveState.pageCount);
+            const warning = message('autoSkip', archiveState.pageCount);
             return {
               ...recovered,
-              warnings: [warning, ...recovered.warnings.filter((item) => !isEngineSkipWarning(item))],
+              warnings: [warning, ...recovered.warnings.filter((item) => !isSkipWarning(item))],
               skippedPages: [1],
               pageCount: archiveState.pageCount,
               autoSkippedCover: true,
@@ -412,16 +406,16 @@ export function createAudiverisEngine(options: EngineOptions): RecognitionEngine
         throw new Error(describeAudiverisFailure(diagnostic, result.code));
       }
       const file = await findResult(output);
-      if (!file) throw new Error(engineMessage('noExport'));
-      const warnings = [engineMessage('proofread')];
-      if (cover) warnings.unshift(engineMessage('manualSkip', cover.pageCount!));
+      if (!file) throw new Error(message('noExport'));
+      const warnings = [message('proofread')];
+      if (cover) warnings.unshift(message('manualSkip', cover.pageCount!));
       const diagnostic = await failureLog(output, result.output);
       if (/Missing support for|Could not initialize TessBaseAPI|Failed loading language/.test(diagnostic))
-        warnings.push(engineMessage('ocrWarning'));
+        warnings.push(message('ocrWarning'));
       if (/Error visiting MetronomeInter|No beat unit in metronome line/.test(diagnostic))
-        warnings.push(engineMessage('tempoWarning'));
+        warnings.push(message('tempoWarning'));
       else if (/Error visiting|Error processing stub|NullPointerException/.test(diagnostic))
-        warnings.push(engineMessage('exportWarning'));
+        warnings.push(message('exportWarning'));
       return { file, warnings };
     },
   };

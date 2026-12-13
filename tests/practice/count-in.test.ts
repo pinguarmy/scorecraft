@@ -5,8 +5,6 @@ import {
   sanitizeSession,
   saveDocuments,
   SESSION_KEY,
-  LEGACY_RECENT_KEY,
-  LEGACY_SETTINGS_KEY,
   type PracticeSession,
   type RecentDocument,
   type SessionBounds,
@@ -192,56 +190,4 @@ test('v2 old document missing countIn defaults to false without modifying other 
   assert.strictEqual(doc.session.loopEnd, 3);
   assert.strictEqual(doc.session.position, 4);
   assert.strictEqual(doc.session.followRepeats, true);
-});
-
-test('legacy migration defaults countIn to false, and empty v2 array stays empty without resurrecting legacy', async () => {
-  // Test legacy migration defaults countIn to false
-  const storageMigration = new MemoryStorage();
-  const legacyXml = '<score-partwise id="legacy"/>';
-  storageMigration.setItem(
-    LEGACY_RECENT_KEY,
-    JSON.stringify([
-      {
-        id: 'Legacy Song',
-        title: 'Legacy Song',
-        xml: legacyXml,
-        opened: 500,
-        source: 'legacy.xml',
-      },
-    ]),
-  );
-  storageMigration.setItem(
-    LEGACY_SETTINGS_KEY,
-    JSON.stringify({
-      tempo: 104,
-      transpose: 1,
-      metronome: true,
-    }),
-  );
-
-  const migrated = await loadDocuments(storageMigration);
-  assert.strictEqual(migrated.length, 1);
-  assert.strictEqual(migrated[0].session.countIn, false, 'Legacy migrated session must have countIn: false');
-  assert.strictEqual(migrated[0].session.tempo, 104);
-  assert.strictEqual(migrated[0].session.transpose, 1);
-  assert.strictEqual(migrated[0].session.metronome, true);
-
-  // Test explicit empty array in v2 stays empty and never resurrects v1
-  const storageCleared = new MemoryStorage();
-  storageCleared.setItem(SESSION_KEY, JSON.stringify([]));
-  storageCleared.setItem(
-    LEGACY_RECENT_KEY,
-    JSON.stringify([
-      {
-        id: 'Resurrect attempt',
-        title: 'Resurrect attempt',
-        xml: legacyXml,
-        opened: 600,
-        source: 'legacy.xml',
-      },
-    ]),
-  );
-
-  const clearedLoaded = await loadDocuments(storageCleared);
-  assert.deepEqual(clearedLoaded, [], 'Explicit empty v2 array must stay empty and not resurrect legacy v1 records');
 });

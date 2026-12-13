@@ -6,7 +6,7 @@ import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { createApp } from '../../server/app.js';
 import type { RecognitionEngine } from '../../server/engine.js';
-import { engineMessage } from '../../server/engine-messages.js';
+import { message } from '../../server/messages.js';
 // @ts-expect-error The protocol bridge is a separately bundled JavaScript module.
 import { createProtocolHandler } from '../../desktop/runtime-protocol.mjs';
 
@@ -25,8 +25,8 @@ async function fixture(t: TestContext, engine: RecognitionEngine, token?: string
       id: oldId,
       status: 'error',
       createdAt: new Date().toISOString(),
-      message: '上传文件丢失。请重新导入。',
-      warnings: ['已按你的选择跳过原稿第 1 页，仅处理第 2–3 页，完整原稿仍保留。'],
+      message: 'The uploaded file is missing. Import it again.',
+      warnings: [message('manualSkip', 3)],
     }),
   );
   const instance = await createApp({ root, engine, desktopProxyToken: token });
@@ -55,7 +55,7 @@ test('the same running, completed and restored job can be read in two languages'
       await mkdir(output);
       const file = path.join(output, 'score.xml');
       await writeFile(file, '<score-partwise/>');
-      return { file, warnings: [engineMessage('proofread')] };
+      return { file, warnings: [message('proofread')] };
     },
   };
   const { base, data, instance } = await fixture(t, engine);
@@ -98,10 +98,10 @@ test('the same running, completed and restored job can be read in two languages'
   assert.equal(oldZh.originalName, '历史扫描');
   assert.equal(oldEn.message, 'The uploaded file is missing. Import it again.');
   assert.equal(oldZh.message, '上传文件丢失。请重新导入。');
-  assert.match(oldEn.warnings[0], /processed pages 2–3/);
+  assert.match(oldEn.warnings[0], /pages 2–3 were processed/);
   assert.match(oldZh.warnings[0], /第 2–3 页/);
   const persistedOld = JSON.parse(await readFile(path.join(data, oldId, 'job.json'), 'utf8'));
-  assert.equal(persistedOld.message, oldZh.message, 'reading old jobs must not rewrite them');
+  assert.equal(persistedOld.message, oldEn.message, 'reading a job in Chinese must not rewrite it');
 });
 
 test('desktop requests negotiate API errors and engine health without translating user data', async (t) => {

@@ -49,8 +49,6 @@ export type StorageLike = {
 };
 
 export const SESSION_KEY = 'scorecraft.documents.v2';
-export const LEGACY_RECENT_KEY = 'scorecraft.recent.v1';
-export const LEGACY_SETTINGS_KEY = 'scorecraft.practice.v1';
 export const MAX_DOCUMENTS = 4;
 export const MAX_XML_CHARS = 350_000;
 const MAX_STORED_BEATS = 1e9;
@@ -237,120 +235,25 @@ function sanitizeDocumentWithId(raw: unknown, id: unknown): RecentDocument | nul
   };
 }
 
+/** Read browser history. Missing, malformed or unreadable history is empty. */
 export async function loadDocuments(storage: StorageLike): Promise<RecentDocument[]> {
-  if (!storage || typeof storage.getItem !== 'function') return [];
-
-  let v2Raw: string | null;
+  let parsed: unknown;
   try {
-    v2Raw = storage.getItem(SESSION_KEY);
+    parsed = JSON.parse(storage.getItem(SESSION_KEY) ?? '[]');
   } catch {
     return [];
   }
-
-  let parsedV2: unknown = null;
-  let isV2ValidArray = false;
-
-  if (v2Raw !== null) {
-    try {
-      const parsed = JSON.parse(v2Raw);
-      if (Array.isArray(parsed)) {
-        parsedV2 = parsed;
-        isV2ValidArray = true;
-      }
-    } catch {
-      // Malformed v2 JSON: fallback to v1 migration
-    }
-  }
-
-  if (isV2ValidArray && Array.isArray(parsedV2)) {
-    // Explicit valid v2 array: respect clear history ([] must not resurrect v1)
-    if (parsedV2.length === 0) {
-      return [];
-    }
-
-    const docs: RecentDocument[] = [];
-    for (const item of parsedV2) {
-      if (!item || typeof item !== 'object') continue;
-      const raw = item as Record<string, unknown>;
-      if (typeof raw.xml !== 'string' || raw.xml.length > MAX_XML_CHARS) continue;
-
-      let id = typeof raw.id === 'string' && isValidDocId(raw.id) ? raw.id.trim().toLowerCase() : '';
-      if (!id) {
-        id = await documentId(raw.xml);
-      }
-      const doc = sanitizeDocumentWithId(raw, id);
-      if (doc) docs.push(doc);
-      if (docs.length >= MAX_DOCUMENTS) break;
-    }
-    return docs;
-  }
-
-  // v2 missing, malformed, or non-array: migrate from legacy v1
-  let v1RecentRaw: string | null;
-  let v1PracticeRaw: string | null;
-  try {
-    v1RecentRaw = storage.getItem(LEGACY_RECENT_KEY);
-    v1PracticeRaw = storage.getItem(LEGACY_SETTINGS_KEY);
-  } catch {
-    return [];
-  }
-
-  if (v1RecentRaw === null) return [];
-
-  let v1Recent: unknown;
-  try {
-    v1Recent = JSON.parse(v1RecentRaw);
-  } catch {
-    // Avoid dropping legacy on bad JSON
-    return [];
-  }
-  if (!Array.isArray(v1Recent) || v1Recent.length === 0) return [];
-
-  let legacyTempo: unknown;
-  let legacyTranspose: unknown;
-  let legacyMetronome: unknown;
-  if (v1PracticeRaw) {
-    try {
-      const practice = JSON.parse(v1PracticeRaw);
-      if (practice && typeof practice === 'object') {
-        legacyTempo = practice.tempo;
-        legacyTranspose = practice.transpose;
-        legacyMetronome = practice.metronome;
-      }
-    } catch {
-      // Ignore corrupt practice settings
-    }
-  }
-
-  const migratedDocs: RecentDocument[] = [];
-  const hashMap = new Map<string, string>();
-
-  for (const item of v1Recent) {
+  if (!Array.isArray(parsed)) return [];
+  const docs: RecentDocument[] = [];
+  for (const item of parsed) {
     if (!item || typeof item !== 'object') continue;
     const raw = item as Record<string, unknown>;
     if (typeof raw.xml !== 'string' || raw.xml.length > MAX_XML_CHARS) continue;
-
-    let id = hashMap.get(raw.xml);
-    if (!id) {
-      id = await documentId(raw.xml);
-      hashMap.set(raw.xml, id);
-    }
-
-    const doc = sanitizeDocumentWithId(
-      { ...raw, composer: '', session: { tempo: legacyTempo, transpose: legacyTranspose, metronome: legacyMetronome } },
-      id,
-    );
-    if (doc) migratedDocs.push(doc);
-
-    if (migratedDocs.length >= MAX_DOCUMENTS) break;
+    const doc = sanitizeDocumentWithId(raw, isValidDocId(raw.id) ? raw.id : await documentId(raw.xml));
+    if (doc) docs.push(doc);
+    if (docs.length >= MAX_DOCUMENTS) break;
   }
-
-  if (migratedDocs.length > 0) {
-    // Migration write only nonempty to v2; do NOT overwrite legacy keys
-    saveDocuments(storage, migratedDocs);
-  }
-
-  return migratedDocs;
+  return docs;
 }
 
 export function saveDocuments(storage: StorageLike, docs: RecentDocument[]): boolean {

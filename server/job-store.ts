@@ -45,7 +45,7 @@ function publicJob(job: Job, locale: Locale) {
     id: job.id,
     status: job.status,
     createdAt: job.createdAt,
-    originalName: displayName(job.originalName, message('archivedScan', locale)),
+    originalName: displayName(job.originalName, localizeMessage(message('archivedScan'), locale)),
     ...(job.autoSkippedCover === true ? { autoSkippedCover: true } : {}),
     ...(skipsCover(job) || isPdfPageRange(job.pageRange)
       ? {
@@ -261,7 +261,7 @@ export class JobStore {
     const { root, canonicalRoot, maxUploadBytes } = this.options;
     const visible = publicJob(job, locale);
     // Engine diagnostics can mention local filenames; expose messages, not host paths.
-    const placeholder = message('localProject', locale);
+    const placeholder = localizeMessage(message('localProject'), locale);
     const redact = (value: string) =>
       localizeMessage(value, locale).split(canonicalRoot).join(placeholder).split(root).join(placeholder);
     if (visible.message) visible.message = redact(visible.message);

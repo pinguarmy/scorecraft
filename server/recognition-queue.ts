@@ -1,11 +1,10 @@
-import { message } from './messages.js';
-import { engineMessage, isEngineSkipWarning } from './engine-messages.js';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { RecognitionEngine, RecognitionSelection } from './engine.js';
 import { safeMessage } from './http-errors.js';
 import { assertPlainPath, originalFile } from './job-files.js';
 import { MAX_RESULT_BYTES, RESULT_EXTENSION, skipsCover, type Job, type JobStore } from './job-store.js';
+import { message } from './messages.js';
 
 /**
  * Serialises work per key: `reserve(key)` waits for the previous holder of the same key to release, then
@@ -149,13 +148,10 @@ export class RecognitionQueue {
         finished.autoSkippedCover = true;
         finished.message = message('doneSkip');
       }
-      if (selection && 'skipFirstPage' in selection && !result.warnings.some(isEngineSkipWarning)) {
-        finished.warnings = [message('skipped', 'en', finished.pageCount), ...result.warnings];
-      }
       if (job.pageRange) {
         const { start, end } = job.pageRange;
         finished.warnings = [
-          start === end ? engineMessage('selectedPage', start) : engineMessage('selectedRange', `${start}–${end}`),
+          start === end ? message('selectedPage', start) : message('selectedRange', `${start}–${end}`),
           ...result.warnings,
         ];
       }

@@ -1,12 +1,12 @@
 import type { RequestHandler, Response } from 'express';
 import { resolveLocale } from '../src/i18n/runtime.js';
 import type { EngineHealth } from './engine.js';
-import { localizeEngineMessage } from './engine-messages.js';
 
 export type Locale = 'en' | 'zh-CN';
 
-// The worker, command line and persisted job records use English. Only the HTTP response
-// chooses a language; one client can poll a job in Chinese while another reads it in English.
+// The worker, command line and persisted job records use English. Only the HTTP response chooses a language,
+// so one client can poll a job in Chinese while another reads it in English. {value} is a number, page list
+// or subprocess detail filled in by the caller.
 const catalog = {
   serviceClosing: ['The service is shutting down.', '服务正在关闭。'],
   confirmRetryPages: [
@@ -16,8 +16,8 @@ const catalog = {
   waitForJob: ['Wait for the original job to finish before retrying.', '请等待原任务结束后再重试。'],
   queueFull: ['The local job queue is full. Try again later.', '本机任务已满，请稍后重试。'],
   queueRetention: [
-    'The local job queue is full. Try again later. Jobs are kept for {n} days. To clear .data/jobs manually, stop the service first.',
-    '本机任务已满，请稍后重试。任务保存 {n} 天；可在关闭服务后清理 .data/jobs。',
+    'The local job queue is full. Try again later. Jobs are kept for {value} days. To clear .data/jobs manually, stop the service first.',
+    '本机任务已满，请稍后重试。任务保存 {value} 天；可在关闭服务后清理 .data/jobs。',
   ],
   missingOriginal: ['Cannot retry because the original scan is missing.', '完整原稿不存在，不能重试。'],
   retryPdf: ['Skipping the cover requires a valid multipage PDF.', '跳过封面重试仅支持有效的多页 PDF。'],
@@ -27,8 +27,8 @@ const catalog = {
     '无法确认原 PDF 的总页数。请先确认该文件无需密码即可打开，再重试。',
   ],
   retryRangeBounds: [
-    'This PDF has {n} pages. Choose a first and last page between 1 and {n}.',
-    '这份 PDF 共 {n} 页。请输入 1 至 {n} 之间的起止页码。',
+    'This PDF has {value} pages. Choose a first and last page between 1 and {value}.',
+    '这份 PDF 共 {value} 页。请输入 1 至 {value} 之间的起止页码。',
   ],
   engineUnavailable: ['The local recognition engine is unavailable.', '本机识谱引擎不可用。'],
   desktopIncomplete: [
@@ -120,7 +120,7 @@ const catalog = {
   otherSite: ['Other websites cannot access the local recognition service.', '拒绝其他网站访问本机识谱服务。'],
   crossSite: ['Cross-site requests are not allowed.', '拒绝跨站请求。'],
   recognitionFailed: ['Recognition failed.', '识别失败。'],
-  uploadLimit: ['The file exceeds the {n} MB upload limit.', '文件超过上限 {n} MB。'],
+  uploadLimit: ['The file exceeds the {value} MB upload limit.', '文件超过上限 {value} MB。'],
   interrupted: [
     'The service restarted and interrupted recognition. Import the file again.',
     '服务已重启，识别任务中断。请重新导入。',
@@ -148,10 +148,6 @@ const catalog = {
     'Recognition complete. Page 1 was skipped because no staff lines were found. The original is still available for comparison.',
     '识别完成，已自动跳过未检测到五线谱的第 1 页。完整原稿保留，请校对谱页。',
   ],
-  skipped: [
-    'Skipped page 1 at your request and processed pages 2–{n}. The original is still available.',
-    '已按你的选择跳过原稿第 1 页，仅处理第 2–{n} 页，完整原稿仍保留。',
-  ],
   persistFailed: [
     'Could not save the job status. Check the available disk space and directory permissions.',
     '无法保存任务状态，请检查本机磁盘空间和目录权限。',
@@ -162,12 +158,126 @@ const catalog = {
     '前端尚未构建。请运行 npm run build，再运行 npm start。',
   ],
   noEndpoint: ['API endpoint not found.', '接口不存在。'],
+  invalidArchive: ['The recognition archive is invalid.', '识别档案无效。'],
+  missingPageCount: ['The recognition archive has no page count.', '识别档案缺少页数信息。'],
+  unsafeXml: ['The recognition archive contains unsafe XML.', '识别档案含不安全 XML。'],
+  invalidXml: ['The recognition archive contains invalid XML.', '识别档案 XML 无效。'],
+  invalidPageCount: [
+    'The recognition archive has an invalid page count or fewer than two pages.',
+    '识别档案页数无效或不足两页。',
+  ],
+  cancelled: [
+    'Recognition stopped because the app closed. Your original file is still available.',
+    '应用关闭，识别已取消。原始文件仍保留。',
+  ],
+  timeout: [
+    'Audiveris timed out and was stopped. Time limit (seconds): {value}.',
+    'Audiveris 超时，已终止进程。限时 {value} 秒。',
+  ],
+  spawn: ['Could not start Audiveris: {value}', '无法启动 Audiveris：{value}'],
+  tooManyFiles: ['Audiveris produced too many output files.', 'Audiveris 输出文件过多。'],
+  noStaffPage: [
+    'Audiveris found no regularly spaced staff lines on page {value}. It may be a cover or blank page. Remove the cover or upload only the score pages. No complete result was exported. Your original file is still available.',
+    '第 {value} 页未找到规律的五线谱，可能是封面或空白页。请移除封面或仅上传乐谱页。此次没有导出完整识别结果，原始文件仍保留。',
+  ],
+  noStaffPages: [
+    'Audiveris found no regularly spaced staff lines on pages {value}. They may be covers or blank pages. Remove the cover or upload only the score pages. No complete result was exported. Your original file is still available.',
+    '第 {value} 页未找到规律的五线谱，可能是封面或空白页。请移除封面或仅上传乐谱页。此次没有导出完整识别结果，原始文件仍保留。',
+  ],
+  noStaff: [
+    'Audiveris found no regularly spaced staff lines on some pages. They may be covers or blank pages. Remove the cover or upload only the score pages. No complete result was exported. Your original file is still available.',
+    '部分页面未找到规律的五线谱，可能是封面或空白页。请移除封面或仅上传乐谱页。此次没有导出完整识别结果，原始文件仍保留。',
+  ],
+  memory: [
+    'The recognition engine ran out of memory and could not export a complete result. Split long scores into smaller files and try again. Your original file is still available.',
+    '本机识谱引擎内存不足，未导出完整结果。请将长谱拆成较小的文件后重试，原始文件仍保留。',
+  ],
+  ocrFailure: [
+    'Text recognition failed. Run npm run doctor -- --ocr-smoke to check the OCR model. No complete result was exported.',
+    '文字识别模型未能正常工作。请运行 npm run doctor -- --ocr-smoke 检查；本次未导出完整识别结果。',
+  ],
+  analysis: [
+    'Audiveris could not analyze the layout or rhythm, so it did not export a complete result. Image clarity is not necessarily the cause. Your original file and diagnostic log are still available.',
+    'Audiveris 排版或节奏分析失败，未导出完整结果。这不代表图片一定不清晰；原始文件和详细诊断日志仍保留。',
+  ],
+  analysisPage: [
+    'Audiveris could not analyze the layout or rhythm on page {value}, so it did not export a complete result. Image clarity is not necessarily the cause. Your original file and diagnostic log are still available.',
+    'Audiveris 第 {value} 页的排版或节奏分析失败，未导出完整结果。这不代表图片一定不清晰；原始文件和详细诊断日志仍保留。',
+  ],
+  engineExit: [
+    'Audiveris could not finish recognition (exit code {value}). Your original file and diagnostic log are still available. Check the file format or try again later.',
+    'Audiveris 未能完成识别，退出码 {value}。原始文件和详细诊断日志仍保留；请检查文件格式或稍后重试。',
+  ],
+  helpFailed: ['Audiveris did not return its batch help (exit code {value}).', 'batch 帮助未成功返回，退出码 {value}'],
+  missingModel: [
+    'The English OCR model is unavailable. Run npm run setup:omr -- --ocr-only.',
+    '缺少可用的英文文字识别模型，请运行 npm run setup:omr -- --ocr-only。',
+  ],
+  missingVersion: ['The bundled recognition engine did not report its version.', '内置识谱引擎未能返回版本。'],
+  bundledReady: [
+    'Bundled Audiveris is ready. Files stay on this device during recognition.',
+    '内置 Audiveris 可用；识别文件不会上传到外部服务。',
+  ],
+  localReady: [
+    'Local Audiveris batch mode is ready. Files stay on this device during recognition.',
+    '本机 Audiveris batch 可用；识别文件不会上传到外部服务。',
+  ],
+  bundledUnavailable: [
+    'The bundled recognition engine could not start. Reinstall ScoreCraft.',
+    '内置识谱引擎未能启动。请重新安装 ScoreCraft。',
+  ],
+  unavailable: [
+    'Audiveris is unavailable. Run npm run setup:omr, then npm run doctor, or set AUDIVERIS_BIN to an executable.',
+    'Audiveris 不可用。请运行 npm run setup:omr，再运行 npm run doctor；或设置 AUDIVERIS_BIN 为可执行文件。',
+  ],
+  skipUnsafe: [
+    'Could not verify the page count. It is not safe to skip the first page.',
+    '无法确认原稿页数，不能安全跳过第一页。',
+  ],
+  rangeUnsafe: ['The selected PDF page range is invalid.', '所选的 PDF 页码范围无效。'],
+  selectedPage: [
+    'This scan used only page {value} of the original PDF. The full PDF is still available.',
+    '本次仅识别原 PDF 的第 {value} 页。完整 PDF 仍可查看。',
+  ],
+  selectedRange: [
+    'This scan used only pages {value} of the original PDF. The full PDF is still available.',
+    '本次仅识别原 PDF 的第 {value} 页。完整 PDF 仍可查看。',
+  ],
+  autoSkip: [
+    'Automatically skipped page 1 because it contains no detectable staff lines. Only pages 2–{value} were exported. Your original file is intact. Check that page 1 is a cover or blank page.',
+    '已自动跳过未检测到五线谱的第 1 页，仅导出已完成识别的第 2–{value} 页。完整原稿保留，请对照原稿确认第一页确为封面或空白页。',
+  ],
+  manualSkip: [
+    'Skipped page 1 at your request. Only pages 2–{value} were processed. Your original file is intact. Check that page 1 has no music you want to practice.',
+    '已按你的选择跳过原稿第 1 页，仅处理第 2–{value} 页。原稿完整保留；请确认第一页没有需要练习的乐谱。',
+  ],
+  noExport: [
+    'Audiveris did not export MusicXML. Use a clear, complete scan of a printed score. Handwritten music and complex layouts may not be recognized.',
+    'Audiveris 未导出 MusicXML。请使用清晰、完整的印刷乐谱；手写谱和复杂版面可能无法识别。',
+  ],
+  proofread: [
+    'Music recognition can misread pitches, rhythms, time signatures, and voices. Check the result against the original score before practicing.',
+    '光学识谱可能误读音高、节奏、拍号和声部。请对照原谱校对后练习。',
+  ],
+  ocrWarning: [
+    'Text recognition failed. Titles, part names, lyrics, and tempo text may be missing. Run npm run doctor -- --ocr-smoke to check the OCR model.',
+    '文字识别模型未能正常工作，曲名、声部名、歌词和速度文字可能缺失。请运行 npm run doctor -- --ocr-smoke 检查。',
+  ],
+  tempoWarning: [
+    'The engine could not export some tempo text or metronome marks. Set the tempo from the original score rather than relying on the recognized value.',
+    '引擎未能导出部分速度文字或节拍器记号，不能把识别结果中的速度视为原谱速度，请对照原稿设置。',
+  ],
+  exportWarning: [
+    'The engine reported an internal error during export. Some markings may be missing. Check each page against the original before using the result.',
+    '引擎在导出时报告了内部异常，部分谱面记号可能缺失。请逐页对照原稿，不要将此结果视为完整准确转录。',
+  ],
 } as const;
 
 type MessageKey = keyof typeof catalog;
-export function message(key: MessageKey, locale: Locale = 'en', n?: number): string {
-  const value = catalog[key][locale === 'en' ? 0 : 1];
-  return n === undefined ? value : value.replaceAll('{n}', String(n));
+
+/** The English message, as the server stores and logs it. */
+export function message(key: MessageKey, value?: number | string): string {
+  return catalog[key][0].replaceAll('{value}', () => String(value));
 }
 
 export const negotiateLocale: RequestHandler = (req, res, next) => {
@@ -183,30 +293,48 @@ export function responseLocale(res: Response): Locale {
   return res.locals?.locale === 'zh-CN' ? 'zh-CN' : 'en';
 }
 
-export function reply(res: Response, key: MessageKey, n?: number): string {
-  return message(key, responseLocale(res), n);
+/** The message in the language of this response. */
+export function reply(res: Response, key: MessageKey, value?: number | string): string {
+  return localizeMessage(message(key, value), responseLocale(res));
 }
 
 export function localizeHealth(health: EngineHealth, locale: Locale): EngineHealth {
   return health.detail ? { ...health, detail: localizeMessage(health.detail, locale) } : health;
 }
 
-const keys = new Map<string, MessageKey>();
-for (const key of Object.keys(catalog) as MessageKey[]) {
-  for (const phrasing of catalog[key]) keys.set(phrasing, key);
+const patterns = new Map<MessageKey, RegExp>();
+
+/** The value a templated English message was built with, or undefined if `text` is not that message. */
+function templateValue(key: MessageKey, text: string): string | undefined {
+  const parts = catalog[key][0].split('{value}');
+  if (parts.length === 1) return text === parts[0] ? '' : undefined;
+  let pattern = patterns.get(key);
+  if (!pattern) {
+    pattern = new RegExp(`^${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's');
+    patterns.set(key, pattern);
+  }
+  const match = pattern.exec(text);
+  return match && match.slice(2).every((value) => value === match[1]) ? match[1] : undefined;
 }
 
-/** Translate only diagnostics, never a score title, original filename, XML or other user input. */
-export function localizeMessage(value: string, locale: Locale): string {
-  const key = keys.get(value);
-  if (key) return message(key, locale);
-  // Older jobs persisted Chinese copy rather than a message ID. Match only the exact template.
-  for (const phrasing of catalog.skipped) {
-    const [prefix, suffix] = phrasing.split('{n}');
-    if (value.startsWith(prefix) && value.endsWith(suffix)) {
-      const pages = value.slice(prefix.length, -suffix.length);
-      if (/^\d{1,3}$/.test(pages)) return message('skipped', locale, Number(pages));
-    }
+/** Whether a recognition warning already says that page 1 was skipped. */
+export function isSkipWarning(text: string): boolean {
+  return templateValue('autoSkip', text) !== undefined || templateValue('manualSkip', text) !== undefined;
+}
+
+/** Translate only server messages, never a score title, original filename, XML or other user input. */
+export function localizeMessage(text: string, locale: Locale): string {
+  if (locale === 'en') return text;
+  // A source installation appends its failed probe to the setup instructions.
+  const unavailable = catalog.unavailable[0] + ' ';
+  if (text.startsWith(unavailable) && text.length > unavailable.length) {
+    return catalog.unavailable[1] + localizeMessage(text.slice(unavailable.length), locale);
   }
-  return localizeEngineMessage(value, locale);
+  for (const key of Object.keys(catalog) as MessageKey[]) {
+    const value = templateValue(key, text);
+    if (value === undefined) continue;
+    // A subprocess error can contain a filename; keep the value as supplied.
+    return catalog[key][1].replaceAll('{value}', () => (key === 'noStaffPages' ? value.replaceAll(', ', '、') : value));
+  }
+  return text;
 }
