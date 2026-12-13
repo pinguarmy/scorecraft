@@ -7,7 +7,7 @@ import {
   ensureReviewDetails,
   ensureNoteCorrection,
   ensureScoreOptions,
-  ensureMeasureControls,
+  ensureRangeFields,
   ensurePlaybackOptions,
 } from './helpers/workspace';
 
@@ -49,10 +49,10 @@ test('two same-title scores retain separate practice positions, settings and cor
   await page.getByRole('button', { name: 'Raise by one semitone', exact: true }).click();
   await page.getByRole('button', { name: 'Mute Piano · Left hand', exact: true }).click();
   await page.getByRole('button', { name: /Metronome/ }).click();
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 3–4');
   await seekBySlider(page, 9);
   await expect(page.locator('.library-save-status')).toContainText('Saved to local library');
   await expect
@@ -73,8 +73,7 @@ test('two same-title scores retain separate practice positions, settings and cor
     'true',
   );
   await expect(page.getByRole('button', { name: /Metronome/ })).toHaveAttribute('aria-pressed', 'true');
-  await ensureMeasureControls(page);
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 3–4');
   await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('9');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -108,9 +107,9 @@ test('two same-title scores retain separate practice positions, settings and cor
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('112');
   await expect(page.getByLabel('Playback position', { exact: true })).toHaveValue('17');
   await ensurePlaybackOptions(page);
-  await ensureMeasureControls(page);
   await expect(page.locator('#transpose')).toContainText('0');
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toHaveCount(0);
+  await expect(page.locator('.practice-state')).toContainText('Full score');
   await ensureScoreOptions(page);
   await page.getByRole('button', { name: 'Edit score title', exact: true }).click();
   await page.getByLabel('Score title', { exact: true }).fill('初光 · 我的练习版');
@@ -160,7 +159,7 @@ test('written repeat jumps the actual source cursor and exports follow the selec
   const original = await readScore(xml);
   expect(original.playback?.expanded).toBeTruthy();
   await importXml(page, xml, 'repeat-study.musicxml');
-  await ensureMeasureControls(page);
+  await ensurePlaybackOptions(page);
   const follow = page.getByRole('button', { name: 'Follow written repeats', exact: true });
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');

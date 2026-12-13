@@ -35,7 +35,7 @@ type Options = {
 };
 
 /**
- * Commit valid input as the user types. On blur or Enter, settle only drafts the user edited;
+ * Commit valid input as the user types. On blur, settle and commit only drafts the user edited; Enter always commits;
  * otherwise follow external changes such as tempo presets or slider values. Sync during render
  * so a later effect cannot overwrite freshly typed input with an older value.
  */
@@ -66,8 +66,9 @@ export function useNumberField({ value, min, max, onCommit, resetKey }: Options)
     if (live !== null && live !== value) onCommit(live);
   }
 
-  function settle() {
-    if (!edited) {
+  /** Enter always commits, so pressing it on the number already shown still loops that measure. */
+  function settle(force = false) {
+    if (!edited && !force) {
       setDraft(String(value));
       return;
     }
@@ -76,7 +77,7 @@ export function useNumberField({ value, min, max, onCommit, resetKey }: Options)
     setDraft(String(result.value));
     if (result.message) showWhenPointerReleased(() => setResultWithHint(result));
     else setResultWithHint(null);
-    if (result.value !== value) onCommit(result.value);
+    onCommit(result.value);
   }
 
   return {
@@ -86,11 +87,11 @@ export function useNumberField({ value, min, max, onCommit, resetKey }: Options)
       value: draft,
       'aria-invalid': error ? true : undefined,
       onChange: (event: ChangeEvent<HTMLInputElement>) => change(event.target.value),
-      onBlur: settle,
+      onBlur: () => settle(),
       onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === 'Enter') {
           event.preventDefault();
-          settle();
+          settle(true);
         }
       },
     },

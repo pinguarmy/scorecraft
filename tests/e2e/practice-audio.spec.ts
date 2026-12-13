@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test';
 import path from 'node:path';
-import { ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
+import { ensureRangeFields, ensurePlaybackOptions } from './helpers/workspace';
 
 // Verify effects in real browser audio/cursor rather than redoing scheduler unit mocks.
 test('solo, silence, metronome and loop boundaries affect real playback', async ({ page }) => {
@@ -35,10 +35,10 @@ test('solo, silence, metronome and loop boundaries affect real playback', async 
   await expect.poll(async () => page.evaluate(() => (window as any).__scorecraftAudioRms())).toBeGreaterThan(0.001);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('240');
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('2');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measure 2');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   const positions: number[] = [];
   let wraps = 0;

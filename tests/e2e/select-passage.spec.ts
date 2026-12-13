@@ -2,9 +2,10 @@ import { test, expect } from './helpers/test';
 import type { Page } from './helpers/test';
 import {
   createAuthoredScoreXml,
-  ensureMeasureControls,
+  ensureRangeFields,
   ensureSampleScores,
   ensureScoreOptions,
+  tapMeasure,
 } from './helpers/workspace';
 
 async function openSample(page: Page) {
@@ -12,19 +13,6 @@ async function openSample(page: Page) {
   await page.getByRole('button', { name: /Try a sample score/ }).click();
   await expect(page.getByText('Saved to local library', { exact: true })).toBeVisible();
   await expect(page.locator('.score-paper svg').first()).toBeVisible();
-}
-
-/**
- * Tap a bar the way a musician does: on the engraved music. OSMD draws each measure and staff as a
- * `g.vf-measure` with the id `osmd-m<measure index>-<staff index>`. Click the first notehead inside it
- * (or the measure itself when it holds no notes). Playwright waits for the element to stop moving and
- * resolves its position at the moment of the click, so a late reflow cannot turn a tap on bar 3 into bar 4.
- */
-async function tapMeasure(page: Page, measure: number) {
-  const bar = page.locator(`.score-render-host g.vf-measure[id^="osmd-m${measure - 1}-"]`).first();
-  await expect(bar).toBeAttached();
-  const heads = bar.locator('.vf-notehead');
-  await ((await heads.count()) ? heads.first() : bar).click();
 }
 
 const loopStart = (page: Page) => page.getByRole('spinbutton', { name: 'Loop start measure' });
@@ -47,11 +35,12 @@ test('two taps on the score choose a passage, keep tempo and mutes, and playback
   await expect(page.getByText(/Starts at measure 5/)).toBeVisible();
   await expect(page.locator('.passage-box.pending')).toHaveCount(1);
   // Nothing is committed after the first tap.
-  await ensureMeasureControls(page);
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.passage-box.loop')).toHaveCount(0);
+  await expect(page.locator('.practice-state')).toContainText('Full score');
 
   await tapMeasure(page, 6);
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toBeVisible();
+  await ensureRangeFields(page);
   await expect(loopStart(page)).toHaveValue('5');
   await expect(loopEnd(page)).toHaveValue('6');
   await expect(page.getByRole('button', { name: 'Select passage' })).toBeVisible();
@@ -72,7 +61,8 @@ test('two taps on the score choose a passage, keep tempo and mutes, and playback
   expect(Math.max(...seen)).toBeLessThan(24);
   await expect(page.locator('.passage-status')).toHaveText('Loop: measures 5–6');
   await page.getByRole('button', { name: 'End loop', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toHaveCount(0);
+  await expect(page.locator('.practice-state')).toContainText('Full score');
   await expect(page.locator('.passage-status')).toHaveText('');
 });
 
@@ -82,13 +72,15 @@ test('a reversed pair, a single measure and a second range replace each other', 
   await select.click();
   await tapMeasure(page, 6);
   await tapMeasure(page, 3);
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await expect(loopStart(page)).toHaveValue('3');
   await expect(loopEnd(page)).toHaveValue('6');
 
+  // Selecting folds the range fields away; reopen them to read the new range.
   await select.click();
   await tapMeasure(page, 2);
   await tapMeasure(page, 2);
+  await ensureRangeFields(page);
   await expect(loopStart(page)).toHaveValue('2');
   await expect(loopEnd(page)).toHaveValue('2');
   await expect(page.locator('.passage-box.loop')).toHaveCount(1);
@@ -101,12 +93,13 @@ test('cancelling keeps the earlier range, and Escape cancels too', async ({ page
   await select.click();
   await tapMeasure(page, 4);
   await tapMeasure(page, 5);
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await expect(loopStart(page)).toHaveValue('4');
 
   await select.click();
   await tapMeasure(page, 7);
   await page.getByRole('button', { name: 'Cancel selection' }).click();
+  await ensureRangeFields(page);
   await expect(loopStart(page)).toHaveValue('4');
   await expect(loopEnd(page)).toHaveValue('5');
   await expect(page.locator('.passage-box.pending')).toHaveCount(0);
@@ -115,6 +108,7 @@ test('cancelling keeps the earlier range, and Escape cancels too', async ({ page
   await tapMeasure(page, 7);
   await page.keyboard.press('Escape');
   await expect(select).toBeVisible();
+  await ensureRangeFields(page);
   await expect(loopEnd(page)).toHaveValue('5');
 });
 
@@ -122,12 +116,12 @@ test('an ordinary tap on the score still seeks, and the numeric fields remain th
   await openSample(page);
   await tapMeasure(page, 5);
   await expect(page.getByText('Measure 05 / 08')).toBeVisible();
-  await ensureMeasureControls(page);
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.practice-state')).toContainText('Full score');
+  await ensureRangeFields(page);
   await loopStart(page).fill('2');
   await loopEnd(page).fill('3');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
   await expect(page.getByText('Loop measures 2 to 3')).toBeVisible();
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 2–3');
 });
 
 test('a pending selection is dropped when another score opens', async ({ page }) => {
@@ -201,10 +195,10 @@ test('in horizontal page mode a passage can start on one page and end on the nex
   await tapMeasure(page, lastOnPageOne);
   await expect(page.getByText(new RegExp(`Starts at measure ${lastOnPageOne}\\b`))).toBeVisible();
   await tapMeasure(page, firstOnPageTwo);
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await expect(loopStart(page)).toHaveValue(String(lastOnPageOne));
   await expect(loopEnd(page)).toHaveValue(String(firstOnPageTwo));
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toBeVisible();
   // The chosen range is drawn on both pages, and the visible page shows its own part of it.
   await expect.poll(() => page.locator('.passage-box.loop').count()).toBeGreaterThanOrEqual(2);
   const visible = await page.locator('.passage-box.loop').evaluateAll((boxes) => {

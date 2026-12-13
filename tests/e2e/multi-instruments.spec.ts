@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './helpers/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ensureSoundDetails, ensureExportDetails, ensureMeasureControls } from './helpers/workspace';
+import { ensureSoundDetails, ensureExportDetails, ensureRangeFields } from './helpers/workspace';
 
 const right = 'Instrument for Piano · Right hand';
 const left = 'Instrument for Piano · Left hand';
@@ -152,7 +152,7 @@ test('two independently selected recorded instruments play together and export m
   const midi = midiEvents(await download(page, 'MIDI', 'guitar-bass.mid'));
   expect(midi.programs.map((event) => event.program)).toEqual(expect.arrayContaining([24, 33]));
   expect(midi.notes.filter((event) => event.tick === 0).length).toBeGreaterThanOrEqual(2);
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('2');
   await page.getByLabel('Audio and MIDI export range').selectOption('excerpt');
   const wav = wavInfo(await download(page, 'WAV', 'mixed-demo.wav'));

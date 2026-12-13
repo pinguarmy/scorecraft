@@ -1,11 +1,6 @@
 import { test, expect, type Page } from './helpers/test';
 import { readFile } from 'node:fs/promises';
-import {
-  ensureNoteCorrection,
-  ensureExportDetails,
-  ensureMeasureControls,
-  ensureScoreOptions,
-} from './helpers/workspace';
+import { ensureNoteCorrection, ensureExportDetails, ensureRangeFields, ensureScoreOptions } from './helpers/workspace';
 const stamp = `Original library ${Date.now()}`;
 function originalXml(title: string, large = false, tiedChord = false) {
   const padding = large ? `<!--${'Original authored spacing '.repeat(20000)}-->` : '';
@@ -48,9 +43,9 @@ test('large corrected chord score and practice settings survive closing, reopeni
     await page.getByRole('button', { name: 'Apply pitch correction', exact: true }).click();
     await expect(page.locator('.desk > .notice')).toContainText('Changed C4 to D4 in measure 1.');
     await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('72');
-    await ensureMeasureControls(page);
+    await ensureRangeFields(page);
     await page.getByLabel('Loop end measure', { exact: true }).fill('2');
-    await page.getByRole('button', { name: 'Loop these measures', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'End loop', exact: true })).toBeVisible();
     await ensureScoreOptions(page);
     await page.getByLabel('Follow mode', { exact: true }).selectOption('page');
     await page.getByRole('button', { name: 'Auto-follow score', exact: true }).click();

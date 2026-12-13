@@ -8,7 +8,7 @@ import {
   ensureNoteCorrection,
   ensureExportDetails,
   ensureScoreOptions,
-  ensureMeasureControls,
+  ensureRangeFields,
   ensurePlaybackOptions,
 } from './helpers/workspace';
 
@@ -49,11 +49,11 @@ test('real notation, digital audio, practice controls, correction, exports and l
   );
   await page.getByRole('button', { name: /Metronome/ }).click();
   await expect(page.getByRole('button', { name: /Metronome/ })).toHaveAttribute('aria-pressed', 'true');
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('2');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('3');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
-  await expect(page.getByRole('button', { name: 'Loop these measures' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toBeVisible();
+  await expect(page.locator('.practice-state')).toContainText('Loop measures 2 to 3');
   await page.getByRole('button', { name: 'Stop and return to the beginning' }).click();
   // Correct a specific note, then undo once and reapply, inspecting real XML on export.
   await ensureReviewDetails(page);
@@ -90,7 +90,8 @@ test('real notation, digital audio, practice controls, correction, exports and l
       );
     }
   }
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await page.getByRole('button', { name: 'End loop', exact: true }).click();
+  await expect(page.locator('.practice-state')).toContainText('Full score');
   await page.getByRole('button', { name: 'Next measure', exact: true }).click();
   await expect(page.locator('.timeline-labels')).toContainText('Measure 02 / 08');
   await page.reload();

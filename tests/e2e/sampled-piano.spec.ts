@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ensureExportDetails, ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
+import { ensureExportDetails, ensureRangeFields, ensurePlaybackOptions } from './helpers/workspace';
 
 async function prepare(page: any) {
   await page.addInitScript({ path: path.resolve('scripts/inspect-audio.mjs') });
@@ -39,7 +39,7 @@ test('live playback and downloaded WAV use local stereo piano recordings, never 
     live.events.filter((e: any) => e.type === 'sample').every((e: any) => e.channels === 2 && e.duration > 1),
   ).toBeTruthy();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
   await ensureExportDetails(page);

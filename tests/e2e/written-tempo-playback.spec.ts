@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './helpers/test';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { ensureMeasureControls, ensurePlaybackOptions } from './helpers/workspace';
+import { ensureRangeFields, ensurePlaybackOptions } from './helpers/workspace';
 
 // Synthetic two-tempo score (4/4, 4 measures):
 //   measures 1-2 at 240 BPM (0.25 s per beat), measures 3-4 at 120 BPM (0.5 s per beat).
@@ -138,10 +138,10 @@ test('a second-section loop with count-in enters at the written tempo there and 
   await openTwoTempi(page);
   await ensurePlaybackOptions(page);
   await page.getByRole('button', { name: 'One-measure count-in', exact: true }).click();
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop start measure' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Loop end measure' }).fill('4');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 3–4');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.count-in-status.is-counting')).toBeVisible();
   // One pass is the tied G, the A and four B: seven notes in 8 beats at 120 BPM (4 s). Wait for the second A.

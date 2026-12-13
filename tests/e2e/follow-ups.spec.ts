@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from './helpers/test';
-import { createAuthoredScoreXml, ensureMeasureControls } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureRangeFields, tapMeasure } from './helpers/workspace';
 
 async function openDemo(page: Page) {
   await page.goto('/');
@@ -48,7 +48,7 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   await expect(page.getByRole('alert').filter({ hasText: 'Restored to 400.' })).toBeVisible();
 
   // Loop end below the start stays as typed until settled; it is not rewritten mid-typing.
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   const start = page.getByRole('spinbutton', { name: 'Loop start measure' });
   const end = page.getByRole('spinbutton', { name: 'Loop end measure' });
   await start.fill('5');
@@ -66,7 +66,6 @@ test('tempo and loop fields keep what is typed and settle it on Enter or leaving
   await end.pressSequentially('7');
   await expect(end).toHaveValue('7');
   await expect(page.locator('#loop-range-error')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Loop these measures', exact: true }).click();
   await expect(page.locator('.practice-state')).toContainText('Loop measures 5 to 7');
 });
 
@@ -202,8 +201,8 @@ test('the single dock launcher announces the dialog and opens at the practice co
   await launcher.click();
   const sheet = page.getByRole('dialog', { name: 'Practice and tools' });
   await expect(sheet).toBeVisible();
-  await expect(sheet.locator('details.measure-group > summary')).toBeInViewport();
-  await expect(sheet.locator('details.measure-group')).not.toHaveAttribute('open', '');
+  await expect(sheet.locator('details.options-group > summary')).toBeInViewport();
+  await expect(sheet.locator('details.options-group')).not.toHaveAttribute('open', '');
   await expect(sheet.locator('details.review-settings')).not.toHaveAttribute('open', '');
   await expect(sheet.locator('details.sound-settings')).not.toHaveAttribute('open', '');
   await page.keyboard.press('Escape');
@@ -238,19 +237,20 @@ test('a field that was focused but not edited follows outside changes and never 
 
 test('a hint that appears on leaving a field does not swallow the click that caused it', async ({ page }) => {
   await openDemo(page);
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   const end = page.getByRole('spinbutton', { name: 'Loop end measure' });
-  const loop = page.getByRole('button', { name: 'Loop these measures' });
-  await expect(loop).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.timeline-labels')).toContainText('Measure 01 / 08');
 
-  // First Light has 8 measures, so 34 is corrected to 8 when the field loses focus. The hint is inserted
-  // above the loop switch; it must not move the switch away between pressing and releasing the mouse.
+  // First Light has 8 measures, so 34 is corrected to 8 when the field loses focus. The hint is inserted at
+  // the foot of the passage bar, above the notation; it must not push the tapped measure away between
+  // pressing and releasing the mouse.
   await end.click();
   await end.press('ControlOrMeta+a');
   await end.pressSequentially('34');
-  await loop.click();
+  await tapMeasure(page, 5);
 
-  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.timeline-labels')).toContainText('Measure 05 / 08');
   await expect(end).toHaveValue('8');
   await expect(page.locator('#loop-range-error')).toContainText('Changed to 8.');
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 1–8');
 });

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './helpers/test';
-import { ensureMeasureControls, ensurePlaybackOptions, ensureScoreOptions } from './helpers/workspace';
+import { ensureRangeFields, ensurePlaybackOptions, ensureScoreOptions } from './helpers/workspace';
 
 // Small labels, units and text buttons on the paper workspace must reach WCAG 4.5:1 against the
 // surface they sit on. The paper surfaces here are flat colours, so the check reads the computed
@@ -52,7 +52,7 @@ for (const language of ['en', 'zh-CN'] as const) {
     await openSample(page, language);
     const names = copy[language];
     await ensureScoreOptions(page);
-    await ensureMeasureControls(page);
+    await ensureRangeFields(page);
     await ensurePlaybackOptions(page);
     const samples = [
       '.tempo-control > div > span',
@@ -85,14 +85,20 @@ for (const language of ['en', 'zh-CN'] as const) {
     for (const selector of ['.tempo-menu-trigger', '.tempo-control > div > span', '.timeline-labels > span']) {
       expect(await ratioOf(page, selector), selector).toBeGreaterThanOrEqual(4.5);
     }
+    // The measure-number fields sit in the passage bar on the score, not in the sheet.
+    await ensureRangeFields(page);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    for (const selector of ['.loop-range label', '.loop-range > span']) {
+      expect(await ratioOf(page, selector), selector).toBeGreaterThanOrEqual(4.5);
+    }
     const names = copy[language];
     await page.getByRole('button', { name: names.tools, exact: true }).click();
     const sheet = page.getByRole('dialog', { name: names.tools });
     await expect(sheet).toBeVisible();
-    await ensureMeasureControls(page);
     await ensurePlaybackOptions(page);
     await page.waitForTimeout(400);
-    for (const selector of ['.loop-range label', '.loop-range > span', '.transpose-row label', '.part-button']) {
+    for (const selector of ['.transpose-row label', '.part-button']) {
       expect(await ratioOf(page, selector), selector).toBeGreaterThanOrEqual(4.5);
     }
     // The global focus ring is unchanged by the colour tokens.

@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { ensureMeasureControls, ensurePlaybackOptions, openTempoPresets } from './helpers/workspace';
+import { ensureRangeFields, ensurePlaybackOptions, openTempoPresets } from './helpers/workspace';
 
 test('count-in points to the actual loop start before the first note', async ({ page }) => {
   await page.goto('/');
@@ -8,10 +8,10 @@ test('count-in points to the actual loop start before the first note', async ({ 
   const score = page.locator('.score-render-host');
   await expect(score.locator('svg').first()).toBeVisible();
 
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByLabel('Loop start measure', { exact: true }).fill('5');
   await page.getByLabel('Loop end measure', { exact: true }).fill('6');
-  await page.getByRole('button', { name: 'Loop these measures' }).click();
+  await expect(page.locator('.passage-status')).toHaveText('Loop: measures 5–6');
   const position = page.getByLabel('Playback position', { exact: true });
   await expect(position).toHaveValue('16');
   await expect(score).toHaveAttribute('data-source-measure', '5');

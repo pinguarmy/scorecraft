@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from './helpers/test';
-import { createAuthoredScoreXml, ensureMeasureControls, ensureSoundDetails } from './helpers/workspace';
+import { createAuthoredScoreXml, ensureRangeFields, ensureSoundDetails } from './helpers/workspace';
 
 test('switches the live instrument warning with the language and keeps the selected sound and practice settings', async ({
   page,
@@ -35,9 +35,9 @@ test('switches the live instrument warning with the language and keeps the selec
   });
   await expect(page.locator('.score-heading h2')).toHaveText(title);
   await page.getByRole('spinbutton', { name: 'Tempo', exact: true }).fill('76');
-  await ensureMeasureControls(page);
+  await ensureRangeFields(page);
   await page.getByRole('spinbutton', { name: 'Loop end measure', exact: true }).fill('3');
-  await page.getByRole('button', { name: 'Loop these measures', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Next measure', exact: true }).click();
 
   const sound = await ensureSoundDetails(page);
@@ -58,7 +58,8 @@ test('switches the live instrument warning with the language and keeps the selec
   await expect(page.locator('.score-heading h2')).toHaveText(title);
   await expect(instrument).toHaveAccessibleName(`声部乐器 ${part}`);
   await expect(page.getByRole('spinbutton', { name: '速度', exact: true })).toHaveValue('76');
-  await expect(page.getByRole('button', { name: '循环这几小节', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '结束循环', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '编辑范围', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('spinbutton', { name: '循环结束小节', exact: true })).toHaveValue('3');
   await expect(page.getByRole('slider', { name: '播放位置' })).toHaveValue('4');
 
@@ -67,10 +68,7 @@ test('switches the live instrument warning with the language and keeps the selec
   await expect(instrument.locator('option:checked')).toHaveText('Electronic drums');
   await expect(page.locator('.score-heading h2')).toHaveText(title);
   await expect(page.getByRole('spinbutton', { name: 'Tempo', exact: true })).toHaveValue('76');
-  await expect(page.getByRole('button', { name: 'Loop these measures', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: 'End loop', exact: true })).toBeVisible();
   await expect(position).toHaveValue('4');
 
   const activeRow = page.locator('.saved-document-list li:has(button.active)');
