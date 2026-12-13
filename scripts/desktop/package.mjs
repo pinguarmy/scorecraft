@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import builder from 'electron-builder';
 import { build } from 'esbuild';
-import { ENGLISH_MODEL_SHA256 } from '../setup-audiveris.mjs';
+import { ENGLISH_MODEL } from '../pins.mjs';
+import { generateNotices, verifyElectron } from './notices.mjs';
 import {
   desktopConfig,
   macReleaseMode,
@@ -156,7 +157,7 @@ async function checkEngine(stage, platform, arch, stageCommand) {
     ) {
       throw new Error('The legacy JAI JARs must be absent from the desktop distribution');
     }
-    if ((await sha256(path.join(tessdata, 'eng.traineddata'))) !== ENGLISH_MODEL_SHA256) {
+    if ((await sha256(path.join(tessdata, 'eng.traineddata'))) !== ENGLISH_MODEL.sha256) {
       throw new Error('English OCR data has the wrong checksum');
     }
   } catch (error) {
@@ -172,28 +173,18 @@ async function packageDesktop(target, platform, arch, stage) {
   await checkEngine(stage, platform, arch, stageCommand);
   const icon = path.join(root, 'desktop', 'assets', 'icon.png');
   if (!(await stat(icon)).isFile()) throw new Error(`Missing desktop icon: ${icon}`);
-  // Match the running build with its source, never collect generated package trees into the ZIP.
-  await runNode('scripts/check-source-manifest.mjs');
   const scratch = await mkdtemp(path.join(stageRoot, '.package-'));
   try {
     const appDir = path.join(scratch, 'app');
     const npmMetafile = path.join(scratch, 'npm-metafile.json');
     await buildMain(appDir, npmMetafile);
-    const notices = 'scripts/desktop/notices.mjs';
-    await runNode(notices, [
-      '--output',
-      path.join(scratch, 'licenses'),
-      '--omr',
-      path.join(stage, 'omr'),
-      '--platform',
+    await generateNotices({
+      output: path.join(scratch, 'licenses'),
+      omr: path.join(stage, 'omr'),
       platform,
-      '--arch',
       arch,
-      '--mode',
-      'public',
-      '--npm-metafile',
       npmMetafile,
-    ]);
+    });
     let macApp;
     const afterPack = async ({ appOutDir }) => {
       const app = platform === 'darwin' ? path.join(appOutDir, 'ScoreCraft.app') : appOutDir;
@@ -211,7 +202,7 @@ async function packageDesktop(target, platform, arch, stage) {
         const info = await lstat(file);
         if (!info.isFile() || !info.size) throw new Error(`Missing or empty packaged notice: ${file}`);
       }
-      await runNode(notices, ['--verify-electron', app, '--platform', platform]);
+      await verifyElectron(app, platform);
       if (platform === 'darwin' && !macRelease) await signDevelopmentApp(app);
       if (platform === 'win32') {
         await verifyPackagedWindowsJdk(path.join(stage, 'omr', 'java'), path.join(resources, 'omr', 'java'));

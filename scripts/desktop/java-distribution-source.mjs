@@ -3,8 +3,8 @@ import { execFile } from 'node:child_process';
 import { link, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { fetchPinned } from '../download.mjs';
 import {
-  fetchJavaAsset,
   javaDistribution,
   JAVA_BUILD_COMMIT,
   JAVA_SOURCE_ASSET,
@@ -86,7 +86,7 @@ async function assemble(destination, temporary, archiveName, provenance, validat
   const root = archiveName.slice(0, -'.tar.gz'.length);
   const contents = join(temporary, root);
   await mkdir(contents);
-  for (const asset of provenance.parts) await fetchJavaAsset(asset, join(contents, asset.name));
+  for (const asset of provenance.parts) await fetchPinned(asset, join(contents, asset.name));
   await validate?.(contents);
   await writeFile(join(contents, 'PROVENANCE.json'), `${JSON.stringify(provenance, null, 2)}\n`);
   await writeFile(

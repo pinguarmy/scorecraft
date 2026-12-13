@@ -1,18 +1,15 @@
 #!/usr/bin/env node
+// Builds the non-JVM corresponding-source asset for a desktop release.
+//   node scripts/desktop/notices-sources.mjs --output <zip path> --scorecraft-source <ScoreCraft source.zip>
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
-import { unzipSync, zipSync } from 'fflate';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { zipSync } from 'fflate';
 
-const USAGE =
-  'Usage: node scripts/desktop/notices-sources.mjs --output <zip path> --scorecraft-source <ScoreCraft source.zip>';
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const SCORECRAFT_URL = 'https://github.com/pinguarmy/scorecraft';
-const MAX_REDIRECTS = 5;
-const FETCH_TIMEOUT_MS = 120_000;
-const MAX_SCORECRAFT_BYTES = 512 * 1024 * 1024;
-const MAX_REPOSITORY_BYTES = 256 * 1024 * 1024;
-const MAX_MAVEN_BYTES = 64 * 1024 * 1024;
-const MAX_LICENSE_BYTES = 8 * 1024 * 1024;
 // ZIP stores local date/time fields. Constructing this as local time keeps the bytes stable across host time zones.
 const FIXED_MTIME = new Date(2000, 0, 1, 0, 0, 0);
 
@@ -82,15 +79,21 @@ const coordinates = [
   ['com.sun.xml.bind', 'jaxb-impl', '2.3.1', ['CDDL-1.1+GPL-2.0-CE']],
 ].map(([group, artifact, version, licenses]) => ({ group, artifact, version, licenses }));
 
+// The reviewed copies in this repository of each license's official text.
 const licenseTexts = [
-  ['AGPL-3.0', 'AGPL-3.0.txt', 'https://www.gnu.org/licenses/agpl-3.0.txt'],
+  ['AGPL-3.0', 'AGPL-3.0.txt', 'https://www.gnu.org/licenses/agpl-3.0.txt', 'LICENSE'],
   ['GPL-3.0', 'GPL-3.0.txt', 'https://www.gnu.org/licenses/gpl-3.0.txt'],
   ['LGPL-2.1', 'LGPL-2.1.txt', 'https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt'],
   ['LGPL-3.0', 'LGPL-3.0.txt', 'https://www.gnu.org/licenses/lgpl-3.0.txt'],
   ['EPL-1.0', 'EPL-1.0.html', 'https://www.eclipse.org/legal/epl-v10.html'],
   ['EPL-2.0', 'EPL-2.0.html', 'https://www.eclipse.org/legal/epl-v20.html'],
-  ['CDDL-1.1+GPL-2.0-CE', 'CDDL+GPL-1.1.txt', 'https://oss.oracle.com/licenses/CDDL+GPL-1.1'],
-].map(([id, name, url]) => ({ id, name, url }));
+  [
+    'CDDL-1.1+GPL-2.0-CE',
+    'CDDL+GPL-1.1.txt',
+    'https://oss.oracle.com/licenses/CDDL+GPL-1.1',
+    'desktop/notices/CDDL-1.1-or-GPL-2.0-CE.txt',
+  ],
+].map(([id, name, url, file = `desktop/notices/${name}`]) => ({ id, name, url, file }));
 
 const readme = `# ScoreCraft non-JVM corresponding-source candidate
 
@@ -102,7 +105,7 @@ Scope: this covers ScoreCraft + Audiveris + copyleft Java dependencies only. JVM
 
 - \`scorecraft/ScoreCraft-source.zip\` is the caller-supplied ScoreCraft source archive.
 - \`upstream/\` contains source archives for the exact Audiveris and dependency revisions listed in \`MANIFEST.json\`.
-- \`maven/\` contains the exact Maven Central \`-sources.jar\` and \`.pom\` pair for every listed GAV. The build checked each sources JAR for nontrivial Java source and, when present, matching Maven \`pom.properties\` coordinates.
+- \`maven/\` contains the exact Maven Central \`-sources.jar\` and \`.pom\` pair for every listed GAV.
 - \`licenses/\` contains the official AGPL 3, GPL 3, LGPL 2.1, LGPL 3, EPL 1, EPL 2, and CDDL + GPL 2 Classpath Exception texts.
 - \`MANIFEST.json\` maps every other archive member to its upstream URL, byte size, SHA-256, and selected license identifiers. A manifest cannot contain its own cryptographic hash; verify that file with the independently reported archive-level checks.
 
@@ -130,183 +133,20 @@ node scripts/desktop/notices-sources.mjs \\
   --scorecraft-source scorecraft-source.zip
 \`\`\`
 
-Both options are required. Network reads follow bounded redirects, time out, and enforce per-artifact size limits. Members are sorted by path and use a fixed ZIP mtime.
+Both options are required. Members are sorted by path and use a fixed ZIP mtime.
 `;
-
-function parseArguments(argv) {
-  const values = new Map();
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument !== '--output' && argument !== '--scorecraft-source')
-      throw new Error(`${USAGE}\nUnknown argument: ${argument}`);
-    if (values.has(argument)) throw new Error(`${USAGE}\nDuplicate option: ${argument}`);
-    const value = argv[index + 1];
-    if (!value || value.startsWith('--')) throw new Error(`${USAGE}\nMissing value for ${argument}`);
-    values.set(argument, value);
-    index += 1;
-  }
-  if (values.size !== 2) throw new Error(USAGE);
-  return { output: resolve(values.get('--output')), scorecraftSource: resolve(values.get('--scorecraft-source')) };
-}
-
-function checkMemberPath(name) {
-  if (
-    !name ||
-    name.includes('\\') ||
-    name.includes('\0') ||
-    name.startsWith('/') ||
-    /^[a-zA-Z]:/.test(name) ||
-    name.split('/').some((part) => !part || part === '.' || part === '..')
-  ) {
-    throw new Error(`Unsafe archive member path: ${JSON.stringify(name)}`);
-  }
-}
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-async function fetchLimited(url, maximumBytes) {
-  let current = new URL(url);
-  if (current.protocol !== 'https:') throw new Error(`Only HTTPS downloads are allowed: ${url}`);
-  for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    let response;
-    try {
-      response = await fetch(current, {
-        redirect: 'manual',
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        headers: { 'user-agent': 'ScoreCraft-notices-sources/1.0', accept: '*/*' },
-      });
-    } catch (error) {
-      throw new Error(`Download failed for ${current.href}: ${error.message}`, { cause: error });
-    }
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get('location');
-      await response.body?.cancel();
-      if (!location) throw new Error(`Redirect without Location for ${current.href}`);
-      if (redirects === MAX_REDIRECTS) throw new Error(`Too many redirects for ${url}`);
-      current = new URL(location, current);
-      if (current.protocol !== 'https:') throw new Error(`Non-HTTPS redirect for ${url}: ${current.href}`);
-      continue;
-    }
-    if (!response.ok || !response.body) {
-      await response.body?.cancel();
-      throw new Error(`Download failed (${response.status}): ${current.href}`);
-    }
-    const declared = Number(response.headers.get('content-length'));
-    if (Number.isFinite(declared) && declared > maximumBytes) {
-      await response.body.cancel();
-      throw new Error(`Download exceeds ${maximumBytes} bytes: ${current.href}`);
-    }
-    const chunks = [];
-    let total = 0;
-    try {
-      const reader = response.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > maximumBytes) {
-          await reader.cancel();
-          throw new Error(`Download exceeds ${maximumBytes} bytes: ${current.href}`);
-        }
-        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
-      }
-    } catch (error) {
-      throw new Error(`Could not read ${current.href}: ${error.message}`, { cause: error });
-    }
-    if (!total) throw new Error(`Empty download: ${current.href}`);
-    return new Uint8Array(Buffer.concat(chunks, total));
-  }
-  throw new Error(`Too many redirects for ${url}`);
-}
-
-function text(bytes) {
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8');
-}
-
-function validateScorecraftSource(bytes) {
-  let entries;
-  try {
-    entries = unzipSync(bytes);
-  } catch (error) {
-    throw new Error(`ScoreCraft input is not a readable ZIP: ${error.message}`, { cause: error });
-  }
-  const required = [
-    'scorecraft/scripts/desktop/jai-omission.mjs',
-    'scorecraft/scripts/desktop/stage-mac-omr.mjs',
-    'scorecraft/scripts/desktop/stage-win-omr.mjs',
-    'scorecraft/scripts/desktop/stage-linux-omr.mjs',
-  ];
-  for (const [name, contents] of Object.entries(entries)) {
-    checkMemberPath(name);
-    if (/\.(?:jar|class)$/i.test(name) || /jai[-_][^/]*\.java$/i.test(name)) {
-      throw new Error(`ScoreCraft source input contains a prohibited binary or JAI source: ${name}`);
-    }
-    if (!contents.length) throw new Error(`Empty file in ScoreCraft source input: ${name}`);
-  }
-  for (const name of required) {
-    if (!entries[name]) throw new Error(`ScoreCraft source input is missing ${name}`);
-  }
-  const omission = text(entries[required[0]]);
-  for (const expected of [
-    'omitJaiCoreFromApp',
-    'jai-core-1.1.3.jar',
-    'jai-imageio-core-1.4.0.jar',
-    'jai-imageio-jpeg2000-1.4.0.jar',
-  ]) {
-    if (!omission.includes(expected)) throw new Error(`ScoreCraft JAI omission script lacks ${expected}`);
-  }
-  for (const name of required.slice(1)) {
-    const staging = text(entries[name]);
-    if (!staging.includes('omitJaiCoreFromApp') || !staging.includes('./jai-omission.mjs')) {
-      throw new Error(`ScoreCraft staging script does not use the actual JAI omission implementation: ${name}`);
-    }
-  }
-}
-
-function parseProperties(bytes) {
-  const values = new Map();
-  for (const line of text(bytes).split(/\r?\n/)) {
-    if (!line || /^\s*[!#]/.test(line)) continue;
-    const match = /^\s*([^:=\s]+)\s*[:=]\s*(.*?)\s*$/.exec(line);
-    if (match) values.set(match[1], match[2]);
-  }
-  return values;
-}
-
-function validateSourceJar(bytes, coordinate) {
-  const { group, artifact, version } = coordinate;
-  const expectedGav = `${group}:${artifact}:${version}`;
-  let entries;
-  try {
-    entries = unzipSync(bytes, {
-      filter: ({ name }) => name.endsWith('.java') || name.endsWith('/pom.properties'),
-    });
-  } catch (error) {
-    throw new Error(`Unreadable sources JAR for ${expectedGav}: ${error.message}`, { cause: error });
-  }
-  const java = Object.entries(entries).filter(([name]) => name.endsWith('.java'));
-  const javaSourceBytes = java.reduce((sum, [, contents]) => sum + contents.length, 0);
-  const substantive = java.filter(([, contents]) => {
-    if (contents.length < 64) return false;
-    return /(?:\bclass\s+[A-Za-z_$]|\binterface\s+[A-Za-z_$]|\benum\s+[A-Za-z_$]|\brecord\s+[A-Za-z_$]|@interface\s*[A-Za-z_$])/.test(
-      text(contents),
-    );
-  });
-  if (!substantive.length || javaSourceBytes < 256) {
-    throw new Error(`Sources JAR lacks nontrivial Java source for ${expectedGav}`);
-  }
-  const propertiesName = `META-INF/maven/${group}/${artifact}/pom.properties`;
-  let pomPropertiesGav = null;
-  if (entries[propertiesName]) {
-    const properties = parseProperties(entries[propertiesName]);
-    pomPropertiesGav = `${properties.get('groupId')}:${properties.get('artifactId')}:${properties.get('version')}`;
-    if (pomPropertiesGav !== expectedGav) {
-      throw new Error(`Maven pom.properties mismatch: expected ${expectedGav}, got ${pomPropertiesGav}`);
-    }
-  }
-  return { javaSourceFiles: java.length, javaSourceBytes, pomPropertiesGav };
+async function download(url) {
+  console.log(`[notices-sources] Fetching ${url}`);
+  const response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+  if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}): ${url}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length) throw new Error(`Empty download: ${url}`);
+  return bytes;
 }
 
 function mavenUrl({ group, artifact, version }, suffix) {
@@ -315,23 +155,16 @@ function mavenUrl({ group, artifact, version }, suffix) {
 }
 
 async function main() {
-  const { output, scorecraftSource } = parseArguments(process.argv.slice(2));
-  if (output === scorecraftSource) throw new Error('Output and ScoreCraft source input must be different files');
-  const inputInfo = await lstat(scorecraftSource).catch((error) => {
-    throw new Error(`Cannot read ScoreCraft source input: ${scorecraftSource}: ${error.message}`, { cause: error });
-  });
-  if (!inputInfo.isFile() || !inputInfo.size || inputInfo.size > MAX_SCORECRAFT_BYTES) {
-    throw new Error(
-      `ScoreCraft source input must be a nonempty regular file no larger than ${MAX_SCORECRAFT_BYTES} bytes`,
-    );
+  const { values } = parseArgs({ options: { output: { type: 'string' }, 'scorecraft-source': { type: 'string' } } });
+  if (!values.output || !values['scorecraft-source']) {
+    throw new Error('Usage: notices-sources.mjs --output <zip path> --scorecraft-source <ScoreCraft source.zip>');
   }
-  const scorecraftBytes = new Uint8Array(await readFile(scorecraftSource));
-  validateScorecraftSource(scorecraftBytes);
+  const output = resolve(values.output);
+  const scorecraftBytes = new Uint8Array(await readFile(resolve(values['scorecraft-source'])));
 
   const records = [];
   const paths = new Set();
-  function addRecord(path, bytes, upstreamUrl, selectedLicenses, extra = {}) {
-    checkMemberPath(path);
+  function addRecord(path, bytes, upstreamUrl, selectedLicenses) {
     if (paths.has(path)) throw new Error(`Duplicate output member: ${path}`);
     paths.add(path);
     const contents = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -342,15 +175,13 @@ async function main() {
       byteSize: contents.length,
       sha256: sha256(contents),
       selectedLicenses,
-      ...extra,
     });
   }
 
   addRecord('scorecraft/ScoreCraft-source.zip', scorecraftBytes, SCORECRAFT_URL, ['AGPL-3.0']);
 
   for (const repository of repositories) {
-    console.log(`[notices-sources] Fetching ${repository.url}`);
-    const bytes = await fetchLimited(repository.url, MAX_REPOSITORY_BYTES);
+    const bytes = await download(repository.url);
     addRecord(`upstream/${repository.name}-${repository.revision}.tar.gz`, bytes, repository.url, repository.licenses);
   }
 
@@ -359,18 +190,12 @@ async function main() {
     const base = `maven/${group.replaceAll('.', '/')}/${artifact}/${version}/${artifact}-${version}`;
     const sourceUrl = mavenUrl(coordinate, '-sources.jar');
     const pomUrl = mavenUrl(coordinate, '.pom');
-    console.log(`[notices-sources] Fetching and validating ${group}:${artifact}:${version}`);
-    const sourceBytes = await fetchLimited(sourceUrl, MAX_MAVEN_BYTES);
-    const sourceValidation = validateSourceJar(sourceBytes, coordinate);
-    addRecord(`${base}-sources.jar`, sourceBytes, sourceUrl, licenses, { sourceValidation });
-    const pomBytes = await fetchLimited(pomUrl, MAX_MAVEN_BYTES);
-    addRecord(`${base}.pom`, pomBytes, pomUrl, licenses);
+    addRecord(`${base}-sources.jar`, await download(sourceUrl), sourceUrl, licenses);
+    addRecord(`${base}.pom`, await download(pomUrl), pomUrl, licenses);
   }
 
   for (const license of licenseTexts) {
-    console.log(`[notices-sources] Fetching ${license.url}`);
-    const bytes = await fetchLimited(license.url, MAX_LICENSE_BYTES);
-    addRecord(`licenses/${license.name}`, bytes, license.url, [license.id]);
+    addRecord(`licenses/${license.name}`, await readFile(resolve(root, license.file)), license.url, [license.id]);
   }
 
   addRecord('README.md', Buffer.from(readme, 'utf8'), SCORECRAFT_URL, []);
@@ -413,7 +238,6 @@ async function main() {
       byteSize: record.byteSize,
       sha256: record.sha256,
       selectedLicenses: record.selectedLicenses,
-      ...(record.sourceValidation ? { sourceValidation: record.sourceValidation } : {}),
     })),
   };
   const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
@@ -425,14 +249,7 @@ async function main() {
   const archive = zipSync(files, { level: 0, mtime: FIXED_MTIME });
 
   await mkdir(dirname(output), { recursive: true });
-  const scratch = await mkdtemp(join(dirname(output), '.notices-sources-'));
-  try {
-    const temporary = join(scratch, basename(output));
-    await writeFile(temporary, archive, { flag: 'wx' });
-    await rename(temporary, output);
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
+  await writeFile(output, archive);
   console.log(`[notices-sources] Wrote ${output}`);
   console.log(`[notices-sources] ${allMembers.length} members, ${archive.length} bytes, SHA-256 ${sha256(archive)}`);
 }

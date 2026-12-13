@@ -4,9 +4,8 @@ import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
-const { buildLauncherScript, ENGLISH_MODEL_URL, ENGLISH_MODEL_SHA256 } = await import(
-  path.resolve('scripts/setup-audiveris.mjs')
-);
+const { buildLauncherScript } = await import(path.resolve('scripts/setup-audiveris.mjs'));
+const { ENGLISH_MODEL } = await import(path.resolve('scripts/pins.mjs'));
 const { verifyEnglishModel } = await import(path.resolve('scripts/doctor.mjs'));
 
 test('launcher isolates HOME and uses pinned legacy-compatible English data not fast LSTM-only', () => {
@@ -14,9 +13,9 @@ test('launcher isolates HOME and uses pinned legacy-compatible English data not 
   assert.match(script, /export HOME="\$USER_DATA_DIR"/);
   assert.match(script, /export TESSDATA_PREFIX="\$DIR\/tessdata"/);
   assert.match(script, /eng\.traineddata/);
-  assert.match(ENGLISH_MODEL_URL, /tessdata\/ced78752cc61322fb554c280d13360b35b8684e4\/eng\.traineddata$/);
-  assert.doesNotMatch(ENGLISH_MODEL_URL, /tessdata_fast/);
-  assert.equal(ENGLISH_MODEL_SHA256, 'daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047');
+  assert.match(ENGLISH_MODEL.url, /tessdata\/ced78752cc61322fb554c280d13360b35b8684e4\/eng\.traineddata$/);
+  assert.doesNotMatch(ENGLISH_MODEL.url, /tessdata_fast/);
+  assert.equal(ENGLISH_MODEL.sha256, 'daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047');
 });
 test('doctor rejects corrupt model rather than trusting file presence', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'scorecraft-tessdata-'));
@@ -36,7 +35,7 @@ test('installed model has exact expected bytes and legacy engine components', as
   } catch {
     return;
   }
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), ENGLISH_MODEL_SHA256);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), ENGLISH_MODEL.sha256);
   assert.equal(bytes.length, 23466654);
   // Tessdata header stores per-component offsets. Legacy inttemp index3 must exist.
   assert(bytes.readBigInt64LE(4 + 3 * 8) >= 0n, 'legacy inttemp model absent');
